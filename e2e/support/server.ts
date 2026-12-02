@@ -13,6 +13,11 @@ const PAGES: Record<string, string> = {
   '/form':
     '<title>Form</title><body><input id="text"><textarea id="area"></textarea>' +
     '<div id="editable" contenteditable="true">edit</div><div id="box" role="textbox" tabindex="0">box</div></body>',
+  // Like Google Maps: a focused widget handles keys itself and stops them reaching the document.
+  '/swallow':
+    '<title>Swallow</title><body><div id="map" tabindex="0">map</div><script>' +
+    "for (const type of ['keydown', 'keypress', 'keyup']) map.addEventListener(type, (e) => { e.stopPropagation(); e.preventDefault() })" +
+    '</script></body>',
 }
 
 export interface TestServer {

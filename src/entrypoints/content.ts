@@ -4,6 +4,7 @@ import { ACTION_CATEGORIES } from '@/utils/actions-registry'
 import { activateLinkHints, deactivateLinkHints, isLinkHintModeActive } from '@/utils/link-hints'
 import type { KeySetting } from '@/utils/url-matching'
 import { IS_FIREFOX } from '@/utils/firefox-consent'
+import { createCaptureMousetrap } from '@/utils/capture-mousetrap'
 
 export default defineContentScript({
   matches: ['<all_urls>', 'file:///*'],
@@ -12,6 +13,7 @@ export default defineContentScript({
 
   main() {
     let keys: KeySetting[] = []
+    const mousetrap = createCaptureMousetrap()
 
     // Build action → label lookup for cheat sheet
     const actionLabels: Record<string, string> = {}
@@ -39,7 +41,7 @@ export default defineContentScript({
       }
 
       if (action === 'trigger' && keySetting.trigger) {
-        Mousetrap.trigger(keySetting.trigger)
+        mousetrap.trigger(keySetting.trigger)
         trackContentAction(keySetting)
         return
       }
@@ -92,7 +94,9 @@ export default defineContentScript({
 
     function activateKey(keySetting: KeySetting): void {
       if (!keySetting.key) return
-      Mousetrap.bind(keySetting.key.toLowerCase(), () => {
+      mousetrap.bind(keySetting.key.toLowerCase(), () => {
+        // Orphaned after an extension update or reload: leave keys to the page.
+        if (!isContextValid()) return
         doAction(keySetting)
         return false
       })
@@ -100,13 +104,16 @@ export default defineContentScript({
 
     // Override stopCallback to respect per-shortcut input settings
     Mousetrap.prototype.stopCallback = function (
-      _e: KeyboardEvent,
+      e: KeyboardEvent,
       element: HTMLElement,
       combo: string,
     ) {
       // When link hint mode is active, block all Mousetrap bindings so the
       // hint keystroke handler gets the events instead.
       if (isLinkHintModeActive()) return true
+      // Capture-phase listening runs before the extension overlays' own key handlers.
+      if (element.closest?.('#__shortkeys-editurl')) return true
+      if (e.key === 'Escape' && document.getElementById('__shortkeys-cheatsheet')) return true
       return shouldStopCallback(element, combo, keys)
     }
 
@@ -243,7 +250,7 @@ export default defineContentScript({
         e.stopPropagation()
       })
 
-      // Prevent Mousetrap from capturing keys while editing
+      // Keep page handlers from seeing keys while editing
       input.addEventListener('keyup', (e) => e.stopPropagation())
       input.addEventListener('keypress', (e) => e.stopPropagation())
 
@@ -256,7 +263,7 @@ export default defineContentScript({
     }
 
     function bindAllKeys() {
-      Mousetrap.reset()
+      mousetrap.reset()
       keys.forEach(activateKey)
     }
 
@@ -286,7 +293,7 @@ export default defineContentScript({
       } else if (message.action === 'editurl') {
         showEditUrlBar()
       } else if (message.action === 'trigger' && message.trigger) {
-        Mousetrap.trigger(message.trigger)
+        mousetrap.trigger(message.trigger)
       } else if (message.action === 'javascript') {
         document.dispatchEvent(new CustomEvent('shortkeys_js_run', { detail: message.id }))
       }
