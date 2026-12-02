@@ -27,6 +27,14 @@ test('scrolling works while a link has focus (#1037)', async ({ ff, server }) =>
   await expect.poll(async () => (await ff.scroll()).y).toBeGreaterThan(0)
 })
 
+test('shortcuts fire when the focused page element stops key events (#1063)', async ({ ff, server }) => {
+  await ff.seed([CONTROL, { id: 'down', key: 'down', action: 'scrolldown' }])
+  await ff.openPage(server.url('/swallow'))
+  await (await ff.css('#map')).click()
+  await ff.press(Key.ARROW_DOWN)
+  await expect.poll(async () => (await ff.scroll()).y).toBeGreaterThan(0)
+})
+
 test('saving updates open tabs without a reload, and disabled shortcuts stop firing', async ({ ff, server }) => {
   const optionsTab = await ff.driver.getWindowHandle()
   await ff.openPage(server.url('/scroll'))

@@ -212,6 +212,14 @@ test('shortcuts are ignored while typing unless enabled for inputs', async ({ co
   await expect(page.locator('#__shortkeys-darkmode')).toBeAttached()
 })
 
+test('shortcuts fire when the focused page element stops key events (#1063)', async ({ context, server }) => {
+  await seedChrome(context, [CONTROL, { id: 'down', key: 'down', action: 'scrolldown' }])
+  const page = await openPage(context, server.url('/swallow'))
+  await page.focus('#map')
+  await page.keyboard.press('ArrowDown')
+  await expect.poll(async () => (await scroll(page)).y).toBeGreaterThan(0)
+})
+
 test('imported shortcuts fire', async ({ context, extensionId, server }) => {
   const options = await openOptions(context, extensionId)
   await options.locator('.tab-btn', { hasText: 'Import' }).click()
