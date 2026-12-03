@@ -2,15 +2,15 @@
 
 Preparation does not publish a release, submit a store update, or restore Firefox availability. Do not tag, push, upload, sign, or publish until the maintainer explicitly approves that action.
 
-## 5.1.1 release notes
+## 5.1.2 release notes
 
-This patch release includes compatible fixes since 5.1.0. The Firefox source build still requires desktop Firefox 153+. It is not an announcement of restored Firefox store availability or an Edge Add-ons listing.
+This patch release includes compatible fixes since 5.1.1. The Firefox source build still requires desktop Firefox 153+. It is not an announcement of an Edge Add-ons listing.
 
-- Recover legacy Firefox v4 settings when no newer settings are saved, without deleting the original data.
-- Fix scrolling shortcuts when a link has focus in Firefox.
-- Fix bookmark URL scheme parsing and Firefox welcome-page settings guidance.
-- Improve shortcut cards and alerts in the settings page.
-- Expand browser journey, upgrade, restart, and visual regression coverage; update dependencies.
+- Fire shortcuts on pages that intercept or cancel key presses, such as Google Maps.
+- Suggest matching actions when the shortcut filter finds no shortcuts.
+- Warn in Firefox settings when site access is turned off, and explain Firefox permissions.
+- Clarify browser shortcut conflict messages.
+- Update documentation and dependencies.
 
 The browser ZIPs are unsigned development packages, not store-signed releases. The Firefox ZIP is not a signed XPI.
 
