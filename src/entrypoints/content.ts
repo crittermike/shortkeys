@@ -13,7 +13,7 @@ export default defineContentScript({
 
   main() {
     let keys: KeySetting[] = []
-    const mousetrap = createCaptureMousetrap()
+    const mousetrap = createCaptureMousetrap(window, isLinkHintModeActive)
 
     // Build action → label lookup for cheat sheet
     const actionLabels: Record<string, string> = {}
