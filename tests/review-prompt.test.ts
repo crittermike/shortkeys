@@ -66,6 +66,21 @@ describe('review prompt state', () => {
     expect(stored[REVIEW_KEY]).toBe(JSON.stringify(state))
   })
 
+  it('initializes and saves default state when storage is empty', async () => {
+    vi.useFakeTimers()
+    vi.setSystemTime(new Date('2026-01-08T12:00:00'))
+
+    await initReviewPromptState()
+
+    const state = {
+      dismissed: false,
+      notificationShown: false,
+      installDate: '2026-01-08',
+    }
+    expect(mockLocalSet).toHaveBeenCalledWith({ [REVIEW_KEY]: JSON.stringify(state) })
+    expect(stored[REVIEW_KEY]).toBe(JSON.stringify(state))
+  })
+
   it('round-trips saved state through local storage', async () => {
     const state = {
       dismissed: true,
