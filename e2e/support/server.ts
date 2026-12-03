@@ -20,7 +20,7 @@ const PAGES: Record<string, string> = {
     '</script></body>',
   // Cancels keydown from a window capture listener registered before the content script.
   '/cancel-early':
-    "<title>Cancel early</title><body><script>addEventListener('keydown', (e) => { if (e.key === 'j') e.preventDefault() }, true)</script></body>",
+    "<title>Cancel early</title><body><script>addEventListener('keydown', (e) => { if (e.code === 'KeyJ') e.preventDefault() }, true)</script></body>",
 }
 
 export interface TestServer {

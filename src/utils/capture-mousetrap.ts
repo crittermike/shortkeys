@@ -16,10 +16,12 @@ export function createCaptureMousetrap(target: Window = window, skip: () => bool
       target.addEventListener(type, ((e: KeyboardEvent) => {
         if (type === 'keydown') latest = null
         if (type === 'keypress' && latest) latest.pressed = true
-        const prevented = e.defaultPrevented
+        // Mousetrap cancels events its bindings handle; those must not be replayed.
+        let handled = false
+        e.preventDefault = function () { handled = true; KeyboardEvent.prototype.preventDefault.call(this) }
         listener(e)
-        // Mousetrap cancelled it, so a binding already handled it.
-        if (type !== 'keydown' || (e.defaultPrevented && !prevented) || skip()) return
+        delete (e as Partial<KeyboardEvent>).preventDefault
+        if (type !== 'keydown' || handled || skip()) return
         if (e.key.length !== 1 || e.ctrlKey || e.metaKey || e.isComposing) return
         const entry = { pressed: false }
         latest = entry
