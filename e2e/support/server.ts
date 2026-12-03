@@ -18,6 +18,9 @@ const PAGES: Record<string, string> = {
     '<title>Swallow</title><body><div id="map" tabindex="0">map</div><script>' +
     "for (const type of ['keydown', 'keypress', 'keyup']) map.addEventListener(type, (e) => { e.stopPropagation(); e.preventDefault() })" +
     '</script></body>',
+  // Cancels keydown from a window capture listener registered before the content script.
+  '/cancel-early':
+    "<title>Cancel early</title><body><script>addEventListener('keydown', (e) => { if (e.key === 'j') e.preventDefault() }, true)</script></body>",
 }
 
 export interface TestServer {

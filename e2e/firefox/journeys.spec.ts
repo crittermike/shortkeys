@@ -41,6 +41,11 @@ test('character shortcuts fire when the focused page element cancels keydown (#1
   await (await ff.css('#map')).click()
   await ff.press('j')
   await expect.poll(async () => (await ff.scroll()).y).toBeGreaterThan(0)
+
+  await ff.driver.get(server.url('/cancel-early'))
+  await ff.waitForBindings()
+  await ff.press('j')
+  await expect.poll(async () => (await ff.scroll()).y).toBeGreaterThan(0)
 })
 
 test('saving updates open tabs without a reload, and disabled shortcuts stop firing', async ({ ff, server }) => {
