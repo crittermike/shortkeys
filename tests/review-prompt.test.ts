@@ -1,0 +1,92 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+
+const REVIEW_KEY = '__shortkeys_review_prompt'
+const stored: Record<string, unknown> = {}
+const { mockLocalGet, mockLocalSet } = vi.hoisted(() => ({
+  mockLocalGet: vi.fn(),
+  mockLocalSet: vi.fn(),
+}))
+
+vi.mock('wxt/browser', () => ({
+  browser: {
+    storage: {
+      local: {
+        get: mockLocalGet,
+        set: mockLocalSet,
+      },
+    },
+  },
+}))
+
+const {
+  daysSinceInstall,
+  initReviewPromptState,
+  loadReviewPromptState,
+  saveReviewPromptState,
+} = await import('../src/utils/review-prompt')
+
+beforeEach(() => {
+  vi.clearAllMocks()
+  for (const key of Object.keys(stored)) delete stored[key]
+  mockLocalGet.mockImplementation(async key => ({ [key]: stored[key] }))
+  mockLocalSet.mockImplementation(async values => Object.assign(stored, values))
+})
+
+afterEach(() => {
+  vi.useRealTimers()
+})
+
+describe('review prompt state', () => {
+  it.each([
+    ['empty storage', undefined],
+    ['invalid JSON', '{invalid'],
+  ])('returns default state for %s', async (_name, value) => {
+    vi.useFakeTimers()
+    vi.setSystemTime(new Date('2026-01-08T12:00:00'))
+    if (value !== undefined) stored[REVIEW_KEY] = value
+
+    await expect(loadReviewPromptState()).resolves.toEqual({
+      dismissed: false,
+      notificationShown: false,
+      installDate: '2026-01-08',
+    })
+  })
+
+  it('does not overwrite previously initialized state', async () => {
+    const state = {
+      dismissed: true,
+      notificationShown: true,
+      installDate: '2025-12-01',
+    }
+    stored[REVIEW_KEY] = JSON.stringify(state)
+
+    await initReviewPromptState()
+
+    expect(mockLocalSet).not.toHaveBeenCalled()
+    expect(stored[REVIEW_KEY]).toBe(JSON.stringify(state))
+  })
+
+  it('round-trips saved state through local storage', async () => {
+    const state = {
+      dismissed: true,
+      notificationShown: false,
+      installDate: '2025-12-01',
+    }
+
+    await saveReviewPromptState(state)
+
+    expect(mockLocalSet).toHaveBeenCalledWith({ [REVIEW_KEY]: JSON.stringify(state) })
+    await expect(loadReviewPromptState()).resolves.toEqual(state)
+  })
+
+  it('counts full days from the install date at the day boundary', () => {
+    vi.useFakeTimers()
+    vi.setSystemTime(new Date(2026, 0, 8, 0, 1))
+
+    expect(daysSinceInstall({
+      dismissed: false,
+      notificationShown: false,
+      installDate: '2026-01-01',
+    })).toBe(7)
+  })
+})
