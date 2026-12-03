@@ -220,6 +220,14 @@ test('shortcuts fire when the focused page element stops key events (#1063)', as
   await expect.poll(async () => (await scroll(page)).y).toBeGreaterThan(0)
 })
 
+test('character shortcuts fire when the focused page element cancels keydown (#1063)', async ({ context, server }) => {
+  await seedChrome(context, [CONTROL, { id: 'down', key: 'j', action: 'scrolldown' }])
+  const page = await openPage(context, server.url('/swallow'))
+  await page.focus('#map')
+  await page.keyboard.press('j')
+  await expect.poll(async () => (await scroll(page)).y).toBeGreaterThan(0)
+})
+
 test('imported shortcuts fire', async ({ context, extensionId, server }) => {
   const options = await openOptions(context, extensionId)
   await options.locator('.tab-btn', { hasText: 'Import' }).click()
