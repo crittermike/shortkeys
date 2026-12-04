@@ -156,7 +156,18 @@ describe('useGroups', () => {
       expect(saveGroupSettings).toHaveBeenCalledWith({ Play: { activateOn: 'p.com' } })
     })
 
-    it('deletes ungrouped shortcuts when deleting DEFAULT_GROUP', () => {
+    it('deletes ungrouped shortcuts and default-group settings when deleting DEFAULT_GROUP', () => {
+      keys.value = [makeKey({ group: 'Work' }), makeKey()]
+      const { groupSettings, deleteGroup } = useGroups()
+      groupSettings[DEFAULT_GROUP] = { activateOn: 'd.com' }
+      groupSettings.Work = { activateOn: 'w.com' }
+      deleteGroup(DEFAULT_GROUP)
+      expect(keys.value.map((k) => k.group)).toEqual(['Work'])
+      expect(groupSettings[DEFAULT_GROUP]).toBeUndefined()
+      expect(saveGroupSettings).toHaveBeenCalledWith({ Work: { activateOn: 'w.com' } })
+    })
+
+    it('does not save settings when the deleted group has none', () => {
       keys.value = [makeKey({ group: 'Work' }), makeKey()]
       useGroups().deleteGroup(DEFAULT_GROUP)
       expect(keys.value.map((k) => k.group)).toEqual(['Work'])
