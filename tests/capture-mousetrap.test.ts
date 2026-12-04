@@ -61,7 +61,8 @@ describe('createCaptureMousetrap', () => {
   it.each([
     ['ctrl', { ctrlKey: true }],
     ['meta', { metaKey: true }],
-  ])('does not replay when %s is held', (_name, init) => {
+    ['IME composition', { isComposing: true }],
+  ])('does not replay during %s', (_name, init) => {
     window.addEventListener('keydown', cancelKeydown)
     keydown('j', init)
     vi.runAllTimers()
