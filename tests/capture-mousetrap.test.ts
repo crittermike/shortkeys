@@ -1,0 +1,86 @@
+// @vitest-environment jsdom
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
+import { createCaptureMousetrap } from '../src/utils/capture-mousetrap'
+
+const cancelKeydown = (e: Event) => e.preventDefault()
+
+function keydown(key: string, init: KeyboardEventInit = {}) {
+  document.body.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true, ...init }))
+}
+
+function keypress(key: string) {
+  const e = new KeyboardEvent('keypress', { key, charCode: key.charCodeAt(0), bubbles: true, cancelable: true })
+  // jsdom leaves `which` at 0; Mousetrap reads the character from it.
+  Object.defineProperty(e, 'which', { value: key.charCodeAt(0) })
+  document.body.dispatchEvent(e)
+}
+
+describe('createCaptureMousetrap', () => {
+  let trap: ReturnType<typeof createCaptureMousetrap>
+  let handler: ReturnType<typeof vi.fn>
+  let skip: boolean
+
+  beforeEach(() => {
+    vi.useFakeTimers()
+    skip = false
+    handler = vi.fn()
+    trap = createCaptureMousetrap(window, () => skip)
+    trap.bind('j', handler)
+  })
+
+  afterEach(() => {
+    trap.reset()
+    window.removeEventListener('keydown', cancelKeydown)
+    vi.useRealTimers()
+  })
+
+  it('replays a cancelled keydown with no keypress so the binding fires once', () => {
+    window.addEventListener('keydown', cancelKeydown)
+    keydown('j')
+    expect(handler).not.toHaveBeenCalled()
+    vi.runAllTimers()
+    expect(handler).toHaveBeenCalledTimes(1)
+  })
+
+  it('does not replay when a native keypress follows', () => {
+    window.addEventListener('keydown', cancelKeydown)
+    keydown('j')
+    keypress('j')
+    vi.runAllTimers()
+    expect(handler).toHaveBeenCalledTimes(1)
+  })
+
+  it('does not replay when skip() returns true', () => {
+    skip = true
+    window.addEventListener('keydown', cancelKeydown)
+    keydown('j')
+    vi.runAllTimers()
+    expect(handler).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    ['ctrl', { ctrlKey: true }],
+    ['meta', { metaKey: true }],
+  ])('does not replay when %s is held', (_name, init) => {
+    window.addEventListener('keydown', cancelKeydown)
+    keydown('j', init)
+    vi.runAllTimers()
+    expect(handler).not.toHaveBeenCalled()
+  })
+
+  it('does not replay a non-single-character key', () => {
+    // A replay would send charCodeAt(0) of 'Enter', i.e. 'E', which matches 'e'.
+    const e = vi.fn()
+    trap.bind('e', e)
+    window.addEventListener('keydown', cancelKeydown)
+    keydown('Enter')
+    vi.runAllTimers()
+    expect(e).not.toHaveBeenCalled()
+  })
+
+  it('does not replay when the keydown was not cancelled', () => {
+    keydown('j')
+    vi.runAllTimers()
+    expect(handler).not.toHaveBeenCalled()
+  })
+})
