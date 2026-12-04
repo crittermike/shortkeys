@@ -19,7 +19,7 @@ globalThis.chrome = {
   },
 }
 
-const { saveKeys, loadKeys, migrateLocalToSync, onKeysChanged } = await import('../src/utils/storage')
+const { saveKeys, loadKeys, migrateLocalToSync, onKeysChanged, saveGroupSettings, loadGroupSettings } = await import('../src/utils/storage')
 
 function get(data: Data, keys: string | string[] | null) {
   if (keys === null) return { ...data }
@@ -350,5 +350,44 @@ describe('storage change consumers', () => {
     listener({ __shortkeys_migrated_to_sync: { newValue: true } }, 'local')
     listener({ keys: { newValue: '[]' } }, 'managed')
     expect(callback).not.toHaveBeenCalled()
+  })
+})
+
+describe('group settings', () => {
+  const settings = { Work: { activateOn: '*.example.com', deactivateOn: '' } }
+  const json = JSON.stringify(settings)
+
+  it('saves the same JSON to sync and local when sync succeeds', async () => {
+    await saveGroupSettings(settings)
+    expect(sync.groupSettings).toBe(json)
+    expect(local.groupSettings).toBe(json)
+  })
+
+  it('falls back to local when sync.set rejects', async () => {
+    mockSyncSet.mockRejectedValue(new Error('quota exceeded'))
+    await saveGroupSettings(settings)
+    expect(sync.groupSettings).toBeUndefined()
+    expect(local.groupSettings).toBe(json)
+  })
+
+  it('loads sync data when present', async () => {
+    sync.groupSettings = json
+    local.groupSettings = JSON.stringify({ Old: { activateOn: 'old.com' } })
+    expect(await loadGroupSettings()).toEqual(settings)
+  })
+
+  it('loads local data when sync is empty', async () => {
+    local.groupSettings = json
+    expect(await loadGroupSettings()).toEqual(settings)
+  })
+
+  it('loads local data when sync.get rejects', async () => {
+    mockSyncGet.mockRejectedValue(new Error('offline'))
+    local.groupSettings = json
+    expect(await loadGroupSettings()).toEqual(settings)
+  })
+
+  it('returns an empty object when both areas are empty', async () => {
+    expect(await loadGroupSettings()).toEqual({})
   })
 })
