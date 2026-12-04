@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { GroupSettings, KeySetting } from '../src/utils/url-matching'
 import {
-  executeFirefoxUserScript, hasCustomScripts, installFirefoxScript,
+  executeFirefoxUserScript, getFirefoxScriptCode, hasCustomScripts, installFirefoxScript,
   isFirefoxScriptInstalled, removeFirefoxScript, requestFirefoxUserScripts,
 } from '../src/utils/firefox-user-scripts'
 
@@ -151,5 +151,41 @@ describe('Firefox native user scripts', () => {
     await expect(executeFirefoxUserScript(7, shortcut)).rejects.toThrow('Script failed')
     vi.stubGlobal('chrome', {})
     await expect(executeFirefoxUserScript(7, shortcut)).rejects.toThrow('Firefox 153')
+  })
+})
+
+describe('getFirefoxScriptCode', () => {
+  it('returns JavaScript action code, or an empty string when code is missing', async () => {
+    expect(await getFirefoxScriptCode('javascript', { code: 'run()' })).toBe('run()')
+    expect(await getFirefoxScriptCode('javascript', {})).toBe('')
+  })
+
+  it('returns an empty string without searching bookmarks for other actions or a missing bookmark', async () => {
+    expect(await getFirefoxScriptCode('newtab', { bookmark: 'A' })).toBe('')
+    expect(await getFirefoxScriptCode('openbookmark', {})).toBe('')
+    expect(bookmarks).not.toHaveBeenCalled()
+  })
+
+  it('percent-decodes URL-encoded bookmarklets', async () => {
+    bookmarks.mockResolvedValue([{ title: 'A', url: 'javascript:alert(%22hi%22)' }])
+    expect(await getFirefoxScriptCode('openbookmark', { bookmark: 'A' })).toBe('alert("hi")')
+    expect(bookmarks).toHaveBeenCalledWith({ title: 'A' })
+  })
+
+  it('uses the last exact-title match with a URL and ignores other results', async () => {
+    bookmarks.mockResolvedValue([
+      { title: 'A', url: 'javascript:first()' },
+      { title: 'A', url: 'javascript:second()' },
+    ])
+    expect(await getFirefoxScriptCode('openbookmark', { bookmark: 'A' })).toBe('second()')
+    bookmarks.mockResolvedValue([
+      { title: 'A', url: 'javascript:chosen()' },
+      { title: 'A' },
+      { title: 'A (copy)', url: 'javascript:other()' },
+      { title: 'a', url: 'javascript:lower()' },
+    ])
+    expect(await getFirefoxScriptCode('openbookmark', { bookmark: 'A' })).toBe('chosen()')
+    bookmarks.mockResolvedValue([{ title: 'A' }, { title: 'B', url: 'javascript:other()' }])
+    expect(await getFirefoxScriptCode('openbookmark', { bookmark: 'A' })).toBe('')
   })
 })
