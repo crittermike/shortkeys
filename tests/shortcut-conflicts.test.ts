@@ -1,4 +1,4 @@
-import { describe, it, expect } from 'vitest'
+import { describe, it, expect, vi, afterEach } from 'vitest'
 import {
   normalizeKey,
   getBrowserConflict,
@@ -7,6 +7,7 @@ import {
   getDefaultsForPlatform,
   getSitePatterns,
   couldSiteFiltersOverlap,
+  isMacOS,
 } from '../src/utils/shortcut-conflicts'
 import type { KeySetting } from '../src/utils/url-matching'
 
@@ -439,5 +440,45 @@ describe('couldSiteFiltersOverlap', () => {
     const a: KeySetting = { key: 'a', action: 'newtab', blacklist: 'whitelist', sitesArray: ['*reddit.com*', '*youtube.com*'] }
     const b: KeySetting = { key: 'b', action: 'closetab', blacklist: true, sitesArray: ['*reddit.com*'] }
     expect(couldSiteFiltersOverlap(a, b)).toBe(true)
+  })
+})
+
+describe('isMacOS', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals()
+  })
+
+  const stubNavigator = (platform: string, userAgent = '') =>
+    vi.stubGlobal('navigator', { platform, userAgent })
+
+  it.each(['MacIntel', 'iPad'])('returns true for platform %s', (platform) => {
+    stubNavigator(platform)
+    expect(isMacOS()).toBe(true)
+  })
+
+  it.each(['Win32', 'Linux x86_64'])('returns false for platform %s', (platform) => {
+    stubNavigator(platform)
+    expect(isMacOS()).toBe(false)
+  })
+
+  it('falls back to userAgent when platform is empty', () => {
+    stubNavigator('', 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36')
+    expect(isMacOS()).toBe(true)
+    stubNavigator('', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36')
+    expect(isMacOS()).toBe(false)
+  })
+
+  it('returns false when navigator is undefined', () => {
+    vi.stubGlobal('navigator', undefined)
+    expect(isMacOS()).toBe(false)
+  })
+
+  it('getBrowserConflict uses the detected platform when mac is omitted', () => {
+    stubNavigator('MacIntel')
+    expect(getBrowserConflict('meta+t')).not.toBeNull()
+    expect(getBrowserConflict('ctrl+t')).toBeNull()
+    stubNavigator('Win32')
+    expect(getBrowserConflict('ctrl+t')).not.toBeNull()
+    expect(getBrowserConflict('meta+t')).toBeNull()
   })
 })
