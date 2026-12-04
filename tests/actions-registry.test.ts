@@ -1,6 +1,9 @@
 import { describe, it, expect } from 'vitest'
 import {
   ACTION_CATEGORIES,
+  getActionDescription,
+  getActionLabel,
+  getActionOptionsForSelect,
   getAllActionValues,
   getAvailableActionCategories,
   isBuiltInAction,
@@ -112,6 +115,38 @@ describe('isBuiltInAction', () => {
   it('returns false for unknown action values', () => {
     expect(isBuiltInAction('nonexistent')).toBe(false)
     expect(isBuiltInAction('')).toBe(false)
+  })
+})
+
+describe('getActionLabel and getActionDescription', () => {
+  const newtab = ACTION_CATEGORIES.Tabs.find(action => action.value === 'newtab')!
+
+  it('return the registry label and description for a known action', () => {
+    expect(getActionLabel('newtab')).toBe(newtab.label)
+    expect(getActionDescription('newtab')).toBe(newtab.description)
+    expect(getActionDescription('newtab')).toBeTruthy()
+  })
+
+  it('return undefined for an unknown action', () => {
+    expect(getActionLabel('nonexistent')).toBeUndefined()
+    expect(getActionDescription('nonexistent')).toBeUndefined()
+  })
+})
+
+describe('getActionOptionsForSelect', () => {
+  it('maps every available action to value, label and description sublabel', () => {
+    const options = getActionOptionsForSelect()
+    const available = getAvailableActionCategories()
+
+    expect(Object.keys(options)).toEqual(Object.keys(available))
+    for (const [category, actions] of Object.entries(available)) {
+      expect(options[category]).toEqual(actions.map(action => ({
+        value: action.value,
+        label: action.label,
+        sublabel: action.description,
+      })))
+    }
+    expect(Object.values(options).flat()).toHaveLength(Object.values(available).flat().length)
   })
 })
 
