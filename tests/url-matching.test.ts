@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { globToRegex, isAllowedSite, isGroupAllowed, normalizeUrlPattern } from '../src/utils/url-matching'
+import { globToRegex, isAllowedSite, isGroupAllowed, isShortcutAvailable, normalizeUrlPattern } from '../src/utils/url-matching'
 
 describe('globToRegex', () => {
   it('converts a simple glob with wildcard', () => {
@@ -294,5 +294,44 @@ describe('isGroupAllowed with bare domains', () => {
     expect(isGroupAllowed('Work', 'https://github.com/repo', settings)).toBe(true)
     expect(isGroupAllowed('Work', 'https://github.com/settings', settings)).toBe(false)
     expect(isGroupAllowed('Work', 'https://example.com', settings)).toBe(false)
+  })
+})
+
+describe('isShortcutAvailable', () => {
+  const url = 'https://example.com/page'
+  const base = { key: 'a', action: 'top' }
+
+  it('is available when enabled, site and group all allow it', () => {
+    expect(isShortcutAvailable({ ...base, enabled: true, group: 'Work' }, url, { Work: { activateOn: 'example.com' } })).toBe(true)
+  })
+
+  it('defaults to available when enabled is undefined', () => {
+    expect(isShortcutAvailable({ ...base }, url, {})).toBe(true)
+  })
+
+  it('is unavailable when enabled is false even if site and group allow it', () => {
+    expect(isShortcutAvailable({ ...base, enabled: false, group: 'Work' }, url, { Work: { activateOn: 'example.com' } })).toBe(false)
+  })
+
+  it('is unavailable when the per-shortcut blacklist blocks the URL', () => {
+    expect(isShortcutAvailable({ ...base, blacklist: true, sitesArray: ['*example.com*'] }, url, {})).toBe(false)
+  })
+
+  it('is unavailable when the per-shortcut whitelist does not include the URL', () => {
+    expect(isShortcutAvailable({ ...base, blacklist: 'whitelist', sitesArray: ['*other.com*'] }, url, {})).toBe(false)
+  })
+
+  it('is unavailable when its group deactivateOn matches the URL', () => {
+    expect(isShortcutAvailable({ ...base, group: 'Work' }, url, { Work: { deactivateOn: 'example.com' } })).toBe(false)
+  })
+
+  it('is unavailable when its group activateOn does not match the URL', () => {
+    expect(isShortcutAvailable({ ...base, group: 'Work' }, url, { Work: { activateOn: 'other.com' } })).toBe(false)
+  })
+
+  it('uses My Shortcuts group settings for an ungrouped shortcut', () => {
+    const groups = { 'My Shortcuts': { deactivateOn: 'example.com' } }
+    expect(isShortcutAvailable({ ...base }, url, groups)).toBe(false)
+    expect(isShortcutAvailable({ ...base, group: 'Work' }, url, groups)).toBe(true)
   })
 })
