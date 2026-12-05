@@ -19,7 +19,7 @@ globalThis.chrome = {
   },
 }
 
-const { saveKeys, loadKeys, migrateLocalToSync, onKeysChanged, saveGroupSettings, loadGroupSettings } = await import('../src/utils/storage')
+const { saveKeys, loadKeys, migrateLocalToSync, onKeysChanged, saveGroupSettings, loadGroupSettings, loadUserScriptApprovals, updateUserScriptApproval } = await import('../src/utils/storage')
 
 function get(data: Data, keys: string | string[] | null) {
   if (keys === null) return { ...data }
@@ -389,5 +389,54 @@ describe('group settings', () => {
 
   it('returns an empty object when both areas are empty', async () => {
     expect(await loadGroupSettings()).toEqual({})
+  })
+})
+
+describe('user-script approvals', () => {
+  it('returns an empty object when no approvals are stored', async () => {
+    expect(await loadUserScriptApprovals()).toEqual({})
+    expect(mockLocalGet).toHaveBeenCalledWith('userScriptApprovals')
+  })
+
+  it('returns the stored map of string digests', async () => {
+    local.userScriptApprovals = { a: 'sha-a', b: 'sha-b' }
+    expect(await loadUserScriptApprovals()).toEqual({ a: 'sha-a', b: 'sha-b' })
+  })
+
+  it.each([
+    ['null', null],
+    ['an array', ['sha-a']],
+    ['a non-object', 'sha-a'],
+    ['a non-string digest', { a: 'sha-a', b: 42 }],
+  ])('throws for %s', async (_label, value) => {
+    local.userScriptApprovals = value
+    await expect(loadUserScriptApprovals()).rejects.toThrow('Invalid installed user-script approvals')
+  })
+
+  it('adds an approval and keeps the others', async () => {
+    local.userScriptApprovals = { a: 'sha-a' }
+    await updateUserScriptApproval('b', 'sha-b')
+    expect(mockLocalSet).toHaveBeenCalledWith({ userScriptApprovals: { a: 'sha-a', b: 'sha-b' } })
+    expect(local.userScriptApprovals).toEqual({ a: 'sha-a', b: 'sha-b' })
+  })
+
+  it('replaces an existing approval', async () => {
+    local.userScriptApprovals = { a: 'sha-a', b: 'sha-b' }
+    await updateUserScriptApproval('a', 'sha-new')
+    expect(local.userScriptApprovals).toEqual({ a: 'sha-new', b: 'sha-b' })
+  })
+
+  it('removes an approval when no digest is given', async () => {
+    local.userScriptApprovals = { a: 'sha-a', b: 'sha-b' }
+    await updateUserScriptApproval('a')
+    expect(mockLocalSet).toHaveBeenCalledWith({ userScriptApprovals: { b: 'sha-b' } })
+    expect(local.userScriptApprovals).toEqual({ b: 'sha-b' })
+  })
+
+  it('rejects and writes nothing when stored approvals are invalid', async () => {
+    local.userScriptApprovals = ['sha-a']
+    await expect(updateUserScriptApproval('a', 'sha-new')).rejects.toThrow('Invalid installed user-script approvals')
+    expect(mockLocalSet).not.toHaveBeenCalled()
+    expect(local.userScriptApprovals).toEqual(['sha-a'])
   })
 })
