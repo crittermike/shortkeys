@@ -494,6 +494,17 @@ describe('couldSiteFiltersOverlap', () => {
       expect(couldSiteFiltersOverlap(allow('https://mail.google.co*/*'), allow('https://mail.google.com/*'))).toBe(true)
       expect(couldSiteFiltersOverlap(allow('https://*oogle.com/*'), allow('https://google.com/*'))).toBe(true)
     })
+
+    it('treats a "*." subdomain wildcard as an open start', () => {
+      expect(couldSiteFiltersOverlap(allow('https://*.google.co*/*'), allow('https://mail.google.com/*'))).toBe(true)
+      expect(couldSiteFiltersOverlap(allow('https://mail.google.com/*'), allow('https://*.google.co*/*'))).toBe(true)
+      expect(couldSiteFiltersOverlap(allow('https://*.google.co*/*'), allow('https://notgoogle.com/*'))).toBe(false)
+    })
+
+    it('treats a prefix-wildcard host and a suffix-wildcard host as possibly overlapping', () => {
+      expect(couldSiteFiltersOverlap(allow('https://mail.google.co*/*'), allow('https://*google.com/*'))).toBe(true)
+      expect(couldSiteFiltersOverlap(allow('https://*google.com/*'), allow('https://mail.google.co*/*'))).toBe(true)
+    })
   })
 })
 

@@ -307,8 +307,10 @@ function globCovers(pattern: string, cover: string): boolean {
 
 interface PatternHost {
   host: string
-  /** A wildcard directly precedes the hostname, so more characters may come before it */
+  /** A wildcard precedes the hostname, directly or as '*.', so more characters may come before it */
   openStart: boolean
+  /** The wildcard is followed by a dot (e.g. '*.google.com'), so the dot is required before the hostname */
+  dotStart: boolean
   /** A wildcard directly follows the hostname (e.g. 'mail.google.co*'), so its last label may continue */
   openEnd: boolean
 }
@@ -321,9 +323,11 @@ function extractHost(pattern: string): PatternHost | null {
   // Find the first full hostname (e.g. 'mail.google.com', not just 'mail.google')
   const match = pattern.match(/((?:[a-z0-9-]+\.)+[a-z]{2,})(?![a-z0-9.-])/)
   if (!match || match.index === undefined) return null
+  const dotStart = pattern[match.index - 1] === '.' && pattern[match.index - 2] === '*'
   return {
     host: match[1],
-    openStart: pattern[match.index - 1] === '*',
+    openStart: pattern[match.index - 1] === '*' || dotStart,
+    dotStart,
     openEnd: pattern[match.index + match[0].length] === '*',
   }
 }
@@ -334,8 +338,11 @@ function extractHost(pattern: string): PatternHost | null {
  */
 function hostsCouldOverlap(a: PatternHost, b: PatternHost): boolean {
   if (b.host === a.host || b.host.endsWith('.' + a.host)) return true
-  if (a.openStart && a.openEnd) return b.host.includes(a.host)
-  if (a.openStart) return b.host.endsWith(a.host)
+  // 'mail.google.co*' and '*google.com' can both match 'mail.google.com'
+  if (a.openEnd && !a.openStart && b.openStart && !b.openEnd) return true
+  const lit = (a.dotStart ? '.' : '') + a.host
+  if (a.openStart && a.openEnd) return b.host.includes(lit)
+  if (a.openStart) return b.host.endsWith(lit)
   if (a.openEnd) return b.host.startsWith(a.host)
   return false
 }
