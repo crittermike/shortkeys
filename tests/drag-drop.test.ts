@@ -9,6 +9,7 @@ vi.mock('@/utils/storage', () => ({
 import { useDragDrop } from '../src/composables/useDragDrop'
 import { useShortcuts } from '../src/composables/useShortcuts'
 import { useUndoRedo } from '../src/composables/useUndoRedo'
+import { DEFAULT_GROUP } from '../src/composables/useGroups'
 import { ref } from 'vue'
 import type { KeySetting } from '../src/utils/url-matching'
 
@@ -152,6 +153,42 @@ describe('useDragDrop', () => {
       const originalOrder = keys.value.map((k) => k.key)
       onDragOver(makeDragEvent(), 0)
       expect(keys.value.map((k) => k.key)).toEqual(originalOrder)
+    })
+  })
+
+  describe('onDragOverGroup', () => {
+    it('calls preventDefault even when not dragging', () => {
+      const { onDragOverGroup } = useDragDrop()
+      const event = makeDragEvent()
+      onDragOverGroup(event, 'Work')
+      expect(event.preventDefault).toHaveBeenCalled()
+    })
+
+    it('does nothing if dragIndex is null', () => {
+      const { keys } = useShortcuts()
+      keys.value = [makeKey({ group: 'Home' })]
+      const { onDragOverGroup } = useDragDrop()
+      onDragOverGroup(makeDragEvent(), 'Work')
+      expect(keys.value[0].group).toBe('Home')
+    })
+
+    it('moves the dragged shortcut into the target group', () => {
+      const { keys } = useShortcuts()
+      keys.value = [makeKey({ group: 'Home' }), makeKey({ group: 'Home' })]
+      const { onDragOverGroup, dragIndex } = useDragDrop()
+      dragIndex.value = 1
+      onDragOverGroup(makeDragEvent(), 'Work')
+      expect(keys.value[1].group).toBe('Work')
+      expect(keys.value[0].group).toBe('Home')
+    })
+
+    it('clears the group when dropped on the default group', () => {
+      const { keys } = useShortcuts()
+      keys.value = [makeKey({ group: 'Work' })]
+      const { onDragOverGroup, dragIndex } = useDragDrop()
+      dragIndex.value = 0
+      onDragOverGroup(makeDragEvent(), DEFAULT_GROUP)
+      expect(keys.value[0].group).toBeUndefined()
     })
   })
 })
