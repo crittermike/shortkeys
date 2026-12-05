@@ -481,6 +481,49 @@ describe('handleAction', () => {
       await handleAction('openbookmarknewtab', { bookmark: 'Test' } as any)
       expect(mockTabsCreate).toHaveBeenCalledWith({ url: 'https://test.com' })
     })
+
+    describe('openbookmarkbackgroundtabandclose auto-close', () => {
+      const request = { key: 'a', action: 'openbookmarkbackgroundtabandclose', bookmark: 'Ping' }
+      const onUpdated = browserMock.tabs.onUpdated
+
+      async function openAndCaptureListener() {
+        mockBookmarksSearch.mockResolvedValue([{ title: 'Ping', url: 'https://ping.example/' }])
+        mockTabsCreate.mockResolvedValue({ id: 42 })
+        await handleAction('openbookmarkbackgroundtabandclose', request)
+        expect(onUpdated.addListener).toHaveBeenCalledTimes(1)
+        return onUpdated.addListener.mock.calls[0][0] as (tabId: number, info: { status?: string }) => void
+      }
+
+      it('opens the bookmark in an inactive tab and registers one listener', async () => {
+        await openAndCaptureListener()
+        expect(mockTabsCreate).toHaveBeenCalledWith({ url: 'https://ping.example/', active: false })
+        expect(mockTabsRemove).not.toHaveBeenCalled()
+      })
+
+      it('closes the created tab and unregisters itself once it completes', async () => {
+        const listener = await openAndCaptureListener()
+        listener(42, { status: 'complete' })
+        expect(mockTabsRemove).toHaveBeenCalledWith(42)
+        expect(onUpdated.removeListener).toHaveBeenCalledWith(listener)
+      })
+
+      it.each([
+        ['another tab completes', 7, 'complete'],
+        ['the created tab is still loading', 42, 'loading'],
+      ])('keeps the tab and listener when %s', async (_label, tabId, status) => {
+        const listener = await openAndCaptureListener()
+        listener(tabId, { status })
+        expect(mockTabsRemove).not.toHaveBeenCalled()
+        expect(onUpdated.removeListener).not.toHaveBeenCalled()
+      })
+
+      it('creates no tab or listener when no bookmark matches the title', async () => {
+        mockBookmarksSearch.mockResolvedValue([{ title: 'Other', url: 'https://other.example/' }])
+        await handleAction('openbookmarkbackgroundtabandclose', request)
+        expect(mockTabsCreate).not.toHaveBeenCalled()
+        expect(onUpdated.addListener).not.toHaveBeenCalled()
+      })
+    })
   })
 
   describe('go to tab', () => {
