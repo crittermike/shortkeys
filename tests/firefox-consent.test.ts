@@ -85,6 +85,30 @@ describe('Firefox transmission consent', () => {
   })
 })
 
+describe('Firefox site access', () => {
+  it.each([true, false])('checks all-sites host access and resolves to %s', async (granted) => {
+    const contains = vi.fn().mockResolvedValue(granted)
+    vi.stubGlobal('browser', { permissions: { contains } })
+    const { hasFirefoxSiteAccess } = await loadConsent('firefox')
+    expect(await hasFirefoxSiteAccess()).toBe(granted)
+    expect(contains).toHaveBeenCalledWith({ origins: ['*://*/*'] })
+  })
+
+  it('requests all-sites host access and resolves to the result', async () => {
+    const request = vi.fn().mockResolvedValue(true)
+    vi.stubGlobal('browser', { permissions: { request } })
+    const { requestFirefoxSiteAccess } = await loadConsent('firefox')
+    expect(await requestFirefoxSiteAccess()).toBe(true)
+    expect(request).toHaveBeenCalledWith({ origins: ['*://*/*'] })
+  })
+
+  it('propagates permission lookup failures', async () => {
+    vi.stubGlobal('browser', { permissions: { contains: vi.fn().mockRejectedValue(new Error('Lookup failed')) } })
+    const { hasFirefoxSiteAccess } = await loadConsent('firefox')
+    await expect(hasFirefoxSiteAccess()).rejects.toThrow('Lookup failed')
+  })
+})
+
 describe('Remote executable pack detection', () => {
   it('checks code rather than trusting remote hasJavaScript metadata', async () => {
     const { containsRemoteCode } = await loadConsent('firefox')
