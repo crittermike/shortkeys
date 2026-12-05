@@ -476,8 +476,18 @@ describe('couldSiteFiltersOverlap', () => {
       expect(couldSiteFiltersOverlap(allow('https://google.com/*'), block('https://google.com/mail/*'))).toBe(true)
     })
 
-    it('treats bare domains like their *domain* form when checking coverage', () => {
+    it('treats a bare domain as covered by a wildcard pattern that matches it', () => {
       expect(couldSiteFiltersOverlap(allow('reddit.com'), block('*reddit.com*'))).toBe(false)
+    })
+
+    it('compares coverage case-sensitively and without normalizing, like isAllowedSite', () => {
+      expect(couldSiteFiltersOverlap(allow('https://example.com/Foo/*'), block('https://example.com/foo/*'))).toBe(true)
+      expect(couldSiteFiltersOverlap(allow('https://example.com/*'), block('https://example.com/'))).toBe(true)
+    })
+
+    it('treats a trailing wildcard right after the hostname as possibly overlapping', () => {
+      expect(couldSiteFiltersOverlap(allow('https://mail.google.co*'), allow('*://mail.google.com/*'))).toBe(true)
+      expect(couldSiteFiltersOverlap(allow('https://mail.google.co*'), allow('*://docs.google.com/*'))).toBe(false)
     })
 
     it('treats a wildcarded hostname label as possibly overlapping', () => {
