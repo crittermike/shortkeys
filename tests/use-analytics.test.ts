@@ -25,6 +25,7 @@ import {
   clearUsageData,
   cleanupOrphanedUsage,
   isTrackingEnabled,
+  setTrackingEnabled,
 } from '@/utils/usage-tracking'
 import type { KeySetting } from '../src/utils/url-matching'
 
@@ -148,6 +149,30 @@ describe('useAnalytics', () => {
       expect(analytics.getLabel('registry')).toBe('New tab')
       expect(analytics.getLabel('raw')).toBe('not-a-real-action')
       expect(analytics.getLabel('missing')).toBe('Deleted shortcut')
+    })
+  })
+
+  describe('getKeyCombo', () => {
+    it('returns the key for a known id and empty string otherwise', () => {
+      keys.value = [makeKey({ id: 'a', key: 'ctrl+b' }), makeKey({ id: 'blank', key: '' })]
+      expect(analytics.getKeyCombo('a')).toBe('ctrl+b')
+      expect(analytics.getKeyCombo('blank')).toBe('')
+      expect(analytics.getKeyCombo('missing')).toBe('')
+    })
+  })
+
+  describe('toggleTracking', () => {
+    it('flips tracking, persists it and shows a toast each way', async () => {
+      analytics.trackingEnabled.value = true
+      await analytics.toggleTracking()
+      expect(setTrackingEnabled).toHaveBeenLastCalledWith(false)
+      expect(analytics.trackingEnabled.value).toBe(false)
+      expect(useToast().snackMessage.value).toBe('Usage tracking disabled')
+
+      await analytics.toggleTracking()
+      expect(setTrackingEnabled).toHaveBeenLastCalledWith(true)
+      expect(analytics.trackingEnabled.value).toBe(true)
+      expect(useToast().snackMessage.value).toBe('Usage tracking enabled')
     })
   })
 
