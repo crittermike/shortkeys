@@ -5,6 +5,7 @@ import type { KeySetting, GroupSettings } from '@/utils/url-matching'
 import { needsActionSettings } from '@/utils/action-parameters'
 import { getPaletteItems, type PaletteItem } from '@/utils/command-palette'
 import { loadKeys, saveKeys, loadGroupSettings } from '@/utils/storage'
+import { isFeatureEnabled } from '@/utils/feature-flags'
 import ShortcutRecorder from '@/components/ShortcutRecorder.vue'
 import SearchSelect from '@/components/SearchSelect.vue'
 
@@ -15,6 +16,10 @@ const searchInput = ref<HTMLInputElement | null>(null)
 const currentUrl = ref('')
 const groupSettings = ref<Record<string, GroupSettings>>({})
 const error = ref('')
+
+const footerButtons = isFeatureEnabled('popup-footer-buttons')
+const footerTag = footerButtons ? 'button' : 'a'
+const footerButtonType = footerButtons ? 'button' : undefined
 
 const creating = ref(false)
 const newKey = ref('')
@@ -177,12 +182,12 @@ onMounted(async () => {
     <div class="footer">
       <span class="hint"><kbd>↑↓</kbd> navigate <kbd>↵</kbd> trigger</span>
       <div class="footer-links">
-        <a class="settings-link" @click="startCreating" v-if="!creating">
-          <i class="mdi mdi-plus"></i> New
-        </a>
-        <a class="settings-link" @click="openSettings">
-          <i class="mdi mdi-cog-outline"></i> Settings
-        </a>
+        <component :is="footerTag" :type="footerButtonType" class="settings-link" @click="startCreating" v-if="!creating">
+          <i class="mdi mdi-plus" aria-hidden="true"></i> New
+        </component>
+        <component :is="footerTag" :type="footerButtonType" class="settings-link" @click="openSettings">
+          <i class="mdi mdi-cog-outline" aria-hidden="true"></i> Settings
+        </component>
       </div>
     </div>
   </div>
@@ -333,6 +338,18 @@ body {
 }
 
 .settings-link:hover { color: #4361ee; }
+button.settings-link {
+  background: none;
+  border: 0;
+  font: inherit;
+  font-size: 12px;
+  border-radius: 4px;
+}
+button.settings-link:focus-visible {
+  color: #4361ee;
+  outline: 2px solid #4361ee;
+  outline-offset: 2px;
+}
 .settings-link .mdi { font-size: 14px; }
 
 .footer-links {
