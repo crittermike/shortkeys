@@ -16,10 +16,12 @@ export type FeatureFlag = keyof typeof FEATURE_FLAGS
 
 export const FLAG_STORAGE_PREFIX = 'shortkeys-flag-'
 
-export function isFeatureEnabled(flag: FeatureFlag, storage: Pick<Storage, 'getItem'> | undefined = globalThis.localStorage): boolean {
+export function isFeatureEnabled(flag: FeatureFlag, storage?: Pick<Storage, 'getItem'>): boolean {
   let override: string | null = null
   try {
-    override = storage?.getItem(FLAG_STORAGE_PREFIX + flag) ?? null
+    // Resolved here because reading globalThis.localStorage can itself throw.
+    const source = storage ?? globalThis.localStorage
+    override = source?.getItem(FLAG_STORAGE_PREFIX + flag) ?? null
   } catch {
     // Storage can throw when access is blocked; fall back to the default.
   }

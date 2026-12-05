@@ -341,6 +341,7 @@ body {
 button.settings-link {
   background: none;
   border: 0;
+  padding: 0;
   font: inherit;
   font-size: 12px;
   border-radius: 4px;

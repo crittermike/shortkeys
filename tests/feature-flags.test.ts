@@ -24,4 +24,18 @@ describe('isFeatureEnabled', () => {
     const throwing = { getItem: () => { throw new Error('blocked') } }
     expect(isFeatureEnabled('popup-footer-buttons', throwing)).toBe(false)
   })
+
+  it('falls back to the default when reading localStorage itself throws', () => {
+    const original = Object.getOwnPropertyDescriptor(globalThis, 'localStorage')
+    Object.defineProperty(globalThis, 'localStorage', {
+      configurable: true,
+      get: () => { throw new Error('SecurityError') },
+    })
+    try {
+      expect(isFeatureEnabled('popup-footer-buttons')).toBe(false)
+    } finally {
+      if (original) Object.defineProperty(globalThis, 'localStorage', original)
+      else delete (globalThis as { localStorage?: unknown }).localStorage
+    }
+  })
 })
