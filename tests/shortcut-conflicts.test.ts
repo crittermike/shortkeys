@@ -465,6 +465,24 @@ describe('couldSiteFiltersOverlap', () => {
 
     it('does not treat a blocklisted subdomain as covering an allowlisted parent domain', () => {
       expect(couldSiteFiltersOverlap(allow('*://*.google.com/*'), block('https://mail.google.com/*'))).toBe(true)
+      expect(couldSiteFiltersOverlap(allow('*google.com*'), block('*mail.google.com*'))).toBe(true)
+    })
+
+    it('does not treat a blocklisted apex host as covering an allowlisted subdomain', () => {
+      expect(couldSiteFiltersOverlap(allow('https://mail.google.com/*'), block('https://google.com/*'))).toBe(true)
+    })
+
+    it('does not treat a blocklist with a narrower path as covering the allowlist', () => {
+      expect(couldSiteFiltersOverlap(allow('https://google.com/*'), block('https://google.com/mail/*'))).toBe(true)
+    })
+
+    it('treats bare domains like their *domain* form when checking coverage', () => {
+      expect(couldSiteFiltersOverlap(allow('reddit.com'), block('*reddit.com*'))).toBe(false)
+    })
+
+    it('treats a wildcarded hostname label as possibly overlapping', () => {
+      expect(couldSiteFiltersOverlap(allow('https://mail.google.co*/*'), allow('https://mail.google.com/*'))).toBe(true)
+      expect(couldSiteFiltersOverlap(allow('https://*oogle.com/*'), allow('https://google.com/*'))).toBe(true)
     })
   })
 })
