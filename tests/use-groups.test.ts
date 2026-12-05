@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 
 vi.mock('@/utils/storage', () => ({
   saveKeys: vi.fn().mockResolvedValue('sync'),
@@ -172,6 +172,114 @@ describe('useGroups', () => {
       useGroups().deleteGroup(DEFAULT_GROUP)
       expect(keys.value.map((k) => k.group)).toEqual(['Work'])
       expect(saveGroupSettings).not.toHaveBeenCalled()
+    })
+  })
+
+  describe('hasGroupSiteRules', () => {
+    it('is false without settings or with only blank rules', () => {
+      const { groupSettings, hasGroupSiteRules } = useGroups()
+      groupSettings.Blank = { activateOn: '  ', deactivateOn: '\n' }
+      expect(hasGroupSiteRules('Missing')).toBe(false)
+      expect(hasGroupSiteRules('Blank')).toBe(false)
+    })
+
+    it('is true when activateOn or deactivateOn is set', () => {
+      const { groupSettings, hasGroupSiteRules } = useGroups()
+      groupSettings.A = { activateOn: 'a.com' }
+      groupSettings.D = { deactivateOn: 'd.com' }
+      expect(hasGroupSiteRules('A')).toBe(true)
+      expect(hasGroupSiteRules('D')).toBe(true)
+    })
+  })
+
+  describe('toggleGroupCollapse', () => {
+    it('adds and then removes a group from collapsedGroups', () => {
+      const { collapsedGroups, toggleGroupCollapse } = useGroups()
+      toggleGroupCollapse('Work')
+      expect(collapsedGroups.value.has('Work')).toBe(true)
+      toggleGroupCollapse('Work')
+      expect(collapsedGroups.value.has('Work')).toBe(false)
+    })
+  })
+
+  describe('startRenameGroup', () => {
+    it('sets the editing group and prefills the new name', () => {
+      const { editingGroupName, newGroupName, startRenameGroup } = useGroups()
+      startRenameGroup('Work')
+      expect(editingGroupName.value).toBe('Work')
+      expect(newGroupName.value).toBe('Work')
+    })
+  })
+
+  describe('addShortcutToGroup', () => {
+    it('adds an enabled shortcut in the named group', () => {
+      useGroups().addShortcutToGroup('Work')
+      expect(keys.value).toHaveLength(1)
+      expect(keys.value[0]).toMatchObject({ enabled: true, group: 'Work' })
+      expect(keys.value[0].id).toEqual(expect.any(String))
+    })
+
+    it('leaves group undefined for DEFAULT_GROUP', () => {
+      useGroups().addShortcutToGroup(DEFAULT_GROUP)
+      expect(keys.value[0].enabled).toBe(true)
+      expect(keys.value[0].group).toBeUndefined()
+    })
+  })
+
+  describe('createNewGroup', () => {
+    afterEach(() => {
+      vi.unstubAllGlobals()
+    })
+
+    it.each([null, '', '   '])('ignores a cancelled or blank name (%j)', (answer) => {
+      vi.stubGlobal('prompt', vi.fn().mockReturnValue(answer))
+      useGroups().createNewGroup()
+      expect(keys.value).toEqual([])
+    })
+
+    it('adds an enabled shortcut in the trimmed group', () => {
+      const prompt = vi.fn().mockReturnValue('  Work  ')
+      vi.stubGlobal('prompt', prompt)
+      useGroups().createNewGroup()
+      expect(prompt).toHaveBeenCalledWith('New group name:')
+      expect(keys.value).toHaveLength(1)
+      expect(keys.value[0]).toMatchObject({ enabled: true, group: 'Work' })
+    })
+  })
+
+  describe('toggleGroupMenu / closeGroupMenus', () => {
+    it('opens, switches, closes and clears the group menu', () => {
+      const { groupMenuOpen, toggleGroupMenu, closeGroupMenus } = useGroups()
+      toggleGroupMenu('Work')
+      expect(groupMenuOpen.value).toBe('Work')
+      toggleGroupMenu('Play')
+      expect(groupMenuOpen.value).toBe('Play')
+      toggleGroupMenu('Play')
+      expect(groupMenuOpen.value).toBeNull()
+      toggleGroupMenu('Work')
+      closeGroupMenus()
+      expect(groupMenuOpen.value).toBeNull()
+    })
+  })
+
+  describe('toggleGroupSiteFilter', () => {
+    it('expands a group and initialises missing settings, then collapses it', () => {
+      const { expandedGroupSiteFilter, groupSettings, toggleGroupSiteFilter } = useGroups()
+      toggleGroupSiteFilter('Work')
+      expect(expandedGroupSiteFilter.value).toBe('Work')
+      expect(groupSettings.Work).toEqual({})
+      toggleGroupSiteFilter('Work')
+      expect(expandedGroupSiteFilter.value).toBeNull()
+      expect(groupSettings.Work).toEqual({})
+    })
+
+    it('keeps existing settings when expanding', () => {
+      const { expandedGroupSiteFilter, groupSettings, toggleGroupSiteFilter } = useGroups()
+      groupSettings.Work = { activateOn: 'w.com' }
+      toggleGroupSiteFilter('Play')
+      toggleGroupSiteFilter('Work')
+      expect(expandedGroupSiteFilter.value).toBe('Work')
+      expect(groupSettings.Work).toEqual({ activateOn: 'w.com' })
     })
   })
 })
