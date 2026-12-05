@@ -241,7 +241,7 @@ export function couldSiteFiltersOverlap(a: KeySetting, b: KeySetting): boolean {
     // If every allowlist pattern is covered by a blocklist pattern,
     // the blocklist won't fire on any URL the allowlist fires on.
     const allAllowPatsBlocked = allowPats.every((ap) =>
-      blockPats.some((bp) => patternsCouldOverlap(ap, bp))
+      blockPats.some((bp) => patternsCouldOverlap(ap, bp, true))
     )
     if (allAllowPatsBlocked) return false
     // Some allowlist URLs aren't blocked — they could overlap there
@@ -254,10 +254,12 @@ export function couldSiteFiltersOverlap(a: KeySetting, b: KeySetting): boolean {
 
 /**
  * Heuristic check if two URL glob patterns could match the same URL.
- * Extracts domain-like substrings and checks for overlap.
+ * Extracts hostnames and checks for overlap: equal hosts, or one host a
+ * subdomain of the other. With `bCoversA`, only a `b` host equal to or a
+ * parent of the `a` host counts, so a blocklist never "covers" a broader allowlist.
  * Conservative: returns true when uncertain.
  */
-function patternsCouldOverlap(a: string, b: string): boolean {
+function patternsCouldOverlap(a: string, b: string, bCoversA = false): boolean {
   // If either is a regex pattern, be conservative
   if (/^\/.*\/$/.test(a) || /^\/.*\/$/.test(b)) return true
 
@@ -280,7 +282,9 @@ function patternsCouldOverlap(a: string, b: string): boolean {
   const domainB = extractDomain(coreB)
 
   if (domainA && domainB) {
-    return domainA === domainB
+    const isSubdomainOf = (host: string, parent: string) =>
+      host === parent || host.endsWith('.' + parent)
+    return isSubdomainOf(domainA, domainB) || (!bCoversA && isSubdomainOf(domainB, domainA))
   }
 
   // Can't determine - be conservative
@@ -288,12 +292,12 @@ function patternsCouldOverlap(a: string, b: string): boolean {
 }
 
 /**
- * Try to extract a domain from a URL pattern fragment.
+ * Try to extract a full hostname from a URL pattern fragment.
  * Returns null if no clear domain can be extracted.
  */
 function extractDomain(pattern: string): string | null {
-  // Try to find a domain-like pattern (word.word)
-  const match = pattern.match(/([a-z0-9-]+\.[a-z]{2,})/)
+  // Find the first full hostname (e.g. 'mail.google.com', not just 'mail.google')
+  const match = pattern.match(/((?:[a-z0-9-]+\.)+[a-z]{2,})(?![a-z0-9.-])/)
   return match ? match[1] : null
 }
 

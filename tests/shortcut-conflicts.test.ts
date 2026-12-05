@@ -441,6 +441,32 @@ describe('couldSiteFiltersOverlap', () => {
     const b: KeySetting = { key: 'b', action: 'closetab', blacklist: true, sitesArray: ['*reddit.com*'] }
     expect(couldSiteFiltersOverlap(a, b)).toBe(true)
   })
+
+  describe('subdomains', () => {
+    const allow = (p: string): KeySetting => ({ key: 'a', action: 'newtab', blacklist: 'whitelist', sitesArray: [p] })
+    const block = (p: string): KeySetting => ({ key: 'a', action: 'newtab', blacklist: true, sitesArray: [p] })
+
+    it('returns true for a wildcard subdomain vs an exact subdomain of it', () => {
+      expect(couldSiteFiltersOverlap(allow('*://*.google.com/*'), allow('https://mail.google.com/*'))).toBe(true)
+      expect(couldSiteFiltersOverlap(allow('https://mail.google.com/*'), allow('*://*.google.com/*'))).toBe(true)
+    })
+
+    it('returns false for sibling subdomains', () => {
+      expect(couldSiteFiltersOverlap(allow('*mail.google.com*'), allow('*docs.google.com*'))).toBe(false)
+    })
+
+    it('does not treat a hostname suffix without a dot boundary as a subdomain', () => {
+      expect(couldSiteFiltersOverlap(allow('https://notgoogle.com/*'), allow('https://google.com/*'))).toBe(false)
+    })
+
+    it('treats a blocklisted parent domain as covering an allowlisted subdomain', () => {
+      expect(couldSiteFiltersOverlap(allow('https://mail.google.com/*'), block('*://*.google.com/*'))).toBe(false)
+    })
+
+    it('does not treat a blocklisted subdomain as covering an allowlisted parent domain', () => {
+      expect(couldSiteFiltersOverlap(allow('*://*.google.com/*'), block('https://mail.google.com/*'))).toBe(true)
+    })
+  })
 })
 
 describe('isMacOS', () => {
