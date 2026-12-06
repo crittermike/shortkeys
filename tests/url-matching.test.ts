@@ -152,6 +152,16 @@ describe('isAllowedSite', () => {
     expect(isAllowedSite(key, 'http://example.com')).toBe(true)
   })
 
+  it('skips invalid regex patterns instead of throwing', () => {
+    const blacklist = { key: 'a', action: 'top', blacklist: true, sites: '/(/\n*example.com*' }
+    expect(isAllowedSite(blacklist, 'https://example.com/x')).toBe(false)
+    expect(isAllowedSite(blacklist, 'https://other.com/x')).toBe(true)
+
+    const whitelist = { key: 'a', action: 'top', blacklist: 'whitelist', sites: '/[/\n*example.com*' }
+    expect(isAllowedSite(whitelist, 'https://example.com/x')).toBe(true)
+    expect(isAllowedSite(whitelist, 'https://other.com/x')).toBe(false)
+  })
+
   it('multiple matching sites toggle correctly', () => {
     // If a URL matches multiple entries, each match toggles the allowed state
     const key = {
