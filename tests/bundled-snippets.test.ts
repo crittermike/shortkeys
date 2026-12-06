@@ -432,6 +432,13 @@ describe('media snippets', () => {
       expect(writeText).toHaveBeenCalledWith('https://example.com/a.png\nhttps://example.com/b.png')
       expect(alertSpy).toHaveBeenCalledWith('2 image URLs copied!')
     })
+
+    it('alerts and skips the clipboard when the page has no images', () => {
+      document.body.innerHTML = '<img alt="no src"><p>text</p>'
+      run('download-images')
+      expect(writeText).not.toHaveBeenCalled()
+      expect(alertSpy).toHaveBeenCalledWith('No images found on this page.')
+    })
   })
 
   it('audio-visualizer alerts volume, muted state and speed for each media element', () => {
