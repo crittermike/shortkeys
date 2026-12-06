@@ -1,4 +1,11 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { executeScript } from '../src/utils/execute-script'
+import { handleAction } from '../src/actions/action-handlers'
+
+vi.mock('../src/utils/execute-script', () => ({
+  executeScript: vi.fn().mockResolvedValue([{ result: null }]),
+  showPageToast: vi.fn().mockResolvedValue(undefined),
+}))
 
 /**
  * @vitest-environment jsdom
@@ -138,29 +145,43 @@ describe('inserttext injected function', () => {
 describe('video control injected functions', () => {
   let video: HTMLVideoElement
 
+  async function injected(action: string): Promise<() => void> {
+    vi.mocked(executeScript).mockClear()
+    expect(await handleAction(action)).toBe(true)
+    expect(executeScript).toHaveBeenCalledTimes(1)
+    return vi.mocked(executeScript).mock.calls[0][0] as () => void
+  }
+
+  function setFullscreenElement(el: Element | null) {
+    Object.defineProperty(document, 'fullscreenElement', { value: el, configurable: true })
+  }
+
   beforeEach(() => {
     document.body.innerHTML = ''
     video = document.createElement('video')
-    video.src = 'test.mp4'
     document.body.appendChild(video)
-    // Mock play to return a promise (JSDOM doesn't support it)
     video.play = vi.fn().mockResolvedValue(undefined)
     video.pause = vi.fn()
     video.requestFullscreen = vi.fn().mockResolvedValue(undefined)
+    document.exitFullscreen = vi.fn().mockResolvedValue(undefined)
+    setFullscreenElement(null)
   })
 
-  it('play/pause toggles playback', () => {
-    const fn = () => { const v = document.querySelector('video'); if (v) v.paused ? v.play() : v.pause() }
-
-    // Video starts paused
-    Object.defineProperty(video, 'paused', { value: true, writable: true })
+  it('play/pause plays a paused video and pauses a playing one', async () => {
+    const fn = await injected('videoplaypause')
+    Object.defineProperty(video, 'paused', { value: true, configurable: true })
     fn()
-    expect(video.play).toHaveBeenCalled()
+    expect(video.play).toHaveBeenCalledTimes(1)
+    expect(video.pause).not.toHaveBeenCalled()
+
+    Object.defineProperty(video, 'paused', { value: false, configurable: true })
+    fn()
+    expect(video.pause).toHaveBeenCalledTimes(1)
+    expect(video.play).toHaveBeenCalledTimes(1)
   })
 
-  it('mute toggles muted state', () => {
-    const fn = () => { const v = document.querySelector('video'); if (v) v.muted = !v.muted }
-
+  it('mute toggles muted state', async () => {
+    const fn = await injected('videomute')
     video.muted = false
     fn()
     expect(video.muted).toBe(true)
@@ -168,68 +189,71 @@ describe('video control injected functions', () => {
     expect(video.muted).toBe(false)
   })
 
-  it('speed up increases playback rate by 0.25', () => {
-    const fn = () => { const v = document.querySelector('video'); if (v) { v.playbackRate = Math.min(v.playbackRate + 0.25, 16) } }
+  it('fullscreen enters when not fullscreen and exits when fullscreen', async () => {
+    const fn = await injected('videofullscreen')
+    fn()
+    expect(video.requestFullscreen).toHaveBeenCalledTimes(1)
+    expect(document.exitFullscreen).not.toHaveBeenCalled()
 
+    setFullscreenElement(video)
+    fn()
+    expect(document.exitFullscreen).toHaveBeenCalledTimes(1)
+    expect(video.requestFullscreen).toHaveBeenCalledTimes(1)
+  })
+
+  it('speed up steps by 0.25 and clamps at 16', async () => {
+    const fn = await injected('videospeedup')
     video.playbackRate = 1
     fn()
     expect(video.playbackRate).toBe(1.25)
+    video.playbackRate = 15.9
     fn()
-    expect(video.playbackRate).toBe(1.5)
-  })
-
-  it('speed down decreases playback rate by 0.25', () => {
-    const fn = () => { const v = document.querySelector('video'); if (v) { v.playbackRate = Math.max(v.playbackRate - 0.25, 0.25) } }
-
-    video.playbackRate = 1
-    fn()
-    expect(video.playbackRate).toBe(0.75)
-  })
-
-  it('speed down does not go below 0.25', () => {
-    const fn = () => { const v = document.querySelector('video'); if (v) { v.playbackRate = Math.max(v.playbackRate - 0.25, 0.25) } }
-
-    video.playbackRate = 0.25
-    fn()
-    expect(video.playbackRate).toBe(0.25)
-  })
-
-  it('speed up does not go above 16', () => {
-    const fn = () => { const v = document.querySelector('video'); if (v) { v.playbackRate = Math.min(v.playbackRate + 0.25, 16) } }
-
-    video.playbackRate = 16
+    expect(video.playbackRate).toBe(16)
     fn()
     expect(video.playbackRate).toBe(16)
   })
 
-  it('speed reset sets to 1x', () => {
-    const fn = () => { const v = document.querySelector('video'); if (v) v.playbackRate = 1 }
+  it('speed down steps by 0.25 and clamps at 0.25', async () => {
+    const fn = await injected('videospeeddown')
+    video.playbackRate = 1
+    fn()
+    expect(video.playbackRate).toBe(0.75)
+    video.playbackRate = 0.3
+    fn()
+    expect(video.playbackRate).toBe(0.25)
+    fn()
+    expect(video.playbackRate).toBe(0.25)
+  })
 
+  it('speed reset sets 1x', async () => {
+    const fn = await injected('videospeedreset')
     video.playbackRate = 2.5
     fn()
     expect(video.playbackRate).toBe(1)
   })
 
-  it('skip forward adds 10 seconds', () => {
-    const fn = () => { const v = document.querySelector('video'); if (v) v.currentTime += 10 }
-
+  it('skip forward and back move currentTime by 10 seconds', async () => {
     Object.defineProperty(video, 'currentTime', { value: 30, writable: true })
-    fn()
+    ;(await injected('videoskipforward'))()
     expect(video.currentTime).toBe(40)
+    ;(await injected('videoskipback'))()
+    expect(video.currentTime).toBe(30)
   })
 
-  it('skip back subtracts 10 seconds', () => {
-    const fn = () => { const v = document.querySelector('video'); if (v) v.currentTime -= 10 }
-
-    Object.defineProperty(video, 'currentTime', { value: 30, writable: true })
-    fn()
-    expect(video.currentTime).toBe(20)
-  })
-
-  it('handles no video element gracefully', () => {
-    document.body.innerHTML = '' // remove video
-    const fn = () => { const v = document.querySelector('video'); if (v) v.play() }
+  it.each([
+    'videoplaypause', 'videomute', 'videofullscreen', 'videospeedup',
+    'videospeeddown', 'videospeedreset', 'videoskipforward', 'videoskipback',
+  ])('%s is a no-op without a video element', async (action) => {
+    const fn = await injected(action)
+    document.body.innerHTML = ''
     expect(() => fn()).not.toThrow()
+    expect(video.play).not.toHaveBeenCalled()
+    expect(video.pause).not.toHaveBeenCalled()
+    expect(video.requestFullscreen).not.toHaveBeenCalled()
+    expect(document.exitFullscreen).not.toHaveBeenCalled()
+    expect(video.muted).toBe(false)
+    expect(video.playbackRate).toBe(1)
+    expect(video.currentTime).toBe(0)
   })
 })
 
