@@ -229,6 +229,48 @@ describe('handleAction', () => {
       await handleAction('prevtab')
       expect(mockTabsUpdate).toHaveBeenCalled()
     })
+
+    const threeTabs = [{ id: 11, index: 0 }, { id: 12, index: 1 }, { id: 13, index: 2 }]
+
+    function mockWindowTabs(tabs: { id: number; index: number }[], activeId = 12) {
+      mockTabsQuery
+        .mockResolvedValueOnce(tabs)
+        .mockResolvedValueOnce(tabs.filter((t) => t.id === activeId))
+    }
+
+    it('firsttab activates the first tab in the window', async () => {
+      mockWindowTabs(threeTabs)
+      await handleAction('firsttab')
+      expect(mockTabsUpdate).toHaveBeenCalledExactlyOnceWith(11, { active: true })
+    })
+
+    it('lasttab activates the last tab in the window', async () => {
+      mockWindowTabs(threeTabs)
+      await handleAction('lasttab')
+      expect(mockTabsUpdate).toHaveBeenCalledExactlyOnceWith(13, { active: true })
+    })
+
+    it('gototabbyindex activates the tab at the 1-based matchindex', async () => {
+      mockWindowTabs(threeTabs, 11)
+      await handleAction('gototabbyindex', { matchindex: '2' } as any)
+      expect(mockTabsUpdate).toHaveBeenCalledExactlyOnceWith(12, { active: true })
+    })
+
+    it.each(['0', '4', 'abc'])('gototabbyindex ignores invalid matchindex %s', async (matchindex) => {
+      mockWindowTabs(threeTabs)
+      await handleAction('gototabbyindex', { matchindex } as any)
+      expect(mockTabsUpdate).not.toHaveBeenCalled()
+    })
+
+    it.each([
+      ['firsttab', {}],
+      ['lasttab', {}],
+      ['gototabbyindex', { matchindex: '1' }],
+    ])('%s does nothing with a single tab', async (action, extra) => {
+      mockTabsQuery.mockResolvedValueOnce([{ id: 11, index: 0 }])
+      await handleAction(action, extra as any)
+      expect(mockTabsUpdate).not.toHaveBeenCalled()
+    })
   })
 
   describe('tab movement', () => {
