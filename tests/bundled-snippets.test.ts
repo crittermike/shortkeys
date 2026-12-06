@@ -282,8 +282,19 @@ describe('developer snippets', () => {
 
   it('json-viewer alerts and leaves the page unchanged for non-JSON content', () => {
     document.body.innerHTML = '<p>Not JSON</p>'
-    run('json-viewer')
-    expect(alertSpy).toHaveBeenCalledWith('No valid JSON found on this page.')
-    expect(document.body.innerHTML).toBe('<p>Not JSON</p>')
+    // jsdom does not implement innerText; shim it so the snippet parses the page text
+    Object.defineProperty(document.body, 'innerText', {
+      configurable: true,
+      get() { return this.textContent },
+    })
+    const parse = vi.spyOn(JSON, 'parse')
+    try {
+      run('json-viewer')
+      expect(parse).toHaveBeenCalledWith('Not JSON')
+      expect(alertSpy).toHaveBeenCalledWith('No valid JSON found on this page.')
+      expect(document.body.innerHTML).toBe('<p>Not JSON</p>')
+    } finally {
+      delete (document.body as { innerText?: string }).innerText
+    }
   })
 })
