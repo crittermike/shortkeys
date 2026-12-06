@@ -827,6 +827,53 @@ describe('handleAction', () => {
     })
   })
 
+  describe('open URL from clipboard (#1173)', () => {
+    const cases = [
+      {
+        action: 'openclipboardurl',
+        opener: mockTabsUpdate,
+        expectOpened: (url: string) => expect(mockTabsUpdate).toHaveBeenCalledWith(undefined, { url }),
+      },
+      {
+        action: 'openclipboardurlnewtab',
+        opener: mockTabsCreate,
+        expectOpened: (url: string) => expect(mockTabsCreate).toHaveBeenCalledWith({ url }),
+      },
+    ]
+
+    for (const { action, opener, expectOpened } of cases) {
+      describe(action, () => {
+        it('shows a toast and opens nothing when clipboard permission is denied', async () => {
+          mockPermissionsRequest.mockResolvedValueOnce(false)
+          expect(await handleAction(action)).toBe(true)
+          expect(mockPermissionsRequest).toHaveBeenCalledWith({ permissions: ['clipboardRead'] })
+          expect(mockShowPageToast).toHaveBeenCalledWith('Clipboard permission is required for this action')
+          expect(executeScript).not.toHaveBeenCalled()
+          expect(opener).not.toHaveBeenCalled()
+        })
+
+        it('adds https:// to a bare domain', async () => {
+          vi.mocked(executeScript).mockResolvedValueOnce([{ result: 'example.com' }] as any)
+          await handleAction(action)
+          expectOpened('https://example.com')
+        })
+
+        it('keeps an existing scheme and trims whitespace', async () => {
+          vi.mocked(executeScript).mockResolvedValueOnce([{ result: '  http://x.test/a \n' }] as any)
+          await handleAction(action)
+          expectOpened('http://x.test/a')
+        })
+
+        it('opens nothing when the clipboard is empty', async () => {
+          vi.mocked(executeScript).mockResolvedValueOnce([{ result: '   ' }] as any)
+          await handleAction(action)
+          expect(opener).not.toHaveBeenCalled()
+          expect(mockShowPageToast).not.toHaveBeenCalled()
+        })
+      })
+    }
+  })
+
   describe('maximized windows (#645)', () => {
     it('new window opens maximized', async () => {
       await handleAction('newwindow')
