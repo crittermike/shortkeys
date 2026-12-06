@@ -202,3 +202,88 @@ describe('productivity snippets', () => {
     expect(alertSpy).toHaveBeenCalledWith('Words: 4\nCharacters: 27')
   })
 })
+
+describe('developer snippets', () => {
+  const run = (id: string) => JS_SNIPPETS.find(snippet => snippet.id === id)!.run()
+  let alertSpy: ReturnType<typeof vi.fn>
+
+  beforeEach(() => {
+    alertSpy = vi.fn()
+    vi.stubGlobal('alert', alertSpy)
+  })
+
+  afterEach(() => {
+    vi.unstubAllGlobals()
+  })
+
+  it('show-grid outlines every element', () => {
+    document.body.innerHTML = '<main><p><span>x</span></p></main>'
+    const expected = document.createElement('div').style
+    expected.outline = '1px solid rgba(255,0,0,0.2)'
+    run('show-grid')
+    const elements = document.querySelectorAll<HTMLElement>('*')
+    expect(elements.length).toBeGreaterThan(3)
+    for (const el of elements) {
+      expect(el.style.outline).toBe(expected.outline)
+      expect(el.style.outlineOffset).toBe('-1px')
+    }
+  })
+
+  it('clear-storage empties both storages, expires cookies and names the host', () => {
+    localStorage.setItem('a', '1')
+    sessionStorage.setItem('b', '2')
+    document.cookie = 'c=3;path=/'
+    document.cookie = 'd=4;path=/'
+    expect(document.cookie).toContain('c=3')
+
+    run('clear-storage')
+
+    expect(localStorage.length).toBe(0)
+    expect(sessionStorage.length).toBe(0)
+    expect(document.cookie).toBe('')
+    expect(alertSpy).toHaveBeenCalledWith('Storage and cookies cleared for ' + location.hostname)
+  })
+
+  it('perf-metrics reports load time, DOM element count and resource count', () => {
+    // jsdom does not implement PerformanceNavigationTiming
+    class NavigationTiming { startTime = 10; loadEventEnd = 1244.6 }
+    vi.stubGlobal('PerformanceNavigationTiming', NavigationTiming)
+    document.body.innerHTML = '<div><p></p></div>'
+    vi.spyOn(performance, 'getEntriesByType').mockImplementation((type: string) =>
+      (type === 'resource' ? [{}, {}, {}] : [new NavigationTiming()]) as unknown as PerformanceEntryList)
+    const elements = document.querySelectorAll('*').length
+
+    run('perf-metrics')
+
+    expect(alertSpy).toHaveBeenCalledWith(`Page Load: 1235ms\nDOM Elements: ${elements}\nResources: 3`)
+  })
+
+  it('log-events logs a dispatched click with its target', () => {
+    const added: [string, EventListenerOrEventListenerObject][] = []
+    const add = document.addEventListener.bind(document)
+    vi.spyOn(document, 'addEventListener').mockImplementation((type, listener, options) => {
+      added.push([type, listener])
+      add(type, listener, options)
+    })
+    const log = vi.spyOn(console, 'log').mockImplementation(() => {})
+    document.body.innerHTML = '<button>Go</button>'
+    const button = document.querySelector('button')!
+
+    try {
+      run('log-events')
+      expect(log).toHaveBeenCalledWith('Logging events:', expect.stringContaining('click'))
+      log.mockClear()
+      button.click()
+      expect(log).toHaveBeenCalledWith('%cclick', 'color:cyan;font-weight:bold', button)
+    } finally {
+      added.forEach(([type, listener]) => document.removeEventListener(type, listener, true))
+    }
+  })
+
+  it('json-viewer alerts and leaves the page unchanged for non-JSON content', () => {
+    document.body.innerHTML = '<p>Not JSON</p>'
+    run('json-viewer')
+    expect(alertSpy).toHaveBeenCalledWith('No valid JSON found on this page.')
+    expect(document.body.innerHTML).toBe('<p>Not JSON</p>')
+  })
+})
