@@ -399,6 +399,113 @@ describe('scroll action injected functions (#300, #1037)', () => {
   })
 })
 
+describe('pagination injected functions', () => {
+  async function run(action: 'nextpage' | 'prevpage'): Promise<boolean> {
+    vi.mocked(executeScript).mockClear()
+    expect(await handleAction(action)).toBe(true)
+    expect(executeScript).toHaveBeenCalledTimes(1)
+    return (vi.mocked(executeScript).mock.calls[0][0] as () => boolean)()
+  }
+
+  function add(html: string, size = { width: 50, height: 20 }): HTMLElement {
+    const tpl = document.createElement('template')
+    tpl.innerHTML = html.trim()
+    const el = tpl.content.firstElementChild as HTMLElement
+    el.getBoundingClientRect = () => ({ ...size } as DOMRect)
+    el.addEventListener('click', (e) => e.preventDefault())
+    document.body.appendChild(el)
+    return el
+  }
+
+  function clickSpy(el: HTMLElement) {
+    const onClick = vi.fn()
+    el.addEventListener('click', onClick)
+    return onClick
+  }
+
+  beforeEach(() => {
+    document.head.innerHTML = ''
+    document.body.innerHTML = ''
+    window.location.hash = ''
+  })
+
+  describe.each([
+    {
+      action: 'nextpage' as const, rel: 'next',
+      texts: ['Next', 'next page', 'Next ›', 'Next »', 'Next →', '»', '>>', 'Older posts', 'Older entries', 'Older'],
+      other: 'Previous',
+    },
+    {
+      action: 'prevpage' as const, rel: 'prev',
+      texts: ['Prev', 'Previous', 'Previous page', 'Prev ‹', 'Prev «', '«', '←', '<<', 'Newer posts', 'Newer entries'],
+      other: 'Next',
+    },
+  ])('$action', ({ action, rel, texts, other }) => {
+    it(`navigates to <link rel="${rel}"> href`, async () => {
+      const link = document.createElement('link')
+      link.rel = rel
+      link.href = `#${rel}-page`
+      document.head.appendChild(link)
+      const anchor = add(`<a rel="${rel}" href="#anchor">x</a>`)
+      const onClick = clickSpy(anchor)
+      expect(await run(action)).toBe(true)
+      expect(window.location.hash).toBe(`#${rel}-page`)
+      expect(onClick).not.toHaveBeenCalled()
+    })
+
+    it(`clicks <a rel="${rel}"> when there is no link element`, async () => {
+      const decoy = add(`<a href="#">${texts[0]}</a>`)
+      const decoyClick = clickSpy(decoy)
+      const onClick = clickSpy(add(`<a rel="${rel}" href="#x">go</a>`))
+      expect(await run(action)).toBe(true)
+      expect(onClick).toHaveBeenCalledTimes(1)
+      expect(decoyClick).not.toHaveBeenCalled()
+    })
+
+    it.each(texts)('clicks a link whose text is %j', async (text) => {
+      const onClick = clickSpy(add(`<a href="#">  ${text}  </a>`))
+      expect(await run(action)).toBe(true)
+      expect(onClick).toHaveBeenCalledTimes(1)
+    })
+
+    it('clicks a button matched by aria-label', async () => {
+      const onClick = clickSpy(add(`<button aria-label="${texts[0]}"><svg></svg></button>`))
+      expect(await run(action)).toBe(true)
+      expect(onClick).toHaveBeenCalledTimes(1)
+    })
+
+    it('clicks a role="button" element matched by title', async () => {
+      const onClick = clickSpy(add(`<span role="button" title="${texts[1]}">icon</span>`))
+      expect(await run(action)).toBe(true)
+      expect(onClick).toHaveBeenCalledTimes(1)
+    })
+
+    it('skips zero-size matches and clicks the first visible one', async () => {
+      const hidden = clickSpy(add(`<a href="#">${texts[0]}</a>`, { width: 0, height: 0 }))
+      const flat = clickSpy(add(`<a href="#">${texts[0]}</a>`, { width: 40, height: 0 }))
+      const visible = clickSpy(add(`<a href="#">${texts[0]}</a>`))
+      expect(await run(action)).toBe(true)
+      expect(hidden).not.toHaveBeenCalled()
+      expect(flat).not.toHaveBeenCalled()
+      expect(visible).toHaveBeenCalledTimes(1)
+    })
+
+    it('returns false when the only match is hidden', async () => {
+      const hidden = clickSpy(add(`<a href="#">${texts[0]}</a>`, { width: 0, height: 0 }))
+      expect(await run(action)).toBe(false)
+      expect(hidden).not.toHaveBeenCalled()
+    })
+
+    it('returns false for non-matching or partial text', async () => {
+      const clicks = [`${texts[0]} steps`, `See ${texts[0]}`, other, ''].map((t) => clickSpy(add(`<a href="#">${t}</a>`)))
+      add(`<div>${texts[0]}</div>`)
+      expect(await run(action)).toBe(false)
+      for (const c of clicks) expect(c).not.toHaveBeenCalled()
+      expect(window.location.hash).toBe('')
+    })
+  })
+})
+
 describe('dark mode toggle', () => {
   const STYLE_ID = '__shortkeys-darkmode'
 
