@@ -1,6 +1,7 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { executeScript } from '../src/utils/execute-script'
 import { handleAction } from '../src/actions/action-handlers'
+import type { KeySetting } from '../src/utils/url-matching'
 
 vi.mock('../src/utils/execute-script', () => ({
   executeScript: vi.fn().mockResolvedValue([{ result: null }]),
@@ -257,70 +258,144 @@ describe('video control injected functions', () => {
   })
 })
 
-describe('scroll focused element logic (#300)', () => {
-  it('scrolls focused scrollable element instead of window', () => {
+describe('scroll action injected functions (#300, #1037)', () => {
+  type ScrollFn = (s: string) => void
+
+  async function injected(action: string, smoothScrolling = false): Promise<{ fn: ScrollFn; args: unknown[] }> {
+    vi.mocked(executeScript).mockClear()
+    expect(await handleAction(action, { smoothScrolling } as KeySetting)).toBe(true)
+    expect(executeScript).toHaveBeenCalledTimes(1)
+    const [fn, args] = vi.mocked(executeScript).mock.calls[0]
+    return { fn: fn as ScrollFn, args: args as unknown[] }
+  }
+
+  async function run(action: string, smoothScrolling = false) {
+    const { fn, args } = await injected(action, smoothScrolling)
+    fn(...(args as [string]))
+  }
+
+  function focusedBox(size: { scrollHeight?: number; clientHeight?: number; scrollWidth?: number; clientWidth?: number }) {
     const div = document.createElement('div')
     div.tabIndex = 0
-    Object.defineProperty(div, 'scrollHeight', { value: 1000, configurable: true })
-    Object.defineProperty(div, 'clientHeight', { value: 200, configurable: true })
+    for (const [k, v] of Object.entries(size)) Object.defineProperty(div, k, { value: v, configurable: true })
     div.scrollBy = vi.fn()
+    div.scrollTo = vi.fn()
     document.body.appendChild(div)
     div.focus()
-
     expect(document.activeElement).toBe(div)
+    return div
+  }
 
-    const el = document.activeElement
-    const t = el && el !== document.body && el.scrollHeight > el.clientHeight ? el : window
-    t.scrollBy({ left: 0, top: 50, behavior: 'auto' as ScrollBehavior })
+  const vertical = { scrollHeight: 1000, clientHeight: 200 }
+  const horizontal = { scrollWidth: 2000, clientWidth: 300 }
+  const INNER_HEIGHT = 700
 
-    expect(div.scrollBy).toHaveBeenCalledWith({ left: 0, top: 50, behavior: 'auto' })
-  })
+  const scrollByCases: [string, { left: number; top: number }, typeof vertical | typeof horizontal][] = [
+    ['scrollup', { left: 0, top: -50 }, vertical],
+    ['scrollupmore', { left: 0, top: -500 }, vertical],
+    ['pageup', { left: 0, top: -INNER_HEIGHT }, vertical],
+    ['scrolldown', { left: 0, top: 50 }, vertical],
+    ['scrolldownmore', { left: 0, top: 500 }, vertical],
+    ['pagedown', { left: 0, top: INNER_HEIGHT }, vertical],
+    ['scrollleft', { left: -50, top: 0 }, horizontal],
+    ['scrollleftmore', { left: -500, top: 0 }, horizontal],
+    ['scrollright', { left: 50, top: 0 }, horizontal],
+    ['scrollrightmore', { left: 500, top: 0 }, horizontal],
+  ]
 
-  it('falls back to window when focused element is not scrollable', () => {
-    const div = document.createElement('div')
-    div.tabIndex = 0
-    Object.defineProperty(div, 'scrollHeight', { value: 100, configurable: true })
-    Object.defineProperty(div, 'clientHeight', { value: 100, configurable: true })
-    document.body.appendChild(div)
-    div.focus()
+  let windowScrollBy: ReturnType<typeof vi.spyOn>
+  let windowScrollTo: ReturnType<typeof vi.spyOn>
 
-    const windowSpy = vi.spyOn(window, 'scrollBy').mockImplementation(() => {})
-
-    const el = document.activeElement
-    const t = el && el !== document.body && el.scrollHeight > el.clientHeight ? el : window
-    t.scrollBy({ left: 0, top: 50, behavior: 'auto' as ScrollBehavior })
-
-    expect(windowSpy).toHaveBeenCalledWith({ left: 0, top: 50, behavior: 'auto' })
-    windowSpy.mockRestore()
-  })
-
-  it('falls back to window when body is focused', () => {
+  beforeEach(() => {
+    document.body.innerHTML = ''
     document.body.focus()
-
-    const windowSpy = vi.spyOn(window, 'scrollBy').mockImplementation(() => {})
-
-    const el = document.activeElement
-    const t = el && el !== document.body && el.scrollHeight > el.clientHeight ? el : window
-    t.scrollBy({ left: 0, top: 50, behavior: 'auto' as ScrollBehavior })
-
-    expect(windowSpy).toHaveBeenCalled()
-    windowSpy.mockRestore()
+    Object.defineProperty(window, 'innerHeight', { value: INNER_HEIGHT, configurable: true })
+    Object.defineProperty(document.body, 'scrollHeight', { value: 5000, configurable: true })
+    windowScrollBy = vi.spyOn(window, 'scrollBy').mockImplementation(() => {})
+    windowScrollTo = vi.spyOn(window, 'scrollTo').mockImplementation(() => {})
   })
 
-  it('handles horizontal scrolling in focused element', () => {
-    const div = document.createElement('div')
-    div.tabIndex = 0
-    Object.defineProperty(div, 'scrollWidth', { value: 2000, configurable: true })
-    Object.defineProperty(div, 'clientWidth', { value: 300, configurable: true })
-    div.scrollBy = vi.fn()
-    document.body.appendChild(div)
-    div.focus()
+  afterEach(() => {
+    windowScrollBy.mockRestore()
+    windowScrollTo.mockRestore()
+  })
 
-    const el = document.activeElement
-    const t = el && el !== document.body && el.scrollWidth > el.clientWidth ? el : window
-    t.scrollBy({ left: 50, top: 0, behavior: 'auto' as ScrollBehavior })
+  describe.each(scrollByCases)('%s', (action, delta, size) => {
+    it('scrolls the window by the expected distance when nothing is focused', async () => {
+      await run(action)
+      expect(windowScrollBy).toHaveBeenCalledWith({ ...delta, behavior: 'auto' })
+    })
 
-    expect(div.scrollBy).toHaveBeenCalledWith({ left: 50, top: 0, behavior: 'auto' })
+    it('uses smooth behavior when smoothScrolling is set', async () => {
+      const { args } = await injected(action, true)
+      expect(args).toEqual(['smooth'])
+      await run(action, true)
+      expect(windowScrollBy).toHaveBeenCalledWith({ ...delta, behavior: 'smooth' })
+    })
+
+    it('scrolls a focused scrollable element instead of the window', async () => {
+      const div = focusedBox(size)
+      await run(action)
+      expect(div.scrollBy).toHaveBeenCalledWith({ ...delta, behavior: 'auto' })
+      expect(windowScrollBy).not.toHaveBeenCalled()
+    })
+
+    it('falls back to the window when the focused element has zero client size (#1037)', async () => {
+      const zeroSize = 'scrollHeight' in size
+        ? { scrollHeight: 20, clientHeight: 0 }
+        : { scrollWidth: 20, clientWidth: 0 }
+      const div = focusedBox(zeroSize)
+      await run(action)
+      expect(div.scrollBy).not.toHaveBeenCalled()
+      expect(windowScrollBy).toHaveBeenCalledWith({ ...delta, behavior: 'auto' })
+    })
+
+    it('falls back to the window when the focused element does not overflow', async () => {
+      const div = focusedBox('scrollHeight' in size
+        ? { scrollHeight: 100, clientHeight: 100 }
+        : { scrollWidth: 100, clientWidth: 100 })
+      await run(action)
+      expect(div.scrollBy).not.toHaveBeenCalled()
+      expect(windowScrollBy).toHaveBeenCalledWith({ ...delta, behavior: 'auto' })
+    })
+  })
+
+  it('top scrolls the window to 0', async () => {
+    await run('top', true)
+    expect(windowScrollTo).toHaveBeenCalledWith({ left: 0, top: 0, behavior: 'smooth' })
+  })
+
+  it('top scrolls a focused scrollable element to 0', async () => {
+    const div = focusedBox(vertical)
+    await run('top')
+    expect(div.scrollTo).toHaveBeenCalledWith({ left: 0, top: 0, behavior: 'auto' })
+    expect(windowScrollTo).not.toHaveBeenCalled()
+  })
+
+  it('top falls back to the window when the focused element has zero height (#1037)', async () => {
+    const div = focusedBox({ scrollHeight: 20, clientHeight: 0 })
+    await run('top')
+    expect(div.scrollTo).not.toHaveBeenCalled()
+    expect(windowScrollTo).toHaveBeenCalledWith({ left: 0, top: 0, behavior: 'auto' })
+  })
+
+  it('bottom scrolls the window to the body scrollHeight', async () => {
+    await run('bottom')
+    expect(windowScrollTo).toHaveBeenCalledWith({ left: 0, top: 5000, behavior: 'auto' })
+  })
+
+  it('bottom scrolls a focused scrollable element to its scrollHeight', async () => {
+    const div = focusedBox(vertical)
+    await run('bottom', true)
+    expect(div.scrollTo).toHaveBeenCalledWith({ left: 0, top: 1000, behavior: 'smooth' })
+    expect(windowScrollTo).not.toHaveBeenCalled()
+  })
+
+  it('bottom falls back to the window when the focused element has zero height (#1037)', async () => {
+    const div = focusedBox({ scrollHeight: 20, clientHeight: 0 })
+    await run('bottom')
+    expect(div.scrollTo).not.toHaveBeenCalled()
+    expect(windowScrollTo).toHaveBeenCalledWith({ left: 0, top: 5000, behavior: 'auto' })
   })
 })
 
