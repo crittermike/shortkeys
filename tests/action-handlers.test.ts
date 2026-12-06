@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { getAllActionValues } from '../src/utils/actions-registry'
 
 // Mock the browser APIs and executeScript before importing action-handlers
@@ -33,6 +33,18 @@ const mockReadingListAddEntry = vi.fn()
 vi.mock('../src/utils/execute-script', () => ({
   executeScript: vi.fn().mockResolvedValue([{ result: null }]),
   showPageToast: vi.fn().mockResolvedValue(undefined),
+}))
+
+const firefoxState = vi.hoisted(() => ({ firefox: false }))
+vi.mock('../src/utils/firefox-consent', async (importOriginal) => ({
+  ...await importOriginal<typeof import('../src/utils/firefox-consent')>(),
+  get IS_FIREFOX() { return firefoxState.firefox },
+  hasFirefoxDataConsent: vi.fn().mockResolvedValue(true),
+}))
+vi.mock('../src/utils/firefox-user-scripts', async (importOriginal) => ({
+  ...await importOriginal<typeof import('../src/utils/firefox-user-scripts')>(),
+  executeFirefoxUserScript: vi.fn().mockResolvedValue(undefined),
+  getFirefoxScriptCode: vi.fn(async (_action: string, params: { code?: string }) => params.code || ''),
 }))
 
 // Set up browser global
@@ -83,6 +95,7 @@ globalThis.chrome = {
 // Now import the module under test
 const { handleAction } = await import('../src/actions/action-handlers')
 const { executeScript, showPageToast } = await import('../src/utils/execute-script')
+const { executeFirefoxUserScript } = await import('../src/utils/firefox-user-scripts')
 const mockShowPageToast = vi.mocked(showPageToast)
 
 const defaultTab = { id: 1, url: 'https://example.com', index: 2, windowId: 1, pinned: false, mutedInfo: { muted: false } }
@@ -1025,6 +1038,14 @@ describe('handleAction', () => {
       })).rejects.toThrow('No receiver')
     })
 
+    it('runs a javascript step with its own code via executeScript on Chrome', async () => {
+      await handleAction('macro', {
+        key: 'a', action: 'macro', macroSteps: [{ action: 'javascript', code: 'window.x = 1' }],
+      })
+      expect(executeScript).toHaveBeenCalledWith(expect.any(Function), ['window.x = 1'])
+      expect(executeFirefoxUserScript).not.toHaveBeenCalled()
+    })
+
     it('returns true with no macroSteps', async () => {
       const result = await handleAction('macro', { key: 'a', action: 'macro' })
       expect(result).toBe(true)
@@ -1318,5 +1339,35 @@ describe('handleAction', () => {
       await handleAction('urlroot')
       expect(mockTabsUpdate).toHaveBeenCalledWith(1, { url: 'https://example.com' })
     })
+  })
+})
+
+describe('Firefox javascript execution', () => {
+  beforeEach(() => { firefoxState.firefox = true })
+  afterEach(() => { firefoxState.firefox = false })
+
+  it('runs javascript actions through the installed user script, never executeScript', async () => {
+    const request = { key: 'a', action: 'javascript', code: 'alert(1)' }
+    await expect(handleAction('javascript', request)).resolves.toBe(true)
+    expect(executeFirefoxUserScript).toHaveBeenCalledWith(defaultTab.id, request)
+    expect(executeScript).not.toHaveBeenCalled()
+    expect(mockTabsSendMessage).not.toHaveBeenCalled()
+  })
+
+  it('rejects javascript actions when there is no active tab', async () => {
+    mockTabsQuery.mockResolvedValueOnce([])
+    await expect(handleAction('javascript', { key: 'a', action: 'javascript', code: 'alert(1)' }))
+      .rejects.toThrow('No active tab is available for this script.')
+    expect(executeFirefoxUserScript).not.toHaveBeenCalled()
+  })
+
+  it('runs a javascript macro step through the user script with its step index', async () => {
+    const request = {
+      key: 'a', action: 'macro',
+      macroSteps: [{ action: 'newtab' }, { action: 'javascript', code: 'alert(1)' }],
+    }
+    await handleAction('macro', request)
+    expect(executeFirefoxUserScript).toHaveBeenCalledWith(defaultTab.id, request, 1)
+    expect(executeScript).not.toHaveBeenCalled()
   })
 })
