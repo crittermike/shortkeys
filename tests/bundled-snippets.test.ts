@@ -374,3 +374,76 @@ describe('page tools snippets', () => {
     }
   })
 })
+
+describe('media snippets', () => {
+  const run = (id: string) => JS_SNIPPETS.find(snippet => snippet.id === id)!.run()
+  let alertSpy: ReturnType<typeof vi.fn>
+
+  beforeEach(() => {
+    alertSpy = vi.fn()
+    vi.stubGlobal('alert', alertSpy)
+  })
+
+  afterEach(() => {
+    vi.unstubAllGlobals()
+  })
+
+  it('pip requests picture-in-picture on the first video only', () => {
+    document.body.innerHTML = '<video id="a"></video><video id="b"></video>'
+    const [first, second] = document.querySelectorAll('video')
+    const firstPip = vi.fn()
+    const secondPip = vi.fn()
+    Object.assign(first, { requestPictureInPicture: firstPip })
+    Object.assign(second, { requestPictureInPicture: secondPip })
+    run('pip')
+    expect(firstPip).toHaveBeenCalledOnce()
+    expect(secondPip).not.toHaveBeenCalled()
+    expect(alertSpy).not.toHaveBeenCalled()
+  })
+
+  it('pip alerts when the page has no video', () => {
+    document.body.innerHTML = '<audio></audio>'
+    run('pip')
+    expect(alertSpy).toHaveBeenCalledWith('No video found on this page.')
+  })
+
+  it('video-speed sets every video to 2x and leaves audio alone', () => {
+    document.body.innerHTML = '<video></video><div><video></video></div><audio></audio>'
+    run('video-speed')
+    for (const video of document.querySelectorAll('video')) expect(video.playbackRate).toBe(2)
+    expect(document.querySelector('audio')!.playbackRate).toBe(1)
+  })
+
+  describe('download-images', () => {
+    let writeText: ReturnType<typeof vi.fn>
+
+    beforeEach(() => {
+      writeText = vi.fn()
+      Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText } })
+    })
+
+    afterEach(() => {
+      delete (navigator as { clipboard?: Clipboard }).clipboard
+    })
+
+    it('copies deduplicated image URLs one per line and alerts the count', () => {
+      document.body.innerHTML = '<img src="https://example.com/a.png"><img src="https://example.com/b.png"><img src="https://example.com/a.png"><img alt="no src">'
+      run('download-images')
+      expect(writeText).toHaveBeenCalledWith('https://example.com/a.png\nhttps://example.com/b.png')
+      expect(alertSpy).toHaveBeenCalledWith('2 image URLs copied!')
+    })
+  })
+
+  it('audio-visualizer alerts volume, muted state and speed for each media element', () => {
+    document.body.innerHTML = '<video></video><audio></audio>'
+    const [video, audio] = document.querySelectorAll<HTMLMediaElement>('video,audio')
+    video.volume = 0.456
+    video.playbackRate = 1.5
+    audio.muted = true
+    run('audio-visualizer')
+    expect(alertSpy.mock.calls).toEqual([
+      ['Media #1: volume=46%, muted=false, speed=1.5x'],
+      ['Media #2: volume=100%, muted=true, speed=1x'],
+    ])
+  })
+})
