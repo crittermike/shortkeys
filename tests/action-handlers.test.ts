@@ -1370,4 +1370,12 @@ describe('Firefox javascript execution', () => {
     expect(executeFirefoxUserScript).toHaveBeenCalledWith(defaultTab.id, request, 1)
     expect(executeScript).not.toHaveBeenCalled()
   })
+
+  it('rejects a javascript macro step when there is no active tab', async () => {
+    mockTabsQuery.mockResolvedValueOnce([])
+    await expect(handleAction('macro', {
+      key: 'a', action: 'macro', macroSteps: [{ action: 'javascript', code: 'alert(1)' }],
+    })).rejects.toThrow('No active tab is available for this script.')
+    expect(executeFirefoxUserScript).not.toHaveBeenCalled()
+  })
 })
