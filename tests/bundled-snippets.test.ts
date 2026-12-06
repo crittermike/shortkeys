@@ -298,3 +298,79 @@ describe('developer snippets', () => {
     }
   })
 })
+
+describe('page tools snippets', () => {
+  const run = (id: string) => JS_SNIPPETS.find(snippet => snippet.id === id)!.run()
+
+  afterEach(() => {
+    document.body.removeAttribute('style')
+  })
+
+  it.each([
+    ['<article>', '<nav>Menu</nav><article><p>Story</p></article><footer>Foot</footer>'],
+    ['[role="main"]', '<nav>Menu</nav><div role="main"><p>Story</p></div><footer>Foot</footer>'],
+    ['<main>', '<nav>Menu</nav><main><p>Story</p></main><footer>Foot</footer>'],
+  ])('reader-mode keeps only the content of %s in a single reading container', (_, html) => {
+    document.body.innerHTML = html
+    run('reader-mode')
+    expect(document.body.children).toHaveLength(1)
+    const container = document.body.firstElementChild as HTMLElement
+    expect(container.tagName).toBe('DIV')
+    expect(container.style.maxWidth).toBe('700px')
+    expect(container.innerHTML).toBe('<p>Story</p>')
+    expect(document.body.textContent).not.toContain('Menu')
+    expect(document.body.textContent).not.toContain('Foot')
+  })
+
+  it('reader-mode prefers <article> over [role="main"] and <main>', () => {
+    document.body.innerHTML = '<main><p>Main</p></main><div role="main"><p>Role</p></div><article><p>Article</p></article>'
+    run('reader-mode')
+    expect(document.body.firstElementChild!.innerHTML).toBe('<p>Article</p>')
+  })
+
+  it('reader-mode falls back to the whole body', () => {
+    document.body.innerHTML = '<p>One</p><p>Two</p>'
+    run('reader-mode')
+    expect(document.body.children).toHaveLength(1)
+    expect(document.body.firstElementChild!.innerHTML).toBe('<p>One</p><p>Two</p>')
+  })
+
+  it('hide-sticky hides fixed and sticky elements and leaves static ones visible', () => {
+    document.body.innerHTML = '<header style="position:fixed">Nav</header><div style="position:sticky">Bar</div><p>Text</p><span style="position:relative">Rel</span>'
+    const [fixed, sticky, plain, relative] = document.body.children as unknown as HTMLElement[]
+    run('hide-sticky')
+    expect(fixed.style.display).toBe('none')
+    expect(sticky.style.display).toBe('none')
+    expect(plain.style.display).toBe('')
+    expect(relative.style.display).toBe('')
+  })
+
+  it('bigger-text scales the computed font size by 1.2', () => {
+    document.body.innerHTML = '<p style="font-size:20px">Text</p>'
+    run('bigger-text')
+    expect(document.querySelector('p')!.style.fontSize).toBe('24px')
+  })
+
+  it('highlight-links gives every link a yellow background', () => {
+    document.body.innerHTML = '<a href="/a">A</a><p><a href="/b">B</a></p><a>C</a>'
+    run('highlight-links')
+    const links = document.querySelectorAll('a')
+    expect(links).toHaveLength(3)
+    for (const a of links) {
+      expect(a.style.background).toContain('rgb(255, 235, 59)')
+      expect(a.style.color).toBe('rgb(0, 0, 0)')
+    }
+  })
+
+  it('edit-page toggles designMode on and off', () => {
+    document.designMode = 'off'
+    try {
+      run('edit-page')
+      expect(document.designMode).toBe('on')
+      run('edit-page')
+      expect(document.designMode).toBe('off')
+    } finally {
+      document.designMode = 'off'
+    }
+  })
+})
