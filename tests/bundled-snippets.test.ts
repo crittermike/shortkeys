@@ -114,6 +114,8 @@ describe('content snippets', () => {
     expect(figure.lastElementChild?.textContent).toBe('640×480')
     expect(figure.style.position).toBe('relative')
     expect(orphan.style.position).toBe('')
+    expect(orphan.childElementCount).toBe(0)
+    expect(document.body.querySelectorAll('div')).toHaveLength(1)
   })
 
   it('remove-images hides every media element type', () => {
