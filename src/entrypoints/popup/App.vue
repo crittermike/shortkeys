@@ -307,10 +307,10 @@ body {
 }
 
 .empty-create {
-  display: inline-flex;
+  display: flex;
   align-items: center;
   gap: 4px;
-  margin-top: 12px;
+  margin: 12px auto 0;
   padding: 5px 10px;
   border: none;
   border-radius: 5px;
@@ -323,8 +323,6 @@ body {
 
 .empty-create:hover { background: #3651d4; }
 .empty-create:focus-visible { outline: 2px solid #4361ee; outline-offset: 2px; }
-
-.empty > span { display: block; }
 
 .footer {
   display: flex;
