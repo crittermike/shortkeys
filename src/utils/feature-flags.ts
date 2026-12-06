@@ -10,6 +10,8 @@
 export const FEATURE_FLAGS = {
   /** Popup footer "New" and "Settings" render as keyboard-focusable buttons. */
   'popup-footer-buttons': false,
+  /** Popup "no matches" state offers a button that opens quick-add. */
+  'popup-empty-create': false,
 } as const
 
 export type FeatureFlag = keyof typeof FEATURE_FLAGS
