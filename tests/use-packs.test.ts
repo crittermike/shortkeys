@@ -7,8 +7,23 @@ vi.mock('../src/utils/storage', () => ({
   loadKeys: vi.fn().mockResolvedValue(undefined),
 }))
 
+// saveShortcuts() swallows storage errors, so installPack's own catch is only
+// reachable when saveShortcuts itself rejects; let tests override it.
+const saveOverride = vi.hoisted(() => ({ fn: null as null | (() => Promise<void>) }))
+vi.mock('../src/composables/useShortcuts', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../src/composables/useShortcuts')>()
+  return {
+    ...actual,
+    useShortcuts: () => {
+      const real = actual.useShortcuts()
+      return saveOverride.fn ? { ...real, saveShortcuts: saveOverride.fn } : real
+    },
+  }
+})
+
 import { usePacks } from '../src/composables/usePacks'
 import { useShortcuts } from '../src/composables/useShortcuts'
+import { useToast } from '../src/composables/useToast'
 
 function pack(shortcuts: ShortcutPack['shortcuts']): ShortcutPack {
   return { id: 'test', name: 'Test', icon: '', description: '', color: '', shortcuts } as ShortcutPack
@@ -114,5 +129,75 @@ describe('usePacks.getPackConflicts (#737, #739)', () => {
       { key: 'l', action: 'nexttab' },
     ])
     expect(exactDuplicateCount.value).toBe(2)
+  })
+})
+
+describe('usePacks.installPack replace mode and save failure (#1170)', () => {
+  const { keys } = useShortcuts()
+  const { snackMessage, snackType } = useToast()
+
+  beforeEach(() => {
+    keys.value = []
+    saveOverride.fn = null
+  })
+
+  it('replace mode removes conflicting existing shortcuts, keeps others and adds the pack', async () => {
+    keys.value = [
+      { id: 'a', key: 'ctrl+shift+k', action: 'newtab' },
+      { id: 'b', key: 'alt+x', action: 'closetab' },
+    ] as KeySetting[]
+    const { installPack, packConflictMode } = usePacks()
+    packConflictMode.value = 'replace'
+
+    await installPack({ ...pack([
+      { key: 'Shift+Ctrl+K', action: 'scrollup' },
+      { key: 'j', action: 'scrolldown' },
+    ]), name: 'Vim' })
+
+    expect(keys.value.map((k) => k.id)).not.toContain('a')
+    expect(keys.value[0]).toMatchObject({ id: 'b', key: 'alt+x', action: 'closetab' })
+    expect(keys.value.slice(1).map((k) => [k.key, k.action, k.group, k.enabled])).toEqual([
+      ['Shift+Ctrl+K', 'scrollup', 'Vim', true],
+      ['j', 'scrolldown', 'Vim', true],
+    ])
+    expect(snackMessage.value).toBe('Added "Vim" (2 shortcuts)')
+    expect(snackType.value).toBe('success')
+  })
+
+  it('replace mode still drops exact duplicates and counts them in the message', async () => {
+    keys.value = [
+      { id: 'dup', key: 'j', action: 'scrolldown', group: 'Mine' },
+      { id: 'other', key: 'h', action: 'newtab' },
+    ] as KeySetting[]
+    const { installPack, packConflictMode } = usePacks()
+    packConflictMode.value = 'replace'
+
+    await installPack({ ...pack([
+      { key: 'j', action: 'scrolldown' },
+      { key: 'h', action: 'prevtab' },
+      { key: 'l', action: 'nexttab' },
+    ]), name: 'Vim' })
+
+    expect(keys.value.map((k) => [k.key, k.action, k.group])).toEqual([
+      ['j', 'scrolldown', 'Mine'],
+      ['h', 'prevtab', 'Vim'],
+      ['l', 'nexttab', 'Vim'],
+    ])
+    expect(keys.value.filter((k) => k.key === 'j')).toHaveLength(1)
+    expect(snackMessage.value).toBe('Added "Vim" (2 shortcuts, 1 duplicate skipped)')
+  })
+
+  it('shows a danger snack when saving fails', async () => {
+    saveOverride.fn = vi.fn().mockRejectedValue(new Error('quota'))
+    const { installPack, packConflictMode, previewPack } = usePacks()
+    packConflictMode.value = 'replace'
+    previewPack.value = pack([{ key: 'j', action: 'scrolldown' }])
+
+    await installPack(pack([{ key: 'j', action: 'scrolldown' }]))
+
+    expect(saveOverride.fn).toHaveBeenCalledOnce()
+    expect(snackMessage.value).toBe('Failed to save shortcuts. Please try again.')
+    expect(snackType.value).toBe('danger')
+    expect(previewPack.value).toBeNull()
   })
 })
