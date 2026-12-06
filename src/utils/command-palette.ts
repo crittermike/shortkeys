@@ -39,3 +39,11 @@ export function getPaletteItems(keys: KeySetting[], url: string, groups: Record<
   const search = query.trim().toLowerCase()
   return items.filter(item => [item.label, item.key, item.action, item.category, item.description].join(' ').toLowerCase().includes(search))
 }
+
+/** Moves the palette selection by delta, clamping at the ends unless wrap is on. */
+export function stepPaletteIndex(current: number, delta: number, length: number, wrap = false): number {
+  if (length <= 0) return 0
+  const next = current + delta
+  if (wrap) return ((next % length) + length) % length
+  return Math.max(0, Math.min(next, length - 1))
+}

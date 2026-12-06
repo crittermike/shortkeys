@@ -31,6 +31,27 @@ test.describe('Popup Command Palette', () => {
     await expect(page.locator('.result-label')).toHaveText('Close other tabs')
   })
 
+  test('popup arrow keys wrap only with the popup-wrap-navigation flag', async ({ context, extensionId }) => {
+    for (const flag of ['off', 'on']) {
+      const page = await context.newPage()
+      await page.addInitScript((value) => localStorage.setItem('shortkeys-flag-popup-wrap-navigation', value), flag)
+      await page.goto(`chrome-extension://${extensionId}/popup.html`)
+      const input = page.locator('.search-bar input')
+      const rows = page.locator('.result-row')
+      // The input is focused once saved shortcuts finish loading.
+      await expect(input).toBeFocused()
+      const last = (await rows.count()) - 1
+
+      await input.press('ArrowUp')
+      await expect(rows.nth(flag === 'on' ? last : 0)).toHaveClass(/selected/)
+      if (flag === 'on') {
+        await input.press('ArrowDown')
+        await expect(rows.first()).toHaveClass(/selected/)
+      }
+      await page.close()
+    }
+  })
+
   test('popup lists saved shortcuts', async ({ context, extensionId }) => {
     // First configure a shortcut via the options page
     const optionsPage = await openOptionsPage(context, extensionId)

@@ -3,8 +3,9 @@ import { ref, computed, onMounted, nextTick, watch } from 'vue'
 import { getActionLabel, getActionOptionsForSelect } from '@/utils/actions-registry'
 import type { KeySetting, GroupSettings } from '@/utils/url-matching'
 import { needsActionSettings } from '@/utils/action-parameters'
-import { getPaletteItems, type PaletteItem } from '@/utils/command-palette'
+import { getPaletteItems, stepPaletteIndex, type PaletteItem } from '@/utils/command-palette'
 import { loadKeys, saveKeys, loadGroupSettings } from '@/utils/storage'
+import { isFeatureEnabled } from '@/utils/feature-flags'
 import ShortcutRecorder from '@/components/ShortcutRecorder.vue'
 import SearchSelect from '@/components/SearchSelect.vue'
 
@@ -15,6 +16,7 @@ const searchInput = ref<HTMLInputElement | null>(null)
 const currentUrl = ref('')
 const groupSettings = ref<Record<string, GroupSettings>>({})
 const error = ref('')
+const wrapNavigation = isFeatureEnabled('popup-wrap-navigation')
 
 const creating = ref(false)
 const newKey = ref('')
@@ -84,11 +86,11 @@ function onKeydown(e: KeyboardEvent) {
   if (creating.value) return
   if (e.key === 'ArrowDown') {
     e.preventDefault()
-    selectedIndex.value = Math.max(0, Math.min(selectedIndex.value + 1, filtered.value.length - 1))
+    selectedIndex.value = stepPaletteIndex(selectedIndex.value, 1, filtered.value.length, wrapNavigation)
     scrollToSelected()
   } else if (e.key === 'ArrowUp') {
     e.preventDefault()
-    selectedIndex.value = Math.max(selectedIndex.value - 1, 0)
+    selectedIndex.value = stepPaletteIndex(selectedIndex.value, -1, filtered.value.length, wrapNavigation)
     scrollToSelected()
   } else if (e.key === 'Enter') {
     e.preventDefault()
