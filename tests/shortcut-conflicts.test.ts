@@ -441,6 +441,71 @@ describe('couldSiteFiltersOverlap', () => {
     const b: KeySetting = { key: 'b', action: 'closetab', blacklist: true, sitesArray: ['*reddit.com*'] }
     expect(couldSiteFiltersOverlap(a, b)).toBe(true)
   })
+
+  describe('subdomains', () => {
+    const allow = (p: string): KeySetting => ({ key: 'a', action: 'newtab', blacklist: 'whitelist', sitesArray: [p] })
+    const block = (p: string): KeySetting => ({ key: 'a', action: 'newtab', blacklist: true, sitesArray: [p] })
+
+    it('returns true for a wildcard subdomain vs an exact subdomain of it', () => {
+      expect(couldSiteFiltersOverlap(allow('*://*.google.com/*'), allow('https://mail.google.com/*'))).toBe(true)
+      expect(couldSiteFiltersOverlap(allow('https://mail.google.com/*'), allow('*://*.google.com/*'))).toBe(true)
+    })
+
+    it('returns false for sibling subdomains', () => {
+      expect(couldSiteFiltersOverlap(allow('*mail.google.com*'), allow('*docs.google.com*'))).toBe(false)
+    })
+
+    it('does not treat a hostname suffix without a dot boundary as a subdomain', () => {
+      expect(couldSiteFiltersOverlap(allow('https://notgoogle.com/*'), allow('https://google.com/*'))).toBe(false)
+    })
+
+    it('treats a blocklisted parent domain as covering an allowlisted subdomain', () => {
+      expect(couldSiteFiltersOverlap(allow('https://mail.google.com/*'), block('*://*.google.com/*'))).toBe(false)
+    })
+
+    it('does not treat a blocklisted subdomain as covering an allowlisted parent domain', () => {
+      expect(couldSiteFiltersOverlap(allow('*://*.google.com/*'), block('https://mail.google.com/*'))).toBe(true)
+      expect(couldSiteFiltersOverlap(allow('*google.com*'), block('*mail.google.com*'))).toBe(true)
+    })
+
+    it('does not treat a blocklisted apex host as covering an allowlisted subdomain', () => {
+      expect(couldSiteFiltersOverlap(allow('https://mail.google.com/*'), block('https://google.com/*'))).toBe(true)
+    })
+
+    it('does not treat a blocklist with a narrower path as covering the allowlist', () => {
+      expect(couldSiteFiltersOverlap(allow('https://google.com/*'), block('https://google.com/mail/*'))).toBe(true)
+    })
+
+    it('treats a bare domain as covered by a wildcard pattern that matches it', () => {
+      expect(couldSiteFiltersOverlap(allow('reddit.com'), block('*reddit.com*'))).toBe(false)
+    })
+
+    it('compares coverage case-sensitively and without normalizing, like isAllowedSite', () => {
+      expect(couldSiteFiltersOverlap(allow('https://example.com/Foo/*'), block('https://example.com/foo/*'))).toBe(true)
+      expect(couldSiteFiltersOverlap(allow('https://example.com/*'), block('https://example.com/'))).toBe(true)
+    })
+
+    it('treats a trailing wildcard right after the hostname as possibly overlapping', () => {
+      expect(couldSiteFiltersOverlap(allow('https://mail.google.co*'), allow('*://mail.google.com/*'))).toBe(true)
+      expect(couldSiteFiltersOverlap(allow('https://mail.google.co*'), allow('*://docs.google.com/*'))).toBe(false)
+    })
+
+    it('treats a wildcarded hostname label as possibly overlapping', () => {
+      expect(couldSiteFiltersOverlap(allow('https://mail.google.co*/*'), allow('https://mail.google.com/*'))).toBe(true)
+      expect(couldSiteFiltersOverlap(allow('https://*oogle.com/*'), allow('https://google.com/*'))).toBe(true)
+    })
+
+    it('treats a "*." subdomain wildcard as an open start', () => {
+      expect(couldSiteFiltersOverlap(allow('https://*.google.co*/*'), allow('https://mail.google.com/*'))).toBe(true)
+      expect(couldSiteFiltersOverlap(allow('https://mail.google.com/*'), allow('https://*.google.co*/*'))).toBe(true)
+      expect(couldSiteFiltersOverlap(allow('https://*.google.co*/*'), allow('https://notgoogle.com/*'))).toBe(false)
+    })
+
+    it('treats a prefix-wildcard host and a suffix-wildcard host as possibly overlapping', () => {
+      expect(couldSiteFiltersOverlap(allow('https://mail.google.co*/*'), allow('https://*google.com/*'))).toBe(true)
+      expect(couldSiteFiltersOverlap(allow('https://*google.com/*'), allow('https://mail.google.co*/*'))).toBe(true)
+    })
+  })
 })
 
 describe('isMacOS', () => {

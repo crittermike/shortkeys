@@ -241,7 +241,7 @@ export function couldSiteFiltersOverlap(a: KeySetting, b: KeySetting): boolean {
     // If every allowlist pattern is covered by a blocklist pattern,
     // the blocklist won't fire on any URL the allowlist fires on.
     const allAllowPatsBlocked = allowPats.every((ap) =>
-      blockPats.some((bp) => patternsCouldOverlap(ap, bp))
+      blockPats.some((bp) => globCovers(ap, bp))
     )
     if (allAllowPatsBlocked) return false
     // Some allowlist URLs aren't blocked — they could overlap there
@@ -254,7 +254,8 @@ export function couldSiteFiltersOverlap(a: KeySetting, b: KeySetting): boolean {
 
 /**
  * Heuristic check if two URL glob patterns could match the same URL.
- * Extracts domain-like substrings and checks for overlap.
+ * Extracts hostnames and checks for overlap: equal hosts, or one host a
+ * subdomain of the other.
  * Conservative: returns true when uncertain.
  */
 function patternsCouldOverlap(a: string, b: string): boolean {
@@ -274,13 +275,13 @@ function patternsCouldOverlap(a: string, b: string): boolean {
   // Check if one core contains the other or they share a domain component
   if (coreA.includes(coreB) || coreB.includes(coreA)) return true
 
-  // Check for domain-level overlap: extract domain-like parts
+  // Check for domain-level overlap: extract hostnames from the unstripped patterns
   // e.g. '*gmail.com*' -> 'gmail.com', '*://github.com/*' -> 'github.com'
-  const domainA = extractDomain(coreA)
-  const domainB = extractDomain(coreB)
+  const hostA = extractHost(a.toLowerCase())
+  const hostB = extractHost(b.toLowerCase())
 
-  if (domainA && domainB) {
-    return domainA === domainB
+  if (hostA && hostB) {
+    return hostsCouldOverlap(hostA, hostB) || hostsCouldOverlap(hostB, hostA)
   }
 
   // Can't determine - be conservative
@@ -288,13 +289,62 @@ function patternsCouldOverlap(a: string, b: string): boolean {
 }
 
 /**
- * Try to extract a domain from a URL pattern fragment.
+ * Check whether every URL matched by glob `pattern` is also matched by glob `cover`.
+ * Sound but incomplete: `pattern`'s wildcards are replaced with a sentinel that only
+ * `cover`'s wildcards can absorb, so a match proves containment. Regex patterns are
+ * only treated as covered when identical. Returns false when uncertain.
+ */
+function globCovers(pattern: string, cover: string): boolean {
+  // Compare raw patterns: isAllowedSite matches them as-is and case-sensitively
+  const p = pattern
+  const c = cover
+  if (p === c) return true
+  if (/^\/.*\/$/.test(p) || /^\/.*\/$/.test(c)) return false
+  const escape = (s: string) => s.replace(/[\\^$+?.()|{}[\]]/g, '\\$&')
+  const coverRegex = new RegExp('^' + c.split('*').map(escape).join('[\\s\\S]*') + '$')
+  return coverRegex.test(p.replace(/\*/g, '\u0000'))
+}
+
+interface PatternHost {
+  host: string
+  /** A wildcard precedes the hostname, directly or as '*.', so more characters may come before it */
+  openStart: boolean
+  /** The wildcard is followed by a dot (e.g. '*.google.com'), so the dot is required before the hostname */
+  dotStart: boolean
+  /** A wildcard directly follows the hostname (e.g. 'mail.google.co*'), so its last label may continue */
+  openEnd: boolean
+}
+
+/**
+ * Try to extract a full hostname from a URL pattern.
  * Returns null if no clear domain can be extracted.
  */
-function extractDomain(pattern: string): string | null {
-  // Try to find a domain-like pattern (word.word)
-  const match = pattern.match(/([a-z0-9-]+\.[a-z]{2,})/)
-  return match ? match[1] : null
+function extractHost(pattern: string): PatternHost | null {
+  // Find the first full hostname (e.g. 'mail.google.com', not just 'mail.google')
+  const match = pattern.match(/((?:[a-z0-9-]+\.)+[a-z]{2,})(?![a-z0-9.-])/)
+  if (!match || match.index === undefined) return null
+  const dotStart = pattern[match.index - 1] === '.' && pattern[match.index - 2] === '*'
+  return {
+    host: match[1],
+    openStart: pattern[match.index - 1] === '*' || dotStart,
+    dotStart,
+    openEnd: pattern[match.index + match[0].length] === '*',
+  }
+}
+
+/**
+ * Whether a URL host matched by `a` could also be matched by `b`: equal hosts,
+ * `a` a subdomain of `b`, or `b`'s host extending `a`'s across a wildcard.
+ */
+function hostsCouldOverlap(a: PatternHost, b: PatternHost): boolean {
+  if (b.host === a.host || b.host.endsWith('.' + a.host)) return true
+  // 'mail.google.co*' and '*google.com' can both match 'mail.google.com'
+  if (a.openEnd && !a.openStart && b.openStart && !b.openEnd) return true
+  const lit = (a.dotStart ? '.' : '') + a.host
+  if (a.openStart && a.openEnd) return b.host.includes(lit)
+  if (a.openStart) return b.host.endsWith(lit)
+  if (a.openEnd) return b.host.startsWith(a.host)
+  return false
 }
 
 /**

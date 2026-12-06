@@ -1,4 +1,12 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
+import { executeScript } from '../src/utils/execute-script'
+import { handleAction } from '../src/actions/action-handlers'
+import type { KeySetting } from '../src/utils/url-matching'
+
+vi.mock('../src/utils/execute-script', () => ({
+  executeScript: vi.fn().mockResolvedValue([{ result: null }]),
+  showPageToast: vi.fn().mockResolvedValue(undefined),
+}))
 
 /**
  * @vitest-environment jsdom
@@ -8,25 +16,20 @@ import { describe, it, expect, vi, beforeEach } from 'vitest'
  */
 
 describe('inserttext injected function', () => {
-  // Extract the function logic from action-handlers.ts inserttext handler
-  function insertTextFn(text: string) {
-    const el = document.activeElement as HTMLInputElement | HTMLTextAreaElement | null
-    if (el && ('value' in el)) {
-      const start = el.selectionStart ?? el.value.length
-      const end = el.selectionEnd ?? el.value.length
-      el.value = el.value.slice(0, start) + text + el.value.slice(end)
-      el.selectionStart = el.selectionEnd = start + text.length
-      el.dispatchEvent(new Event('input', { bubbles: true }))
-    } else if (document.activeElement?.isContentEditable) {
-      document.execCommand('insertText', false, text)
-    }
+  async function insertTextFn(text: string) {
+    vi.mocked(executeScript).mockClear()
+    expect(await handleAction('inserttext', { inserttext: text } as KeySetting)).toBe(true)
+    expect(executeScript).toHaveBeenCalledTimes(1)
+    const [fn, args] = vi.mocked(executeScript).mock.calls[0]
+    expect(args).toEqual([text])
+    ;(fn as (t: string) => void)(...(args as [string]))
   }
 
   beforeEach(() => {
     document.body.innerHTML = ''
   })
 
-  it('inserts text into an empty input at cursor position', () => {
+  it('inserts text into an empty input at cursor position', async () => {
     const input = document.createElement('input')
     input.value = ''
     document.body.appendChild(input)
@@ -34,13 +37,13 @@ describe('inserttext injected function', () => {
     input.selectionStart = 0
     input.selectionEnd = 0
 
-    insertTextFn('hello')
+    await insertTextFn('hello')
 
     expect(input.value).toBe('hello')
     expect(input.selectionStart).toBe(5)
   })
 
-  it('inserts text at cursor position in the middle of existing text', () => {
+  it('inserts text at cursor position in the middle of existing text', async () => {
     const input = document.createElement('input')
     input.value = 'world'
     document.body.appendChild(input)
@@ -48,13 +51,13 @@ describe('inserttext injected function', () => {
     input.selectionStart = 0
     input.selectionEnd = 0
 
-    insertTextFn('hello ')
+    await insertTextFn('hello ')
 
     expect(input.value).toBe('hello world')
     expect(input.selectionStart).toBe(6)
   })
 
-  it('replaces selected text in an input', () => {
+  it('replaces selected text in an input', async () => {
     const input = document.createElement('input')
     input.value = 'hello world'
     document.body.appendChild(input)
@@ -62,12 +65,12 @@ describe('inserttext injected function', () => {
     input.selectionStart = 6
     input.selectionEnd = 11
 
-    insertTextFn('everyone')
+    await insertTextFn('everyone')
 
     expect(input.value).toBe('hello everyone')
   })
 
-  it('works with textarea elements', () => {
+  it('works with textarea elements', async () => {
     const textarea = document.createElement('textarea')
     textarea.value = 'line1\nline2'
     document.body.appendChild(textarea)
@@ -75,12 +78,12 @@ describe('inserttext injected function', () => {
     textarea.selectionStart = 5
     textarea.selectionEnd = 5
 
-    insertTextFn('\ninserted')
+    await insertTextFn('\ninserted')
 
     expect(textarea.value).toBe('line1\ninserted\nline2')
   })
 
-  it('appends text when no selection info is available', () => {
+  it('appends text when no selection info is available', async () => {
     const input = document.createElement('input')
     input.value = 'existing'
     document.body.appendChild(input)
@@ -89,12 +92,12 @@ describe('inserttext injected function', () => {
     input.selectionStart = input.value.length
     input.selectionEnd = input.value.length
 
-    insertTextFn(' more')
+    await insertTextFn(' more')
 
     expect(input.value).toBe('existing more')
   })
 
-  it('dispatches input event for reactivity', () => {
+  it('dispatches input event for reactivity', async () => {
     const input = document.createElement('input')
     input.value = ''
     document.body.appendChild(input)
@@ -105,12 +108,12 @@ describe('inserttext injected function', () => {
     const handler = vi.fn()
     input.addEventListener('input', handler)
 
-    insertTextFn('test')
+    await insertTextFn('test')
 
     expect(handler).toHaveBeenCalledTimes(1)
   })
 
-  it('uses execCommand for contentEditable elements', () => {
+  it('uses execCommand for contentEditable elements', async () => {
     const div = document.createElement('div')
     div.contentEditable = 'true'
     div.tabIndex = 0
@@ -120,47 +123,123 @@ describe('inserttext injected function', () => {
     div.focus()
 
     document.execCommand = vi.fn()
-    insertTextFn('editable text')
+    await insertTextFn('editable text')
 
     expect(document.execCommand).toHaveBeenCalledWith('insertText', false, 'editable text')
   })
 
-  it('does nothing when focused element is not an input', () => {
+  it('does nothing when focused element is not an input', async () => {
     const div = document.createElement('div')
     document.body.appendChild(div)
     div.focus()
 
-    // Should not throw
-    insertTextFn('text')
+    document.execCommand = vi.fn()
+    await insertTextFn('text')
+    expect(document.execCommand).not.toHaveBeenCalled()
+  })
+})
+
+describe('focusinput injected function', () => {
+  async function focusInputFn(): Promise<boolean> {
+    vi.mocked(executeScript).mockClear()
+    expect(await handleAction('focusinput')).toBe(true)
+    expect(executeScript).toHaveBeenCalledTimes(1)
+    return (vi.mocked(executeScript).mock.calls[0][0] as () => boolean)()
+  }
+
+  function add(html: string, visible = true): HTMLElement {
+    const wrapper = document.createElement('div')
+    wrapper.innerHTML = html
+    const el = wrapper.firstElementChild as HTMLElement
+    document.body.appendChild(el)
+    const size = visible ? 20 : 0
+    el.getBoundingClientRect = () => ({ width: size, height: size } as DOMRect)
+    return el
+  }
+
+  beforeEach(() => {
+    document.body.innerHTML = ''
+  })
+
+  it('focuses the first visible text input', async () => {
+    const first = add('<input type="text">')
+    add('<textarea></textarea>')
+    expect(await focusInputFn()).toBe(true)
+    expect(document.activeElement).toBe(first)
+  })
+
+  it('skips hidden, disabled, checkbox and button-like inputs', async () => {
+    for (const type of ['hidden', 'checkbox', 'radio', 'submit', 'button', 'image', 'file', 'reset']) {
+      add(`<input type="${type}">`)
+    }
+    add('<input type="text" disabled>')
+    add('<textarea disabled></textarea>')
+    const target = add('<textarea></textarea>')
+    expect(await focusInputFn()).toBe(true)
+    expect(document.activeElement).toBe(target)
+  })
+
+  it('skips zero-size elements', async () => {
+    add('<input type="text">', false)
+    const target = add('<input type="search">')
+    expect(await focusInputFn()).toBe(true)
+    expect(document.activeElement).toBe(target)
+  })
+
+  it('focuses a visible contenteditable element', async () => {
+    const target = add('<div contenteditable="true" tabindex="0"></div>')
+    expect(await focusInputFn()).toBe(true)
+    expect(document.activeElement).toBe(target)
+  })
+
+  it('returns false when no focusable text input exists', async () => {
+    add('<input type="checkbox">')
+    add('<input type="text">', false)
+    expect(await focusInputFn()).toBe(false)
+    expect(document.activeElement).toBe(document.body)
   })
 })
 
 describe('video control injected functions', () => {
   let video: HTMLVideoElement
 
+  async function injected(action: string): Promise<() => void> {
+    vi.mocked(executeScript).mockClear()
+    expect(await handleAction(action)).toBe(true)
+    expect(executeScript).toHaveBeenCalledTimes(1)
+    return vi.mocked(executeScript).mock.calls[0][0] as () => void
+  }
+
+  function setFullscreenElement(el: Element | null) {
+    Object.defineProperty(document, 'fullscreenElement', { value: el, configurable: true })
+  }
+
   beforeEach(() => {
     document.body.innerHTML = ''
     video = document.createElement('video')
-    video.src = 'test.mp4'
     document.body.appendChild(video)
-    // Mock play to return a promise (JSDOM doesn't support it)
     video.play = vi.fn().mockResolvedValue(undefined)
     video.pause = vi.fn()
     video.requestFullscreen = vi.fn().mockResolvedValue(undefined)
+    document.exitFullscreen = vi.fn().mockResolvedValue(undefined)
+    setFullscreenElement(null)
   })
 
-  it('play/pause toggles playback', () => {
-    const fn = () => { const v = document.querySelector('video'); if (v) v.paused ? v.play() : v.pause() }
-
-    // Video starts paused
-    Object.defineProperty(video, 'paused', { value: true, writable: true })
+  it('play/pause plays a paused video and pauses a playing one', async () => {
+    const fn = await injected('videoplaypause')
+    Object.defineProperty(video, 'paused', { value: true, configurable: true })
     fn()
-    expect(video.play).toHaveBeenCalled()
+    expect(video.play).toHaveBeenCalledTimes(1)
+    expect(video.pause).not.toHaveBeenCalled()
+
+    Object.defineProperty(video, 'paused', { value: false, configurable: true })
+    fn()
+    expect(video.pause).toHaveBeenCalledTimes(1)
+    expect(video.play).toHaveBeenCalledTimes(1)
   })
 
-  it('mute toggles muted state', () => {
-    const fn = () => { const v = document.querySelector('video'); if (v) v.muted = !v.muted }
-
+  it('mute toggles muted state', async () => {
+    const fn = await injected('videomute')
     video.muted = false
     fn()
     expect(video.muted).toBe(true)
@@ -168,135 +247,319 @@ describe('video control injected functions', () => {
     expect(video.muted).toBe(false)
   })
 
-  it('speed up increases playback rate by 0.25', () => {
-    const fn = () => { const v = document.querySelector('video'); if (v) { v.playbackRate = Math.min(v.playbackRate + 0.25, 16) } }
+  it('fullscreen enters when not fullscreen and exits when fullscreen', async () => {
+    const fn = await injected('videofullscreen')
+    fn()
+    expect(video.requestFullscreen).toHaveBeenCalledTimes(1)
+    expect(document.exitFullscreen).not.toHaveBeenCalled()
 
+    setFullscreenElement(video)
+    fn()
+    expect(document.exitFullscreen).toHaveBeenCalledTimes(1)
+    expect(video.requestFullscreen).toHaveBeenCalledTimes(1)
+  })
+
+  it('speed up steps by 0.25 and clamps at 16', async () => {
+    const fn = await injected('videospeedup')
     video.playbackRate = 1
     fn()
     expect(video.playbackRate).toBe(1.25)
+    video.playbackRate = 15.9
     fn()
-    expect(video.playbackRate).toBe(1.5)
-  })
-
-  it('speed down decreases playback rate by 0.25', () => {
-    const fn = () => { const v = document.querySelector('video'); if (v) { v.playbackRate = Math.max(v.playbackRate - 0.25, 0.25) } }
-
-    video.playbackRate = 1
-    fn()
-    expect(video.playbackRate).toBe(0.75)
-  })
-
-  it('speed down does not go below 0.25', () => {
-    const fn = () => { const v = document.querySelector('video'); if (v) { v.playbackRate = Math.max(v.playbackRate - 0.25, 0.25) } }
-
-    video.playbackRate = 0.25
-    fn()
-    expect(video.playbackRate).toBe(0.25)
-  })
-
-  it('speed up does not go above 16', () => {
-    const fn = () => { const v = document.querySelector('video'); if (v) { v.playbackRate = Math.min(v.playbackRate + 0.25, 16) } }
-
-    video.playbackRate = 16
+    expect(video.playbackRate).toBe(16)
     fn()
     expect(video.playbackRate).toBe(16)
   })
 
-  it('speed reset sets to 1x', () => {
-    const fn = () => { const v = document.querySelector('video'); if (v) v.playbackRate = 1 }
+  it('speed down steps by 0.25 and clamps at 0.25', async () => {
+    const fn = await injected('videospeeddown')
+    video.playbackRate = 1
+    fn()
+    expect(video.playbackRate).toBe(0.75)
+    video.playbackRate = 0.3
+    fn()
+    expect(video.playbackRate).toBe(0.25)
+    fn()
+    expect(video.playbackRate).toBe(0.25)
+  })
 
+  it('speed reset sets 1x', async () => {
+    const fn = await injected('videospeedreset')
     video.playbackRate = 2.5
     fn()
     expect(video.playbackRate).toBe(1)
   })
 
-  it('skip forward adds 10 seconds', () => {
-    const fn = () => { const v = document.querySelector('video'); if (v) v.currentTime += 10 }
-
+  it('skip forward and back move currentTime by 10 seconds', async () => {
     Object.defineProperty(video, 'currentTime', { value: 30, writable: true })
-    fn()
+    ;(await injected('videoskipforward'))()
     expect(video.currentTime).toBe(40)
+    ;(await injected('videoskipback'))()
+    expect(video.currentTime).toBe(30)
   })
 
-  it('skip back subtracts 10 seconds', () => {
-    const fn = () => { const v = document.querySelector('video'); if (v) v.currentTime -= 10 }
-
-    Object.defineProperty(video, 'currentTime', { value: 30, writable: true })
-    fn()
-    expect(video.currentTime).toBe(20)
-  })
-
-  it('handles no video element gracefully', () => {
-    document.body.innerHTML = '' // remove video
-    const fn = () => { const v = document.querySelector('video'); if (v) v.play() }
+  it.each([
+    'videoplaypause', 'videomute', 'videofullscreen', 'videospeedup',
+    'videospeeddown', 'videospeedreset', 'videoskipforward', 'videoskipback',
+  ])('%s is a no-op without a video element', async (action) => {
+    const fn = await injected(action)
+    document.body.innerHTML = ''
     expect(() => fn()).not.toThrow()
+    expect(video.play).not.toHaveBeenCalled()
+    expect(video.pause).not.toHaveBeenCalled()
+    expect(video.requestFullscreen).not.toHaveBeenCalled()
+    expect(document.exitFullscreen).not.toHaveBeenCalled()
+    expect(video.muted).toBe(false)
+    expect(video.playbackRate).toBe(1)
+    expect(video.currentTime).toBe(0)
   })
 })
 
-describe('scroll focused element logic (#300)', () => {
-  it('scrolls focused scrollable element instead of window', () => {
+describe('scroll action injected functions (#300, #1037)', () => {
+  type ScrollFn = (s: string) => void
+
+  async function injected(action: string, smoothScrolling = false): Promise<{ fn: ScrollFn; args: unknown[] }> {
+    vi.mocked(executeScript).mockClear()
+    expect(await handleAction(action, { smoothScrolling } as KeySetting)).toBe(true)
+    expect(executeScript).toHaveBeenCalledTimes(1)
+    const [fn, args] = vi.mocked(executeScript).mock.calls[0]
+    return { fn: fn as ScrollFn, args: args as unknown[] }
+  }
+
+  async function run(action: string, smoothScrolling = false) {
+    const { fn, args } = await injected(action, smoothScrolling)
+    fn(...(args as [string]))
+  }
+
+  function focusedBox(size: { scrollHeight?: number; clientHeight?: number; scrollWidth?: number; clientWidth?: number }) {
     const div = document.createElement('div')
     div.tabIndex = 0
-    Object.defineProperty(div, 'scrollHeight', { value: 1000, configurable: true })
-    Object.defineProperty(div, 'clientHeight', { value: 200, configurable: true })
+    for (const [k, v] of Object.entries(size)) Object.defineProperty(div, k, { value: v, configurable: true })
     div.scrollBy = vi.fn()
+    div.scrollTo = vi.fn()
     document.body.appendChild(div)
     div.focus()
-
     expect(document.activeElement).toBe(div)
+    return div
+  }
 
-    const el = document.activeElement
-    const t = el && el !== document.body && el.scrollHeight > el.clientHeight ? el : window
-    t.scrollBy({ left: 0, top: 50, behavior: 'auto' as ScrollBehavior })
+  const vertical = { scrollHeight: 1000, clientHeight: 200 }
+  const horizontal = { scrollWidth: 2000, clientWidth: 300 }
+  const INNER_HEIGHT = 700
 
-    expect(div.scrollBy).toHaveBeenCalledWith({ left: 0, top: 50, behavior: 'auto' })
-  })
+  const scrollByCases: [string, { left: number; top: number }, typeof vertical | typeof horizontal][] = [
+    ['scrollup', { left: 0, top: -50 }, vertical],
+    ['scrollupmore', { left: 0, top: -500 }, vertical],
+    ['pageup', { left: 0, top: -INNER_HEIGHT }, vertical],
+    ['scrolldown', { left: 0, top: 50 }, vertical],
+    ['scrolldownmore', { left: 0, top: 500 }, vertical],
+    ['pagedown', { left: 0, top: INNER_HEIGHT }, vertical],
+    ['scrollleft', { left: -50, top: 0 }, horizontal],
+    ['scrollleftmore', { left: -500, top: 0 }, horizontal],
+    ['scrollright', { left: 50, top: 0 }, horizontal],
+    ['scrollrightmore', { left: 500, top: 0 }, horizontal],
+  ]
 
-  it('falls back to window when focused element is not scrollable', () => {
-    const div = document.createElement('div')
-    div.tabIndex = 0
-    Object.defineProperty(div, 'scrollHeight', { value: 100, configurable: true })
-    Object.defineProperty(div, 'clientHeight', { value: 100, configurable: true })
-    document.body.appendChild(div)
-    div.focus()
+  let windowScrollBy: ReturnType<typeof vi.spyOn>
+  let windowScrollTo: ReturnType<typeof vi.spyOn>
 
-    const windowSpy = vi.spyOn(window, 'scrollBy').mockImplementation(() => {})
-
-    const el = document.activeElement
-    const t = el && el !== document.body && el.scrollHeight > el.clientHeight ? el : window
-    t.scrollBy({ left: 0, top: 50, behavior: 'auto' as ScrollBehavior })
-
-    expect(windowSpy).toHaveBeenCalledWith({ left: 0, top: 50, behavior: 'auto' })
-    windowSpy.mockRestore()
-  })
-
-  it('falls back to window when body is focused', () => {
+  beforeEach(() => {
+    document.body.innerHTML = ''
     document.body.focus()
-
-    const windowSpy = vi.spyOn(window, 'scrollBy').mockImplementation(() => {})
-
-    const el = document.activeElement
-    const t = el && el !== document.body && el.scrollHeight > el.clientHeight ? el : window
-    t.scrollBy({ left: 0, top: 50, behavior: 'auto' as ScrollBehavior })
-
-    expect(windowSpy).toHaveBeenCalled()
-    windowSpy.mockRestore()
+    Object.defineProperty(window, 'innerHeight', { value: INNER_HEIGHT, configurable: true })
+    Object.defineProperty(document.body, 'scrollHeight', { value: 5000, configurable: true })
+    windowScrollBy = vi.spyOn(window, 'scrollBy').mockImplementation(() => {})
+    windowScrollTo = vi.spyOn(window, 'scrollTo').mockImplementation(() => {})
   })
 
-  it('handles horizontal scrolling in focused element', () => {
-    const div = document.createElement('div')
-    div.tabIndex = 0
-    Object.defineProperty(div, 'scrollWidth', { value: 2000, configurable: true })
-    Object.defineProperty(div, 'clientWidth', { value: 300, configurable: true })
-    div.scrollBy = vi.fn()
-    document.body.appendChild(div)
-    div.focus()
+  afterEach(() => {
+    windowScrollBy.mockRestore()
+    windowScrollTo.mockRestore()
+  })
 
-    const el = document.activeElement
-    const t = el && el !== document.body && el.scrollWidth > el.clientWidth ? el : window
-    t.scrollBy({ left: 50, top: 0, behavior: 'auto' as ScrollBehavior })
+  describe.each(scrollByCases)('%s', (action, delta, size) => {
+    it('scrolls the window by the expected distance when nothing is focused', async () => {
+      await run(action)
+      expect(windowScrollBy).toHaveBeenCalledWith({ ...delta, behavior: 'auto' })
+    })
 
-    expect(div.scrollBy).toHaveBeenCalledWith({ left: 50, top: 0, behavior: 'auto' })
+    it('uses smooth behavior when smoothScrolling is set', async () => {
+      const { args } = await injected(action, true)
+      expect(args).toEqual(['smooth'])
+      await run(action, true)
+      expect(windowScrollBy).toHaveBeenCalledWith({ ...delta, behavior: 'smooth' })
+    })
+
+    it('scrolls a focused scrollable element instead of the window', async () => {
+      const div = focusedBox(size)
+      await run(action)
+      expect(div.scrollBy).toHaveBeenCalledWith({ ...delta, behavior: 'auto' })
+      expect(windowScrollBy).not.toHaveBeenCalled()
+    })
+
+    it('falls back to the window when the focused element has zero client size (#1037)', async () => {
+      const zeroSize = 'scrollHeight' in size
+        ? { scrollHeight: 20, clientHeight: 0 }
+        : { scrollWidth: 20, clientWidth: 0 }
+      const div = focusedBox(zeroSize)
+      await run(action)
+      expect(div.scrollBy).not.toHaveBeenCalled()
+      expect(windowScrollBy).toHaveBeenCalledWith({ ...delta, behavior: 'auto' })
+    })
+
+    it('falls back to the window when the focused element does not overflow', async () => {
+      const div = focusedBox('scrollHeight' in size
+        ? { scrollHeight: 100, clientHeight: 100 }
+        : { scrollWidth: 100, clientWidth: 100 })
+      await run(action)
+      expect(div.scrollBy).not.toHaveBeenCalled()
+      expect(windowScrollBy).toHaveBeenCalledWith({ ...delta, behavior: 'auto' })
+    })
+  })
+
+  it('top scrolls the window to 0', async () => {
+    await run('top', true)
+    expect(windowScrollTo).toHaveBeenCalledWith({ left: 0, top: 0, behavior: 'smooth' })
+  })
+
+  it('top scrolls a focused scrollable element to 0', async () => {
+    const div = focusedBox(vertical)
+    await run('top')
+    expect(div.scrollTo).toHaveBeenCalledWith({ left: 0, top: 0, behavior: 'auto' })
+    expect(windowScrollTo).not.toHaveBeenCalled()
+  })
+
+  it('top falls back to the window when the focused element has zero height (#1037)', async () => {
+    const div = focusedBox({ scrollHeight: 20, clientHeight: 0 })
+    await run('top')
+    expect(div.scrollTo).not.toHaveBeenCalled()
+    expect(windowScrollTo).toHaveBeenCalledWith({ left: 0, top: 0, behavior: 'auto' })
+  })
+
+  it('bottom scrolls the window to the body scrollHeight', async () => {
+    await run('bottom')
+    expect(windowScrollTo).toHaveBeenCalledWith({ left: 0, top: 5000, behavior: 'auto' })
+  })
+
+  it('bottom scrolls a focused scrollable element to its scrollHeight', async () => {
+    const div = focusedBox(vertical)
+    await run('bottom', true)
+    expect(div.scrollTo).toHaveBeenCalledWith({ left: 0, top: 1000, behavior: 'smooth' })
+    expect(windowScrollTo).not.toHaveBeenCalled()
+  })
+
+  it('bottom falls back to the window when the focused element has zero height (#1037)', async () => {
+    const div = focusedBox({ scrollHeight: 20, clientHeight: 0 })
+    await run('bottom')
+    expect(div.scrollTo).not.toHaveBeenCalled()
+    expect(windowScrollTo).toHaveBeenCalledWith({ left: 0, top: 5000, behavior: 'auto' })
+  })
+})
+
+describe('pagination injected functions', () => {
+  async function run(action: 'nextpage' | 'prevpage'): Promise<boolean> {
+    vi.mocked(executeScript).mockClear()
+    expect(await handleAction(action)).toBe(true)
+    expect(executeScript).toHaveBeenCalledTimes(1)
+    return (vi.mocked(executeScript).mock.calls[0][0] as () => boolean)()
+  }
+
+  function add(html: string, size = { width: 50, height: 20 }): HTMLElement {
+    const tpl = document.createElement('template')
+    tpl.innerHTML = html.trim()
+    const el = tpl.content.firstElementChild as HTMLElement
+    el.getBoundingClientRect = () => ({ ...size } as DOMRect)
+    el.addEventListener('click', (e) => e.preventDefault())
+    document.body.appendChild(el)
+    return el
+  }
+
+  function clickSpy(el: HTMLElement) {
+    const onClick = vi.fn()
+    el.addEventListener('click', onClick)
+    return onClick
+  }
+
+  beforeEach(() => {
+    document.head.innerHTML = ''
+    document.body.innerHTML = ''
+    window.location.hash = ''
+  })
+
+  describe.each([
+    {
+      action: 'nextpage' as const, rel: 'next',
+      texts: ['Next', 'next page', 'Next ›', 'Next »', 'Next →', '»', '>>', 'Older posts', 'Older entries', 'Older'],
+      other: 'Previous',
+    },
+    {
+      action: 'prevpage' as const, rel: 'prev',
+      texts: ['Prev', 'Previous', 'Previous page', 'Prev ‹', 'Prev «', '«', '←', '<<', 'Newer posts', 'Newer entries'],
+      other: 'Next',
+    },
+  ])('$action', ({ action, rel, texts, other }) => {
+    it(`navigates to <link rel="${rel}"> href`, async () => {
+      const link = document.createElement('link')
+      link.rel = rel
+      link.href = `#${rel}-page`
+      document.head.appendChild(link)
+      const anchor = add(`<a rel="${rel}" href="#anchor">x</a>`)
+      const onClick = clickSpy(anchor)
+      expect(await run(action)).toBe(true)
+      expect(window.location.hash).toBe(`#${rel}-page`)
+      expect(onClick).not.toHaveBeenCalled()
+    })
+
+    it(`clicks <a rel="${rel}"> when there is no link element`, async () => {
+      const decoy = add(`<a href="#">${texts[0]}</a>`)
+      const decoyClick = clickSpy(decoy)
+      const onClick = clickSpy(add(`<a rel="${rel}" href="#x">go</a>`))
+      expect(await run(action)).toBe(true)
+      expect(onClick).toHaveBeenCalledTimes(1)
+      expect(decoyClick).not.toHaveBeenCalled()
+    })
+
+    it.each(texts)('clicks a link whose text is %j', async (text) => {
+      const onClick = clickSpy(add(`<a href="#">  ${text}  </a>`))
+      expect(await run(action)).toBe(true)
+      expect(onClick).toHaveBeenCalledTimes(1)
+    })
+
+    it('clicks a button matched by aria-label', async () => {
+      const onClick = clickSpy(add(`<button aria-label="${texts[0]}"><svg></svg></button>`))
+      expect(await run(action)).toBe(true)
+      expect(onClick).toHaveBeenCalledTimes(1)
+    })
+
+    it('clicks a role="button" element matched by title', async () => {
+      const onClick = clickSpy(add(`<span role="button" title="${texts[1]}">icon</span>`))
+      expect(await run(action)).toBe(true)
+      expect(onClick).toHaveBeenCalledTimes(1)
+    })
+
+    it('skips zero-size matches and clicks the first visible one', async () => {
+      const hidden = clickSpy(add(`<a href="#">${texts[0]}</a>`, { width: 0, height: 0 }))
+      const flat = clickSpy(add(`<a href="#">${texts[0]}</a>`, { width: 40, height: 0 }))
+      const visible = clickSpy(add(`<a href="#">${texts[0]}</a>`))
+      expect(await run(action)).toBe(true)
+      expect(hidden).not.toHaveBeenCalled()
+      expect(flat).not.toHaveBeenCalled()
+      expect(visible).toHaveBeenCalledTimes(1)
+    })
+
+    it('returns false when the only match is hidden', async () => {
+      const hidden = clickSpy(add(`<a href="#">${texts[0]}</a>`, { width: 0, height: 0 }))
+      expect(await run(action)).toBe(false)
+      expect(hidden).not.toHaveBeenCalled()
+    })
+
+    it('returns false for non-matching or partial text', async () => {
+      const clicks = [`${texts[0]} steps`, `See ${texts[0]}`, other, ''].map((t) => clickSpy(add(`<a href="#">${t}</a>`)))
+      add(`<div>${texts[0]}</div>`)
+      expect(await run(action)).toBe(false)
+      for (const c of clicks) expect(c).not.toHaveBeenCalled()
+      expect(window.location.hash).toBe('')
+    })
   })
 })
 

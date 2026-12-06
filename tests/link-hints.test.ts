@@ -228,6 +228,50 @@ describe('link-hints', () => {
       expect(isLinkHintModeActive()).toBe(false)
       expect(clickSpy).toHaveBeenCalled()
     })
+
+    describe('Backspace', () => {
+      // More elements than HINT_CHARS (14) forces 2-character labels
+      function setupTwoCharHints(): { overlays: HTMLElement[]; clickSpies: ReturnType<typeof vi.spyOn>[] } {
+        const clickSpies: ReturnType<typeof vi.spyOn>[] = []
+        for (let i = 0; i < 20; i++) {
+          const btn = createClickableElement('button')
+          clickSpies.push(vi.spyOn(btn, 'click'))
+        }
+        activateLinkHints(false)
+        const container = document.getElementById('__shortkeys-hint-container')!
+        const overlays = Array.from(container.querySelectorAll<HTMLElement>('.__shortkeys-hint-label'))
+        expect(overlays).toHaveLength(20)
+        overlays.forEach((o) => expect(o.textContent).toHaveLength(2))
+        return { overlays, clickSpies }
+      }
+
+      it('restores hidden hints after undoing a typed character', () => {
+        const { overlays, clickSpies } = setupTwoCharHints()
+        const labels = overlays.map((o) => o.textContent!)
+        const firstChar = labels[0][0]
+        const nonMatching = overlays.filter((_, i) => !labels[i].startsWith(firstChar))
+        expect(nonMatching.length).toBeGreaterThan(0)
+
+        pressKey(firstChar.toLowerCase())
+        expect(isLinkHintModeActive()).toBe(true)
+        nonMatching.forEach((o) => expect(o.style.display).toBe('none'))
+
+        pressKey('Backspace')
+        expect(isLinkHintModeActive()).toBe(true)
+        overlays.forEach((o) => expect(o.style.display).toBe(''))
+        clickSpies.forEach((spy) => expect(spy).not.toHaveBeenCalled())
+      })
+
+      it('keeps hints active and clicks nothing when nothing is typed', () => {
+        const { overlays, clickSpies } = setupTwoCharHints()
+
+        pressKey('Backspace')
+
+        expect(isLinkHintModeActive()).toBe(true)
+        overlays.forEach((o) => expect(o.style.display).toBe(''))
+        clickSpies.forEach((spy) => expect(spy).not.toHaveBeenCalled())
+      })
+    })
   })
 
   describe('isLinkHintModeActive', () => {

@@ -10,6 +10,8 @@
 export const FEATURE_FLAGS = {
   /** Popup arrow keys wrap from the last result to the first and back. */
   'popup-wrap-navigation': false,
+  /** Popup footer "New" and "Settings" render as keyboard-focusable buttons. */
+  'popup-footer-buttons': false,
 } as const
 
 export type FeatureFlag = keyof typeof FEATURE_FLAGS

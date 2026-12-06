@@ -1,4 +1,9 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
+
+const mockExecuteFirefoxUserScript = vi.fn()
+vi.mock('../src/utils/firefox-user-scripts', () => ({
+  executeFirefoxUserScript: (...args: unknown[]) => mockExecuteFirefoxUserScript(...args),
+}))
 
 const mockTabsGet = vi.fn()
 const mockTabsUpdate = vi.fn()
@@ -6,11 +11,13 @@ const mockWindowsUpdate = vi.fn()
 const mockDebuggerAttach = vi.fn()
 const mockDebuggerDetach = vi.fn()
 const mockDebuggerSendCommand = vi.fn()
+const mockExecuteScript = vi.fn()
 
 // @ts-ignore
 globalThis.chrome = {
   tabs: { get: mockTabsGet, update: mockTabsUpdate },
   windows: { update: mockWindowsUpdate },
+  scripting: { executeScript: mockExecuteScript },
   debugger: {
     attach: mockDebuggerAttach,
     detach: mockDebuggerDetach,
@@ -30,6 +37,8 @@ beforeEach(() => {
   mockDebuggerAttach.mockResolvedValue(undefined)
   mockDebuggerDetach.mockResolvedValue(undefined)
   mockDebuggerSendCommand.mockResolvedValue({})
+  mockExecuteScript.mockResolvedValue([])
+  mockExecuteFirefoxUserScript.mockResolvedValue(undefined)
 })
 
 describe('executeJavascriptOnTab', () => {
@@ -141,5 +150,57 @@ console.log('done');`
     const result = await executeJavascriptOnTab(42, 'void 0')
 
     expect(result).toEqual({ success: true, hostname: 'tab' })
+  })
+})
+
+describe('executeJavascriptOnTab on Firefox', () => {
+  beforeEach(() => { vi.stubEnv('BROWSER', 'firefox') })
+  afterEach(() => { vi.unstubAllEnvs() })
+
+  it('asks for an installed user script when no shortcut is given', async () => {
+    const result = await executeJavascriptOnTab(42, 'void 0')
+
+    expect(result).toEqual({ success: false, error: 'Select an installed user script to test.' })
+    expect(mockExecuteFirefoxUserScript).not.toHaveBeenCalled()
+    expect(mockDebuggerAttach).not.toHaveBeenCalled()
+  })
+
+  it('runs the installed user script without the debugger', async () => {
+    const shortcut = { id: 'abc', key: 'ctrl+j', action: 'javascript', code: 'void 0' }
+
+    const result = await executeJavascriptOnTab(42, 'void 0', shortcut as any)
+
+    expect(mockExecuteFirefoxUserScript).toHaveBeenCalledWith(42, shortcut)
+    expect(mockDebuggerAttach).not.toHaveBeenCalled()
+    expect(result).toEqual({ success: true, hostname: 'example.com' })
+  })
+})
+
+describe('executeJavascriptOnTab without chrome.debugger', () => {
+  const debuggerApi = (globalThis as any).chrome.debugger
+  beforeEach(() => { delete (globalThis as any).chrome.debugger })
+  afterEach(() => { (globalThis as any).chrome.debugger = debuggerApi })
+
+  it('falls back to scripting.executeScript', async () => {
+    mockExecuteScript.mockImplementation(async ({ func, args }) => [{ result: func(...args) }])
+    const code = 'globalThis.__shortkeysFallbackRan = true'
+
+    const result = await executeJavascriptOnTab(42, code)
+
+    expect(mockExecuteScript).toHaveBeenCalledWith(expect.objectContaining({
+      target: { tabId: 42 },
+      args: [code],
+    }))
+    expect((globalThis as any).__shortkeysFallbackRan).toBe(true)
+    expect(result).toEqual({ success: true, hostname: 'example.com' })
+    delete (globalThis as any).__shortkeysFallbackRan
+  })
+
+  it('returns the error when executeScript rejects', async () => {
+    mockExecuteScript.mockRejectedValue(new Error('Cannot access contents of the page'))
+
+    const result = await executeJavascriptOnTab(42, 'void 0')
+
+    expect(result).toEqual({ success: false, error: 'Cannot access contents of the page' })
   })
 })
