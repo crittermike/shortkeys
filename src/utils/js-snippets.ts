@@ -314,9 +314,10 @@ const snippets: Omit<JsSnippet, 'code'>[] = [
     description: 'Copy URLs of all images on the page to clipboard.',
     category: 'Media',
     run: () => {
-      const urls = [...new Set([...document.querySelectorAll<HTMLImageElement>('img[src]')].map(i => i.src))].join('\n');
-      navigator.clipboard.writeText(urls);
-      alert(urls.split('\n').length + ' image URLs copied!');
+      const urls = [...new Set([...document.querySelectorAll<HTMLImageElement>('img[src]')].map(i => i.src))];
+      if (!urls.length) { alert('No images found on this page.'); return; }
+      navigator.clipboard.writeText(urls.join('\n'));
+      alert(urls.length + ' image URLs copied!');
     },
   },
   {
