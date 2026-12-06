@@ -16,25 +16,20 @@ vi.mock('../src/utils/execute-script', () => ({
  */
 
 describe('inserttext injected function', () => {
-  // Extract the function logic from action-handlers.ts inserttext handler
-  function insertTextFn(text: string) {
-    const el = document.activeElement as HTMLInputElement | HTMLTextAreaElement | null
-    if (el && ('value' in el)) {
-      const start = el.selectionStart ?? el.value.length
-      const end = el.selectionEnd ?? el.value.length
-      el.value = el.value.slice(0, start) + text + el.value.slice(end)
-      el.selectionStart = el.selectionEnd = start + text.length
-      el.dispatchEvent(new Event('input', { bubbles: true }))
-    } else if (document.activeElement?.isContentEditable) {
-      document.execCommand('insertText', false, text)
-    }
+  async function insertTextFn(text: string) {
+    vi.mocked(executeScript).mockClear()
+    expect(await handleAction('inserttext', { inserttext: text } as KeySetting)).toBe(true)
+    expect(executeScript).toHaveBeenCalledTimes(1)
+    const [fn, args] = vi.mocked(executeScript).mock.calls[0]
+    expect(args).toEqual([text])
+    ;(fn as (t: string) => void)(...(args as [string]))
   }
 
   beforeEach(() => {
     document.body.innerHTML = ''
   })
 
-  it('inserts text into an empty input at cursor position', () => {
+  it('inserts text into an empty input at cursor position', async () => {
     const input = document.createElement('input')
     input.value = ''
     document.body.appendChild(input)
@@ -42,13 +37,13 @@ describe('inserttext injected function', () => {
     input.selectionStart = 0
     input.selectionEnd = 0
 
-    insertTextFn('hello')
+    await insertTextFn('hello')
 
     expect(input.value).toBe('hello')
     expect(input.selectionStart).toBe(5)
   })
 
-  it('inserts text at cursor position in the middle of existing text', () => {
+  it('inserts text at cursor position in the middle of existing text', async () => {
     const input = document.createElement('input')
     input.value = 'world'
     document.body.appendChild(input)
@@ -56,13 +51,13 @@ describe('inserttext injected function', () => {
     input.selectionStart = 0
     input.selectionEnd = 0
 
-    insertTextFn('hello ')
+    await insertTextFn('hello ')
 
     expect(input.value).toBe('hello world')
     expect(input.selectionStart).toBe(6)
   })
 
-  it('replaces selected text in an input', () => {
+  it('replaces selected text in an input', async () => {
     const input = document.createElement('input')
     input.value = 'hello world'
     document.body.appendChild(input)
@@ -70,12 +65,12 @@ describe('inserttext injected function', () => {
     input.selectionStart = 6
     input.selectionEnd = 11
 
-    insertTextFn('everyone')
+    await insertTextFn('everyone')
 
     expect(input.value).toBe('hello everyone')
   })
 
-  it('works with textarea elements', () => {
+  it('works with textarea elements', async () => {
     const textarea = document.createElement('textarea')
     textarea.value = 'line1\nline2'
     document.body.appendChild(textarea)
@@ -83,12 +78,12 @@ describe('inserttext injected function', () => {
     textarea.selectionStart = 5
     textarea.selectionEnd = 5
 
-    insertTextFn('\ninserted')
+    await insertTextFn('\ninserted')
 
     expect(textarea.value).toBe('line1\ninserted\nline2')
   })
 
-  it('appends text when no selection info is available', () => {
+  it('appends text when no selection info is available', async () => {
     const input = document.createElement('input')
     input.value = 'existing'
     document.body.appendChild(input)
@@ -97,12 +92,12 @@ describe('inserttext injected function', () => {
     input.selectionStart = input.value.length
     input.selectionEnd = input.value.length
 
-    insertTextFn(' more')
+    await insertTextFn(' more')
 
     expect(input.value).toBe('existing more')
   })
 
-  it('dispatches input event for reactivity', () => {
+  it('dispatches input event for reactivity', async () => {
     const input = document.createElement('input')
     input.value = ''
     document.body.appendChild(input)
@@ -113,12 +108,12 @@ describe('inserttext injected function', () => {
     const handler = vi.fn()
     input.addEventListener('input', handler)
 
-    insertTextFn('test')
+    await insertTextFn('test')
 
     expect(handler).toHaveBeenCalledTimes(1)
   })
 
-  it('uses execCommand for contentEditable elements', () => {
+  it('uses execCommand for contentEditable elements', async () => {
     const div = document.createElement('div')
     div.contentEditable = 'true'
     div.tabIndex = 0
@@ -128,18 +123,80 @@ describe('inserttext injected function', () => {
     div.focus()
 
     document.execCommand = vi.fn()
-    insertTextFn('editable text')
+    await insertTextFn('editable text')
 
     expect(document.execCommand).toHaveBeenCalledWith('insertText', false, 'editable text')
   })
 
-  it('does nothing when focused element is not an input', () => {
+  it('does nothing when focused element is not an input', async () => {
     const div = document.createElement('div')
     document.body.appendChild(div)
     div.focus()
 
-    // Should not throw
-    insertTextFn('text')
+    document.execCommand = vi.fn()
+    await insertTextFn('text')
+    expect(document.execCommand).not.toHaveBeenCalled()
+  })
+})
+
+describe('focusinput injected function', () => {
+  async function focusInputFn(): Promise<boolean> {
+    vi.mocked(executeScript).mockClear()
+    expect(await handleAction('focusinput')).toBe(true)
+    expect(executeScript).toHaveBeenCalledTimes(1)
+    return (vi.mocked(executeScript).mock.calls[0][0] as () => boolean)()
+  }
+
+  function add(html: string, visible = true): HTMLElement {
+    const wrapper = document.createElement('div')
+    wrapper.innerHTML = html
+    const el = wrapper.firstElementChild as HTMLElement
+    document.body.appendChild(el)
+    const size = visible ? 20 : 0
+    el.getBoundingClientRect = () => ({ width: size, height: size } as DOMRect)
+    return el
+  }
+
+  beforeEach(() => {
+    document.body.innerHTML = ''
+  })
+
+  it('focuses the first visible text input', async () => {
+    const first = add('<input type="text">')
+    add('<textarea></textarea>')
+    expect(await focusInputFn()).toBe(true)
+    expect(document.activeElement).toBe(first)
+  })
+
+  it('skips hidden, disabled, checkbox and button-like inputs', async () => {
+    for (const type of ['hidden', 'checkbox', 'radio', 'submit', 'button', 'image', 'file', 'reset']) {
+      add(`<input type="${type}">`)
+    }
+    add('<input type="text" disabled>')
+    add('<textarea disabled></textarea>')
+    const target = add('<textarea></textarea>')
+    expect(await focusInputFn()).toBe(true)
+    expect(document.activeElement).toBe(target)
+  })
+
+  it('skips zero-size elements', async () => {
+    add('<input type="text">', false)
+    const target = add('<input type="search">')
+    expect(await focusInputFn()).toBe(true)
+    expect(document.activeElement).toBe(target)
+  })
+
+  it('focuses a visible contenteditable element', async () => {
+    const target = add('<div contenteditable="true" tabindex="0"></div>')
+    expect(await focusInputFn()).toBe(true)
+    expect(document.activeElement).toBe(target)
+  })
+
+  it('returns false when no focusable text input exists', async () => {
+    add('<input type="checkbox">')
+    add('<input type="text">', false)
+    expect(await focusInputFn()).toBe(false)
+    expect(document.activeElement).toBe(document.body)
   })
 })
 
