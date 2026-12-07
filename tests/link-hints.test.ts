@@ -274,6 +274,102 @@ describe('link-hints', () => {
     })
   })
 
+  describe('visibility filtering', () => {
+    function setRect(el: HTMLElement, r: { top: number; left: number; width: number; height: number }): void {
+      el.getBoundingClientRect = () => ({
+        ...r,
+        bottom: r.top + r.height,
+        right: r.left + r.width,
+        x: r.left,
+        y: r.top,
+        toJSON: () => {},
+      })
+    }
+
+    function mockStyles(overrides: Map<Element, Partial<CSSStyleDeclaration>>): void {
+      vi.mocked(window.getComputedStyle).mockImplementation((el: Element) => ({
+        display: 'block',
+        visibility: 'visible',
+        opacity: '1',
+        ...overrides.get(el),
+      } as CSSStyleDeclaration))
+    }
+
+    function hintTargets(): number {
+      const container = document.getElementById('__shortkeys-hint-container')
+      return container ? container.querySelectorAll('.__shortkeys-hint-label').length : 0
+    }
+
+    it.each([
+      ['display: none', { display: 'none' }],
+      ['visibility: hidden', { visibility: 'hidden' }],
+      ['opacity: 0', { opacity: '0' }],
+    ])('skips links with %s but hints a visible sibling', (_name, style) => {
+      const hidden = createClickableElement('a', { href: 'https://hidden.example' })
+      createClickableElement('a', { href: 'https://visible.example' })
+      mockStyles(new Map([[hidden, style]]))
+
+      activateLinkHints(false)
+
+      expect(isLinkHintModeActive()).toBe(true)
+      expect(hintTargets()).toBe(1)
+    })
+
+    it.each([
+      ['above', { top: -50, left: 10, width: 100, height: 30 }],
+      ['left of', { top: 10, left: -200, width: 100, height: 30 }],
+      ['below', { top: 768, left: 10, width: 100, height: 30 }],
+      ['right of', { top: 10, left: 1024, width: 100, height: 30 }],
+    ])('skips links fully %s the viewport', (_name, rect) => {
+      const offscreen = createClickableElement('a', { href: 'https://offscreen.example' })
+      setRect(offscreen, rect)
+      createClickableElement('a', { href: 'https://visible.example' })
+
+      activateLinkHints(false)
+
+      expect(hintTargets()).toBe(1)
+    })
+
+    it.each([
+      ['narrower', { top: 10, left: 10, width: 2, height: 30 }],
+      ['shorter', { top: 10, left: 10, width: 100, height: 2 }],
+    ])('skips links %s than 3px', (_name, rect) => {
+      const tiny = createClickableElement('a', { href: 'https://tiny.example' })
+      setRect(tiny, rect)
+      createClickableElement('a', { href: 'https://visible.example' })
+
+      activateLinkHints(false)
+
+      expect(hintTargets()).toBe(1)
+    })
+
+    it('does not activate when every clickable element is invisible', () => {
+      const a = createClickableElement('a', { href: 'https://a.example' })
+      const b = createClickableElement('button')
+      mockStyles(new Map<Element, Partial<CSSStyleDeclaration>>([[a, { display: 'none' }], [b, { opacity: '0' }]]))
+
+      activateLinkHints(false)
+
+      expect(document.getElementById('__shortkeys-hint-container')).toBeNull()
+      expect(isLinkHintModeActive()).toBe(false)
+    })
+
+    it('removes the container and stays inactive when no overlay can be drawn', () => {
+      // Passes the visibility filter, then collapses to 0x0 before its overlay is built
+      const link = createClickableElement('a', { href: 'https://collapsing.example' })
+      const visible = link.getBoundingClientRect()
+      const zero = { ...visible, top: 0, left: 0, bottom: 0, right: 0, width: 0, height: 0, x: 0, y: 0 }
+      let calls = 0
+      link.getBoundingClientRect = () => (calls++ === 0 ? visible : zero)
+
+      activateLinkHints(false)
+
+      expect(calls).toBe(2)
+      expect(document.getElementById('__shortkeys-hint-container')).toBeNull()
+      expect(isLinkHintModeActive()).toBe(false)
+    })
+  })
+
   describe('isLinkHintModeActive', () => {
     it('returns false when inactive', () => {
       expect(isLinkHintModeActive()).toBe(false)
