@@ -26,6 +26,8 @@ import { useViewDensity } from '@/composables/useViewDensity'
 import { usePacks } from '@/composables/usePacks'
 import { IS_FIREFOX, requestFirefoxDataConsent, hasFirefoxSiteAccess, requestFirefoxSiteAccess } from '@/utils/firefox-consent'
 import { requestFirefoxUserScripts } from '@/utils/firefox-user-scripts'
+import { isFeatureEnabled } from '@/utils/feature-flags'
+import { isFilterFocusKey } from '@/utils/options-search-keys'
 
 // --- Composables ---
 const { darkMode, initTheme, toggleTheme } = useTheme()
@@ -132,7 +134,21 @@ const completeOnboarding = () => {
   showOnboarding.value = false
   localStorage.setItem('shortkeys-onboarding-done', 'true')
 }
+const slashSearch = isFeatureEnabled('options-slash-search')
+const filterInput = ref<HTMLInputElement | null>(null)
+
+function clearFilter() {
+  searchQuery.value = ''
+  filterInput.value?.blur()
+}
+
 function handleKeydown(e: KeyboardEvent) {
+  if (slashSearch && filterInput.value && isFilterFocusKey(e)) {
+    e.preventDefault()
+    filterInput.value.focus()
+    filterInput.value.select()
+    return
+  }
   const tag = (e.target as HTMLElement).tagName
   const isEditable = tag === 'INPUT' || tag === 'TEXTAREA' || (e.target as HTMLElement).isContentEditable
   if (isEditable) return
@@ -349,10 +365,13 @@ onUnmounted(() => {
             <div class="search-wrap">
               <i class="mdi mdi-magnify search-icon"></i>
               <input
+                ref="filterInput"
                 class="search-input"
                 type="text"
-                placeholder="Filter shortcuts…"
+                :placeholder="slashSearch ? 'Filter shortcuts… (press /)' : 'Filter shortcuts…'"
+                :aria-keyshortcuts="slashSearch ? '/' : undefined"
                 v-model="searchQuery"
+                @keydown.escape="slashSearch && clearFilter()"
               />
               <button v-if="searchQuery" class="search-clear" @click="searchQuery = ''" type="button">
                 <i class="mdi mdi-close"></i>
