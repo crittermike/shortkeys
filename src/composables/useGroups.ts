@@ -15,12 +15,13 @@ export function useGroups() {
 
   const collapsedGroups = ref<Set<string>>(new Set())
   // With options-search-expand-groups on, an active filter shows every matching group
-  // expanded; groups collapsed while filtering are tracked separately and reset with the filter.
+  // expanded; groups collapsed while filtering are tracked separately and reset whenever the filter changes.
   const searchExpandsGroups = isFeatureEnabled('options-search-expand-groups')
   const filterCollapsedGroups = ref<Set<string>>(new Set())
-  const isFiltering = computed(() => searchExpandsGroups && searchQuery.value.trim() !== '')
-  watch(isFiltering, (active) => {
-    if (!active) filterCollapsedGroups.value.clear()
+  const normalizedQuery = computed(() => (searchExpandsGroups ? searchQuery.value.toLowerCase().trim() : ''))
+  const isFiltering = computed(() => normalizedQuery.value !== '')
+  watch(normalizedQuery, () => {
+    filterCollapsedGroups.value.clear()
   }, { flush: 'sync' })
   /** The collapsed groups to render: the filter-scoped set while filtering, otherwise the saved one */
   const visibleCollapsedGroups = computed(() => (isFiltering.value ? filterCollapsedGroups.value : collapsedGroups.value))

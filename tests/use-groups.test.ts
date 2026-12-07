@@ -237,6 +237,15 @@ describe('useGroups', () => {
         useSearch().searchQuery.value = 'tab'
         expect(visibleCollapsedGroups.value.has('Play')).toBe(false)
       })
+
+      it('resets filter-scoped collapses when one filter replaces another', () => {
+        const { visibleCollapsedGroups, toggleGroupCollapse } = useGroups()
+        useSearch().searchQuery.value = 'alpha'
+        toggleGroupCollapse('Play')
+        expect(visibleCollapsedGroups.value.has('Play')).toBe(true)
+        useSearch().searchQuery.value = 'beta'
+        expect(visibleCollapsedGroups.value.has('Play')).toBe(false)
+      })
     })
   })
 
