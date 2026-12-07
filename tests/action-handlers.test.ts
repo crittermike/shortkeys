@@ -604,6 +604,22 @@ describe('handleAction', () => {
       expect(mockTabsCreate).toHaveBeenCalledWith({ url: 'chrome://extensions/shortcuts', active: true })
     })
 
+    describe('in Firefox', () => {
+      beforeEach(() => {
+        vi.stubGlobal('navigator', { userAgent: 'Mozilla/5.0 (X11; Linux x86_64; rv:153.0) Gecko/20100101 Firefox/153.0' })
+      })
+      afterEach(() => { vi.unstubAllGlobals() })
+
+      it.each([
+        ['opensettings', 'about:preferences'],
+        ['openextensions', 'about:addons'],
+        ['openshortcuts', 'about:addons'],
+      ])('%s opens %s', async (action, url) => {
+        await handleAction(action)
+        expect(mockTabsCreate).toHaveBeenCalledWith({ url, active: true })
+      })
+    })
+
     it('views source', async () => {
       await handleAction('viewsource')
       expect(mockTabsCreate).toHaveBeenCalledWith({ url: 'view-source:https://example.com' })
