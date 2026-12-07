@@ -232,6 +232,16 @@ describe('fallback and recovery', () => {
     expect(await loadKeys()).toBe('[]')
   })
 
+  it('keeps the newer local copy and logs when sync recovery fails', async () => {
+    mockSyncSet.mockRejectedValueOnce(new Error('offline'))
+    expect(await saveKeys(keys('local only'))).toBe('local')
+    vi.mocked(console.error).mockClear()
+    mockSyncSet.mockRejectedValueOnce(new Error('still offline'))
+    expect(await loadKeys()).toBe(JSON.stringify(keys('local only')))
+    expect(console.error).toHaveBeenCalledWith(
+      '[Shortkeys] Sync recovery failed, keeping local shortcuts:', expect.any(Error))
+  })
+
   it('returns undefined when neither area has data', async () => {
     expect(await loadKeys()).toBeUndefined()
   })
@@ -370,6 +380,14 @@ describe('group settings', () => {
     expect(local.groupSettings).toBe(json)
   })
 
+  it('logs and resolves when sync.set and local.set both reject', async () => {
+    mockSyncSet.mockRejectedValue(new Error('quota exceeded'))
+    mockLocalSet.mockRejectedValue(new Error('disk full'))
+    await expect(saveGroupSettings(settings)).resolves.toBeUndefined()
+    expect(console.error).toHaveBeenCalledWith(
+      '[Shortkeys] Local save failed for group settings:', expect.any(Error))
+  })
+
   it('loads sync data when present', async () => {
     sync.groupSettings = json
     local.groupSettings = JSON.stringify({ Old: { activateOn: 'old.com' } })
@@ -385,6 +403,13 @@ describe('group settings', () => {
     mockSyncGet.mockRejectedValue(new Error('offline'))
     local.groupSettings = json
     expect(await loadGroupSettings()).toEqual(settings)
+  })
+
+  it('logs and returns an empty object when sync is empty and local.get rejects', async () => {
+    mockLocalGet.mockRejectedValue(new Error('disk error'))
+    expect(await loadGroupSettings()).toEqual({})
+    expect(console.error).toHaveBeenCalledWith(
+      '[Shortkeys] Failed to load group settings from local:', expect.any(Error))
   })
 
   it('returns an empty object when both areas are empty', async () => {
