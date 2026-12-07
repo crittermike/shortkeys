@@ -2,8 +2,9 @@ import { describe, expect, it, vi } from 'vitest'
 import type { KeySetting } from '../src/utils/url-matching'
 import { MAX_MACRO_STEPS } from '../src/actions/action-handlers'
 
+const expandedRow = vi.hoisted(() => ({ value: null as number | null }))
 vi.mock('../src/composables/useShortcuts', () => ({
-  useShortcuts: () => ({ expandedRow: { value: null } }),
+  useShortcuts: () => ({ expandedRow }),
 }))
 const { useMacros } = await import('../src/composables/useMacros')
 
@@ -74,6 +75,33 @@ describe('useMacros step editing', () => {
     it('is a no-op without steps', () => {
       const row: KeySetting = { key: 'a', action: 'macro' }
       useMacros().moveMacroStep(row, 0, 'down')
+      expect(row.macroSteps).toBeUndefined()
+    })
+  })
+
+  describe('convertToMacro', () => {
+    it('starts with no steps when the row has no action', () => {
+      expandedRow.value = null
+      const row: KeySetting = { key: 'a' }
+      useMacros().convertToMacro(row, 3)
+      expect(row.action).toBe('macro')
+      expect(row.macroSteps).toEqual([])
+      expect(expandedRow.value).toBe(3)
+    })
+  })
+
+  describe('convertToSingleAction', () => {
+    it('clears the action when macroSteps is undefined', () => {
+      const row: KeySetting = { key: 'a', action: 'macro' }
+      expect(() => useMacros().convertToSingleAction(row)).not.toThrow()
+      expect(row.action).toBe('')
+      expect(row.macroSteps).toBeUndefined()
+    })
+
+    it('clears the action when macroSteps is empty', () => {
+      const row: KeySetting = { key: 'a', action: 'macro', macroSteps: [] }
+      expect(() => useMacros().convertToSingleAction(row)).not.toThrow()
+      expect(row.action).toBe('')
       expect(row.macroSteps).toBeUndefined()
     })
   })
