@@ -6,10 +6,11 @@ const mocks = vi.hoisted(() => ({
   keys: null as any,
   showSnack: null as any,
   hasConsent: null as any,
+  saveShortcuts: null as any,
 }))
 
 vi.mock('../src/composables/useShortcuts', () => ({
-  useShortcuts: () => ({ keys: mocks.keys, ensureIds: vi.fn(), saveShortcuts: vi.fn() }),
+  useShortcuts: () => ({ keys: mocks.keys, ensureIds: vi.fn(), saveShortcuts: mocks.saveShortcuts }),
 }))
 vi.mock('../src/composables/useToast', () => ({
   useToast: () => ({ showSnack: mocks.showSnack }),
@@ -45,6 +46,7 @@ beforeEach(() => {
   mocks.keys = ref<KeySetting[]>([])
   mocks.showSnack = vi.fn()
   mocks.hasConsent = vi.fn().mockResolvedValue(true)
+  mocks.saveShortcuts = vi.fn().mockResolvedValue(undefined)
   writeText.mockReset()
   open.mockReset()
   vi.stubGlobal('navigator', { clipboard: { writeText } })
@@ -53,6 +55,18 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.unstubAllGlobals()
+})
+
+describe('useImportExport.importKeys', () => {
+  it('shows a danger snack and no success message when saving fails', async () => {
+    mocks.saveShortcuts.mockRejectedValue(new Error('quota exceeded'))
+    const { importKeys, importJson } = await load()
+    importJson.value = JSON.stringify([{ key: 'ctrl+b', action: 'newtab' }])
+    await importKeys()
+    expect(mocks.saveShortcuts).toHaveBeenCalledTimes(1)
+    expect(mocks.showSnack).toHaveBeenCalledWith('Failed to save shortcuts. Please try again.', 'danger')
+    expect(mocks.showSnack).not.toHaveBeenCalledWith('Imported successfully!')
+  })
 })
 
 describe('useImportExport.copyExport', () => {
@@ -83,6 +97,17 @@ describe('useImportExport.generateShareLink', () => {
     expect(writeText).toHaveBeenCalledWith(shareLink.value)
     expect(mocks.showSnack).toHaveBeenCalledWith('Share link copied!')
   })
+
+  it('shows a danger snack when the share link cannot be generated', async () => {
+    mocks.keys.value = [{ id: 'a', key: 'ctrl+b', action: 'newtab' }]
+    vi.stubGlobal('btoa', () => { throw new Error('encode failed') })
+    const { generateShareLink, shareLink } = await load()
+    generateShareLink()
+    expect(shareLink.value).toBe('')
+    expect(writeText).not.toHaveBeenCalled()
+    expect(mocks.showSnack).toHaveBeenCalledWith('Failed to generate share link', 'danger')
+    expect(mocks.showSnack).not.toHaveBeenCalledWith('Share link copied!')
+  })
 })
 
 describe('useImportExport.shareGroup', () => {
@@ -107,6 +132,14 @@ describe('useImportExport.shareGroup', () => {
     shareGroup('My Shortcuts')
     const decoded = decodeShareUrl(writeText.mock.calls[0][0])
     expect(decoded.map((k: KeySetting) => k.id)).toEqual(['a', 'c'])
+  })
+
+  it('shows a danger snack when copying the group link fails', async () => {
+    writeText.mockImplementation(() => { throw new Error('clipboard denied') })
+    const { shareGroup } = await load()
+    shareGroup('Work')
+    expect(mocks.showSnack).toHaveBeenCalledWith('Failed to generate share link', 'danger')
+    expect(mocks.showSnack).not.toHaveBeenCalledWith('Share link for "Work" copied!')
   })
 })
 
