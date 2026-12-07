@@ -845,6 +845,69 @@ describe('handleAction', () => {
       expect(chrome.tabGroups.update).toHaveBeenCalledWith(1, { title: 'Work' })
     })
 
+    it('ungrouptab shows toast when tabGroups permission is denied', async () => {
+      mockPermissionsRequest.mockResolvedValue(false)
+      mockTabsQuery.mockResolvedValue([{ id: 3, index: 0, groupId: 5 }])
+      await handleAction('ungrouptab')
+      expect(chrome.tabs.ungroup).not.toHaveBeenCalled()
+      expect(mockShowPageToast).toHaveBeenCalledWith('Tab group permission is required for this action')
+    })
+
+    it('ungrouptab returns without querying when chrome.tabs.ungroup is unavailable', async () => {
+      const originalUngroup = chrome.tabs.ungroup
+      // @ts-ignore
+      chrome.tabs.ungroup = undefined
+      try {
+        const result = await handleAction('ungrouptab')
+        expect(result).toBe(true)
+        expect(mockTabsQuery).not.toHaveBeenCalled()
+      } finally {
+        chrome.tabs.ungroup = originalUngroup
+      }
+    })
+
+    it('togglegrouptab shows toast when tabGroups permission is denied', async () => {
+      mockPermissionsRequest.mockResolvedValue(false)
+      mockTabsQuery.mockResolvedValue([{ id: 1, index: 0, groupId: 5 }])
+      await handleAction('togglegrouptab')
+      expect(chrome.tabs.group).not.toHaveBeenCalled()
+      expect(chrome.tabs.ungroup).not.toHaveBeenCalled()
+      expect(mockShowPageToast).toHaveBeenCalledWith('Tab group permission is required for this action')
+    })
+
+    it.each(['group', 'ungroup'] as const)('togglegrouptab is a no-op when chrome.tabs.%s is unavailable', async (api) => {
+      const original = chrome.tabs[api]
+      // @ts-ignore
+      chrome.tabs[api] = undefined
+      try {
+        mockTabsQuery.mockResolvedValue([{ id: 1, index: 0, groupId: 5 }])
+        const result = await handleAction('togglegrouptab')
+        expect(result).toBe(true)
+        expect(mockTabsQuery).not.toHaveBeenCalled()
+      } finally {
+        // @ts-ignore
+        chrome.tabs[api] = original
+      }
+      expect(chrome.tabs.group).not.toHaveBeenCalled()
+      expect(chrome.tabs.ungroup).not.toHaveBeenCalled()
+    })
+
+    it('togglegrouptab does nothing when no highlighted tabs', async () => {
+      mockTabsQuery.mockResolvedValue([])
+      await handleAction('togglegrouptab')
+      expect(chrome.tabs.group).not.toHaveBeenCalled()
+      expect(chrome.tabs.ungroup).not.toHaveBeenCalled()
+      expect(mockShowPageToast).not.toHaveBeenCalled()
+    })
+
+    it('togglegrouptab does nothing when highlighted tabs have no ids', async () => {
+      mockTabsQuery.mockResolvedValue([{ index: 0, groupId: 5 }, { index: 1, groupId: -1 }])
+      await handleAction('togglegrouptab')
+      expect(chrome.tabs.group).not.toHaveBeenCalled()
+      expect(chrome.tabs.ungroup).not.toHaveBeenCalled()
+      expect(mockShowPageToast).not.toHaveBeenCalled()
+    })
+
     it('namegroup sets title on current tab group', async () => {
       mockTabsQuery.mockResolvedValue([{ id: 1, index: 0, groupId: 7 }])
       await handleAction('namegroup', { groupname: 'My Group' } as any)
