@@ -226,6 +226,87 @@ describe('handleAction', () => {
     })
   })
 
+  describe('tab cleanup (#1178)', () => {
+    type TestTab = { id: number; index: number; pinned: boolean; active: boolean; url?: string; title?: string }
+    const useWindowTabs = (tabs: TestTab[]) => {
+      mockTabsQuery.mockImplementation(async (filter: Record<string, unknown>) =>
+        tabs.filter((t) => (['pinned', 'active'] as const).every((k) => filter[k] === undefined || t[k] === filter[k])),
+      )
+    }
+    const windowTabs: TestTab[] = [
+      { id: 10, index: 0, pinned: true, active: false },
+      { id: 11, index: 1, pinned: false, active: false },
+      { id: 12, index: 2, pinned: false, active: false },
+      { id: 13, index: 3, pinned: false, active: true },
+      { id: 14, index: 4, pinned: false, active: false },
+      { id: 15, index: 5, pinned: true, active: false },
+    ]
+
+    it('closelefttabs removes only unpinned tabs left of the active tab', async () => {
+      useWindowTabs(windowTabs)
+      await handleAction('closelefttabs')
+      expect(mockTabsRemove).toHaveBeenCalledWith([11, 12])
+    })
+
+    it('closerighttabs removes only unpinned tabs right of the active tab', async () => {
+      useWindowTabs(windowTabs)
+      await handleAction('closerighttabs')
+      expect(mockTabsRemove).toHaveBeenCalledWith([14])
+    })
+
+    it('closeduplicatetabs keeps the first tab per URL and skips tabs without a URL', async () => {
+      useWindowTabs([
+        { id: 1, index: 0, pinned: false, active: true, url: 'https://a.test' },
+        { id: 2, index: 1, pinned: false, active: false },
+        { id: 3, index: 2, pinned: false, active: false, url: 'https://a.test' },
+        { id: 4, index: 3, pinned: false, active: false },
+        { id: 5, index: 4, pinned: false, active: false, url: 'https://b.test' },
+        { id: 6, index: 5, pinned: false, active: false, url: 'https://a.test' },
+      ])
+      await handleAction('closeduplicatetabs')
+      expect(mockTabsRemove).toHaveBeenCalledWith([3, 6])
+      expect(mockShowPageToast).toHaveBeenCalledWith('✓ Closed 2 duplicate tabs')
+    })
+
+    it('closeduplicatetabs uses the singular toast for one duplicate', async () => {
+      useWindowTabs([
+        { id: 1, index: 0, pinned: false, active: true, url: 'https://a.test' },
+        { id: 2, index: 1, pinned: false, active: false, url: 'https://a.test' },
+      ])
+      await handleAction('closeduplicatetabs')
+      expect(mockTabsRemove).toHaveBeenCalledWith([2])
+      expect(mockShowPageToast).toHaveBeenCalledWith('✓ Closed 1 duplicate tab')
+    })
+
+    it('closeduplicatetabs closes nothing when there are no duplicates', async () => {
+      useWindowTabs([
+        { id: 1, index: 0, pinned: false, active: true, url: 'https://a.test' },
+        { id: 2, index: 1, pinned: false, active: false, url: 'https://b.test' },
+      ])
+      await handleAction('closeduplicatetabs')
+      expect(mockTabsRemove).not.toHaveBeenCalled()
+      expect(mockShowPageToast).toHaveBeenCalledWith('✓ No duplicates found')
+    })
+
+    it('sorttabs orders unpinned tabs by title after the pinned ones', async () => {
+      useWindowTabs([
+        { id: 1, index: 0, pinned: true, active: false, title: 'Zeta pinned' },
+        { id: 2, index: 1, pinned: false, active: true, title: 'Charlie' },
+        { id: 3, index: 2, pinned: false, active: false, title: 'alpha' },
+        { id: 4, index: 3, pinned: false, active: false },
+        { id: 5, index: 4, pinned: false, active: false, title: 'Bravo' },
+      ])
+      await handleAction('sorttabs')
+      expect(mockTabsMove.mock.calls).toEqual([
+        [4, { index: 1 }],
+        [3, { index: 2 }],
+        [5, { index: 3 }],
+        [2, { index: 4 }],
+      ])
+      expect(mockShowPageToast).toHaveBeenCalledWith('✓ Sorted 4 tabs')
+    })
+  })
+
   describe('tab navigation', () => {
     it('switches to next tab', async () => {
       mockTabsQuery
