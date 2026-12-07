@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 
 vi.mock('@/utils/storage', () => ({
   saveKeys: vi.fn().mockResolvedValue('sync'),
@@ -10,6 +10,7 @@ import { useShortcuts } from '../src/composables/useShortcuts'
 import { getAvailableActionCategories } from '../src/utils/actions-registry'
 import { detectConflicts } from '../src/utils/shortcut-conflicts'
 import type { KeySetting } from '../src/utils/url-matching'
+import { DEFAULT_GROUP } from '../src/utils/default-group'
 
 function setKeys(list: Partial<KeySetting>[]) {
   useShortcuts().keys.value = list as KeySetting[]
@@ -70,6 +71,40 @@ describe('useSearch', () => {
       const s = useSearch()
       s.searchQuery.value = 'zzz-no-match'
       expect(s.filteredIndices.value).toEqual([])
+    })
+
+    describe('group names (options-search-groups flag)', () => {
+      const groupedKeys = [
+        { id: '1', key: 'j', action: 'scrolldown', group: 'Vim navigation' },
+        { id: '2', key: 'k', action: 'scrollup' },
+      ]
+
+      afterEach(() => {
+        vi.unstubAllGlobals()
+      })
+
+      it('ignores group names while the flag is off', () => {
+        setKeys(groupedKeys)
+        const s = useSearch()
+        s.searchQuery.value = 'vim'
+        expect(s.filteredIndices.value).toEqual([])
+      })
+
+      it('matches group names case-insensitively when the flag is on', () => {
+        vi.stubGlobal('localStorage', { getItem: (k: string) => (k === 'shortkeys-flag-options-search-groups' ? 'on' : null) })
+        setKeys(groupedKeys)
+        const s = useSearch()
+        s.searchQuery.value = 'VIM NAV'
+        expect(s.filteredIndices.value).toEqual([0])
+      })
+
+      it('matches ungrouped shortcuts by the default group header when the flag is on', () => {
+        vi.stubGlobal('localStorage', { getItem: (k: string) => (k === 'shortkeys-flag-options-search-groups' ? 'on' : null) })
+        setKeys(groupedKeys)
+        const s = useSearch()
+        s.searchQuery.value = DEFAULT_GROUP.toLowerCase()
+        expect(s.filteredIndices.value).toEqual([1])
+      })
     })
   })
 
