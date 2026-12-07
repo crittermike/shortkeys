@@ -18,6 +18,8 @@ export const FEATURE_FLAGS = {
   'popup-empty-create': false,
   /** Options page: "/" focuses the shortcut filter and Escape clears it. */
   'options-slash-search': false,
+  /** Options page: icon-only filter-clear and group collapse buttons get accessible names. */
+  'options-aria-labels': false,
 } as const
 
 export type FeatureFlag = keyof typeof FEATURE_FLAGS

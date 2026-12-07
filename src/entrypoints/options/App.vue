@@ -28,6 +28,7 @@ import { IS_FIREFOX, requestFirefoxDataConsent, hasFirefoxSiteAccess, requestFir
 import { requestFirefoxUserScripts } from '@/utils/firefox-user-scripts'
 import { isFeatureEnabled } from '@/utils/feature-flags'
 import { isFilterFocusKey } from '@/utils/options-search-keys'
+import { filterClearAttrs, groupCollapseAttrs } from '@/utils/options-aria'
 
 // --- Composables ---
 const { darkMode, initTheme, toggleTheme } = useTheme()
@@ -135,6 +136,7 @@ const completeOnboarding = () => {
   localStorage.setItem('shortkeys-onboarding-done', 'true')
 }
 const slashSearch = isFeatureEnabled('options-slash-search')
+const ariaLabels = isFeatureEnabled('options-aria-labels')
 const filterInput = ref<HTMLInputElement | null>(null)
 
 function clearFilter() {
@@ -373,7 +375,7 @@ onUnmounted(() => {
                 v-model="searchQuery"
                 @keydown.escape="slashSearch && clearFilter()"
               />
-              <button v-if="searchQuery" class="search-clear" @click="searchQuery = ''" type="button">
+              <button v-if="searchQuery" class="search-clear" @click="searchQuery = ''" type="button" v-bind="filterClearAttrs(ariaLabels)">
                 <i class="mdi mdi-close"></i>
               </button>
             </div>
@@ -412,7 +414,7 @@ onUnmounted(() => {
           <div v-if="groupedIndices.has(group)" class="shortcut-group">
             <!-- Group header -->
             <div class="group-header" @dragover="onDragOverGroup($event, group)">
-              <button class="group-collapse" @click="toggleGroupCollapse(group)" type="button">
+              <button class="group-collapse" @click="toggleGroupCollapse(group)" type="button" v-bind="groupCollapseAttrs(ariaLabels, group, collapsedGroups.has(group))">
                 <i :class="collapsedGroups.has(group) ? 'mdi mdi-chevron-right' : 'mdi mdi-chevron-down'"></i>
               </button>
               <template v-if="editingGroupName === group">
