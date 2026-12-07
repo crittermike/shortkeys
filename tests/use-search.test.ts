@@ -96,6 +96,14 @@ describe('useSearch', () => {
         s.searchQuery.value = 'VIM NAV'
         expect(s.filteredIndices.value).toEqual([0])
       })
+
+      it('matches ungrouped shortcuts by the default group header when the flag is on', () => {
+        vi.stubGlobal('localStorage', { getItem: (k: string) => (k === 'shortkeys-flag-options-search-groups' ? 'on' : null) })
+        setKeys(groupedKeys)
+        const s = useSearch()
+        s.searchQuery.value = 'my shortcuts'
+        expect(s.filteredIndices.value).toEqual([1])
+      })
     })
   })
 

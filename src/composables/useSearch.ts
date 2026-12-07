@@ -2,6 +2,7 @@ import { ref, computed } from 'vue'
 import { getAvailableActionCategories } from '@/utils/actions-registry'
 import { useShortcuts } from './useShortcuts'
 import { useConflicts } from './useConflicts'
+import { DEFAULT_GROUP } from './useGroups'
 import { isFeatureEnabled } from '@/utils/feature-flags'
 
 // Module-level state (singleton) so all callers share the same searchQuery
@@ -47,7 +48,7 @@ export function useSearch() {
         const key = (row.key || '').toLowerCase()
         const action = (actionLabels.value[row.action] || row.action || '').toLowerCase()
         if (label.includes(q) || key.includes(q) || action.includes(q)) return i
-        if (matchGroups && (row.group || '').toLowerCase().includes(q)) return i
+        if (matchGroups && (row.group || DEFAULT_GROUP).toLowerCase().includes(q)) return i
         return -1
       })
       .filter((i: number) => i >= 0)
