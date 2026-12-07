@@ -21,6 +21,7 @@ const wrapNavigation = isFeatureEnabled('popup-wrap-navigation')
 const footerButtons = isFeatureEnabled('popup-footer-buttons')
 const footerTag = footerButtons ? 'button' : 'a'
 const footerButtonType = footerButtons ? 'button' : undefined
+const ariaResults = isFeatureEnabled('popup-aria-results')
 
 const creating = ref(false)
 const newKey = ref('')
@@ -66,6 +67,15 @@ async function saveNewShortcut() {
 }
 
 const filtered = computed(() => getPaletteItems(keys.value, currentUrl.value, groupSettings.value, query.value))
+const showResults = computed(() => filtered.value.length > 0 && !creating.value)
+const searchAria = computed(() => ariaResults ? {
+  role: 'combobox',
+  'aria-label': 'Search shortcuts and actions',
+  'aria-autocomplete': 'list' as const,
+  'aria-controls': 'palette-results',
+  'aria-expanded': showResults.value,
+  'aria-activedescendant': showResults.value ? `palette-option-${selectedIndex.value}` : undefined,
+} : {})
 watch(filtered, () => { selectedIndex.value = 0 })
 
 function formatKey(key: string): string[] {
@@ -140,6 +150,7 @@ onMounted(async () => {
       <input
         ref="searchInput"
         v-model="query"
+        v-bind="searchAria"
         @keydown="onKeydown"
         placeholder="Search shortcuts and actions…"
         autofocus
@@ -159,11 +170,12 @@ onMounted(async () => {
         <button class="quick-add-save" @click="saveNewShortcut" type="button" :disabled="!newKey || !newAction">{{ needsActionSettings(newAction) ? 'Configure' : 'Save' }}</button>
       </div>
     </div>
-    <div class="results" v-if="filtered.length > 0 && !creating">
+    <div class="results" v-if="showResults" v-bind="ariaResults ? { id: 'palette-results', role: 'listbox', 'aria-label': 'Shortcuts and actions' } : {}">
       <button
         v-for="(item, i) in filtered"
         :key="item.id"
         :class="['result-row', { selected: i === selectedIndex }]"
+        v-bind="ariaResults ? { id: `palette-option-${i}`, role: 'option', 'aria-selected': i === selectedIndex, tabindex: -1 } : {}"
         @click="triggerItem(item)"
         @mouseenter="selectedIndex = i"
       >
