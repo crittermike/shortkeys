@@ -7,7 +7,8 @@ vi.mock('@/utils/storage', () => ({
   loadGroupSettings: vi.fn().mockResolvedValue({}),
 }))
 
-import { useGroups, DEFAULT_GROUP } from '../src/composables/useGroups'
+import { useGroups } from '../src/composables/useGroups'
+import { DEFAULT_GROUP } from '../src/utils/default-group'
 import { useShortcuts } from '../src/composables/useShortcuts'
 import { useSearch } from '../src/composables/useSearch'
 import { saveGroupSettings, loadGroupSettings } from '@/utils/storage'

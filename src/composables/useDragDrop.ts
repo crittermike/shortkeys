@@ -1,7 +1,7 @@
 import { ref } from 'vue'
 import { useShortcuts } from './useShortcuts'
 import { useUndoRedo } from './useUndoRedo'
-import { DEFAULT_GROUP } from './useGroups'
+import { DEFAULT_GROUP } from '@/utils/default-group'
 
 export function useDragDrop() {
   const { keys } = useShortcuts()

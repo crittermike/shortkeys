@@ -6,8 +6,7 @@ import { useSearch } from './useSearch'
 import { useToast } from './useToast'
 import { useUndoRedo } from './useUndoRedo'
 import { saveGroupSettings, loadGroupSettings } from '@/utils/storage'
-
-export const DEFAULT_GROUP = 'My Shortcuts'
+import { DEFAULT_GROUP } from '@/utils/default-group'
 
 export function useGroups() {
   const { keys } = useShortcuts()

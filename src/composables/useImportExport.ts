@@ -2,7 +2,7 @@ import { ref } from 'vue'
 import { useShortcuts } from './useShortcuts'
 import { useToast } from './useToast'
 import { useUndoRedo } from './useUndoRedo'
-import { DEFAULT_GROUP } from './useGroups'
+import { DEFAULT_GROUP } from '@/utils/default-group'
 import { getActionLabel } from '../utils/actions-registry'
 import { FIREFOX_DATA_TYPES, hasFirefoxDataConsent } from '@/utils/firefox-consent'
 
