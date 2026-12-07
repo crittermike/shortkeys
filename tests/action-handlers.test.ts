@@ -610,6 +610,35 @@ describe('handleAction', () => {
     })
   })
 
+  describe('show latest download', () => {
+    it('shows the most recent completed download', async () => {
+      vi.mocked(chrome.downloads.search).mockResolvedValue([{ id: 42 }, { id: 7 }] as any)
+      const result = await handleAction('showlatestdownload')
+      expect(chrome.downloads.search).toHaveBeenCalledWith({ orderBy: ['-startTime'], state: 'complete' })
+      expect(chrome.downloads.show).toHaveBeenCalledWith(42)
+      expect(result).toBe(true)
+    })
+
+    it('does nothing when there are no completed downloads', async () => {
+      vi.mocked(chrome.downloads.search).mockResolvedValue([])
+      const result = await handleAction('showlatestdownload')
+      expect(chrome.downloads.show).not.toHaveBeenCalled()
+      expect(result).toBe(true)
+    })
+
+    it('resolves true when downloads.show is unavailable', async () => {
+      const originalShow = chrome.downloads.show
+      vi.mocked(chrome.downloads.search).mockResolvedValue([{ id: 42 }] as any)
+      // @ts-ignore
+      chrome.downloads.show = undefined
+      try {
+        await expect(handleAction('showlatestdownload')).resolves.toBe(true)
+      } finally {
+        chrome.downloads.show = originalShow
+      }
+    })
+  })
+
   describe('bookmarks', () => {
     it.each([
       ['javascript:document.title%20%3D%20%22Done%22', 'document.title = "Done"'],
