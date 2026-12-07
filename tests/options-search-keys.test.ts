@@ -23,6 +23,12 @@ describe('isFilterFocusKey', () => {
     expect(press(document.body, { defaultPrevented: true })).toBe(false)
   })
 
+  it('leaves the key to the browser when the filter is on a hidden tab', () => {
+    const e = { key: '/', ctrlKey: false, metaKey: false, altKey: false, defaultPrevented: false, target: document.body } as unknown as KeyboardEvent
+    expect(isFilterFocusKey(e, false)).toBe(false)
+    expect(isFilterFocusKey(e, true)).toBe(true)
+  })
+
   it('leaves typing in form fields alone', () => {
     for (const tag of ['input', 'textarea', 'select']) {
       expect(press(document.createElement(tag))).toBe(false)

@@ -143,7 +143,7 @@ function clearFilter() {
 }
 
 function handleKeydown(e: KeyboardEvent) {
-  if (slashSearch && filterInput.value && isFilterFocusKey(e)) {
+  if (slashSearch && filterInput.value && isFilterFocusKey(e, activeTab.value === 0)) {
     e.preventDefault()
     filterInput.value.focus()
     filterInput.value.select()
