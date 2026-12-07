@@ -1540,6 +1540,13 @@ describe('handleAction', () => {
       expect(mockTabsUpdate).not.toHaveBeenCalled()
       expect(mockShowPageToast).toHaveBeenCalledWith('No number found in URL')
     })
+
+    it.each(['urlup', 'urlroot', 'urlinc', 'urldec'])('%s does nothing when the tab has no URL', async (action) => {
+      mockTabsQuery.mockResolvedValue([{ ...defaultTab, url: undefined }])
+      await expect(handleAction(action)).resolves.toBe(true)
+      expect(mockTabsUpdate).not.toHaveBeenCalled()
+      expect(mockShowPageToast).not.toHaveBeenCalled()
+    })
   })
 
   describe('prev/next page navigation (#754)', () => {
