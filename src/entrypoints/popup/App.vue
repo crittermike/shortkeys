@@ -21,6 +21,7 @@ const wrapNavigation = isFeatureEnabled('popup-wrap-navigation')
 const footerButtons = isFeatureEnabled('popup-footer-buttons')
 const footerTag = footerButtons ? 'button' : 'a'
 const footerButtonType = footerButtons ? 'button' : undefined
+const emptyCreate = isFeatureEnabled('popup-empty-create')
 
 const creating = ref(false)
 const newKey = ref('')
@@ -178,6 +179,9 @@ onMounted(async () => {
     </div>
     <div v-else-if="!creating" class="empty">
       <span>No matching shortcuts or actions</span>
+      <button v-if="emptyCreate" type="button" class="empty-create" @click="startCreating">
+        <i class="mdi mdi-plus" aria-hidden="true"></i> Create a shortcut
+      </button>
     </div>
     <p v-if="error" class="popup-error" role="alert">{{ error }}</p>
     <div class="footer">
@@ -302,6 +306,24 @@ body {
   color: #94a3b8;
   font-size: 13px;
 }
+
+.empty-create {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin: 12px auto 0;
+  padding: 5px 10px;
+  border: none;
+  border-radius: 5px;
+  background: #4361ee;
+  color: white;
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.empty-create:hover { background: #3651d4; }
+.empty-create:focus-visible { outline: 2px solid #4361ee; outline-offset: 2px; }
 
 .footer {
   display: flex;
