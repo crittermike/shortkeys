@@ -244,6 +244,45 @@ describe('fallback and recovery', () => {
   })
 })
 
+describe('without a sync storage area', () => {
+  // @ts-ignore
+  const storage = globalThis.chrome.storage
+  const syncArea = storage.sync
+
+  beforeEach(() => { storage.sync = undefined })
+  afterEach(() => { storage.sync = syncArea })
+
+  it('saves shortcuts to local storage only', async () => {
+    expect(await saveKeys(keys('local only'))).toBe('local')
+    expect(local.keys).toBe(JSON.stringify(keys('local only')))
+    expect(mockSyncGet).not.toHaveBeenCalled()
+    expect(mockSyncSet).not.toHaveBeenCalled()
+  })
+
+  it('loads the local JSON without throwing', async () => {
+    local = { keys: JSON.stringify(keys('stored')) }
+    expect(await loadKeys()).toBe(JSON.stringify(keys('stored')))
+    expect(console.error).not.toHaveBeenCalled()
+  })
+
+  it('skips migration without writing anything', async () => {
+    local = { keys: JSON.stringify(keys('stored')) }
+    await migrateLocalToSync()
+    expect(mockLocalGet).not.toHaveBeenCalled()
+    expect(mockLocalSet).not.toHaveBeenCalled()
+    expect(mockSyncSet).not.toHaveBeenCalled()
+  })
+
+  it('round-trips group settings through local storage', async () => {
+    const settings = { Work: { activateOn: '*.example.com' } }
+    await saveGroupSettings(settings)
+    expect(local.groupSettings).toBe(JSON.stringify(settings))
+    expect(await loadGroupSettings()).toEqual(settings)
+    expect(mockSyncSet).not.toHaveBeenCalled()
+    expect(mockSyncGet).not.toHaveBeenCalled()
+  })
+})
+
 describe('legacy data and migration', () => {
   it('loads and migrates Firefox v4.0.2 localStorage without losing scripts or site rules', async () => {
     const shortcuts = [{
