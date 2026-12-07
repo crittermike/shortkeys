@@ -43,13 +43,13 @@ const { searchQuery, filteredIndices, matchingActions, stats } = useSearch()
 
 function addShortcutForAction(action: string) {
   searchQuery.value = ''
-  collapsedGroups.value.delete(DEFAULT_GROUP)
+  storedCollapsedGroups.value.delete(DEFAULT_GROUP)
   addShortcut()
   const index = keys.value.length - 1
   onActionChange(keys.value[index], index, action)
 }
 const {
-  collapsedGroups, editingGroupName, newGroupName, groupMenuOpen,
+  collapsedGroups: storedCollapsedGroups, visibleCollapsedGroups: collapsedGroups, editingGroupName, newGroupName, groupMenuOpen,
   groupNames, groupedIndices, groupSettings, expandedGroupSiteFilter,
   toggleGroupCollapse, toggleGroupEnabled, isGroupAllEnabled,
   deleteGroup, startRenameGroup, finishRenameGroup,
