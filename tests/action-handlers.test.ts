@@ -611,6 +611,28 @@ describe('handleAction', () => {
   })
 
   describe('bookmarks', () => {
+    it('togglebookmark bookmarks the active tab when it is not bookmarked', async () => {
+      mockTabsQuery.mockResolvedValue([{ ...defaultTab, title: 'Example' }])
+      mockBookmarksSearch.mockResolvedValue([])
+
+      expect(await handleAction('togglebookmark')).toBe(true)
+
+      expect(mockBookmarksSearch).toHaveBeenCalledWith({ url: 'https://example.com' })
+      expect(mockBookmarksCreate).toHaveBeenCalledWith({ title: 'Example', url: 'https://example.com' })
+      expect(mockBookmarksRemove).not.toHaveBeenCalled()
+      expect(mockShowPageToast).toHaveBeenCalledWith('✓ Bookmarked')
+    })
+
+    it('togglebookmark removes the existing bookmark for the active tab', async () => {
+      mockBookmarksSearch.mockResolvedValue([{ id: 'bm42', url: 'https://example.com' }])
+
+      expect(await handleAction('togglebookmark')).toBe(true)
+
+      expect(mockBookmarksRemove).toHaveBeenCalledWith('bm42')
+      expect(mockBookmarksCreate).not.toHaveBeenCalled()
+      expect(mockShowPageToast).toHaveBeenCalledWith('✓ Bookmark removed')
+    })
+
     it.each([
       ['javascript:document.title%20%3D%20%22Done%22', 'document.title = "Done"'],
       [' \tJaVaScRiPt:document.title = "100%"', 'document.title = "100%"'],
