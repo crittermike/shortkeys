@@ -74,6 +74,39 @@ test.describe('Popup Command Palette', () => {
     }
   })
 
+  test('popup exposes listbox semantics only with the popup-aria-results flag', async ({ context, extensionId }) => {
+    for (const flag of ['off', 'on']) {
+      const page = await context.newPage()
+      await page.addInitScript((value) => localStorage.setItem('shortkeys-flag-popup-aria-results', value), flag)
+      await page.goto(`chrome-extension://${extensionId}/popup.html`)
+      const input = page.locator('.search-bar input')
+      await expect(input).toBeFocused()
+
+      if (flag === 'off') {
+        await expect(input).not.toHaveAttribute('role')
+        await expect(page.locator('.results')).not.toHaveAttribute('role')
+        await page.close()
+        continue
+      }
+
+      await expect(page.getByRole('combobox', { name: 'Search shortcuts and actions' })).toBeFocused()
+      await expect(input).toHaveAttribute('aria-expanded', 'true')
+      await expect(page.getByRole('listbox', { name: 'Shortcuts and actions' })).toBeVisible()
+      await expect(input).toHaveAttribute('aria-activedescendant', 'palette-option-0')
+      await expect(page.locator('#palette-option-0')).toHaveAttribute('aria-selected', 'true')
+
+      await input.press('ArrowDown')
+      await expect(input).toHaveAttribute('aria-activedescendant', 'palette-option-1')
+      await expect(page.locator('#palette-option-1')).toHaveAttribute('aria-selected', 'true')
+      await expect(page.locator('#palette-option-0')).toHaveAttribute('aria-selected', 'false')
+
+      await input.fill('zzz no such action zzz')
+      await expect(input).toHaveAttribute('aria-expanded', 'false')
+      await expect(input).not.toHaveAttribute('aria-activedescendant')
+      await page.close()
+    }
+  })
+
   test('popup lists saved shortcuts', async ({ context, extensionId }) => {
     // First configure a shortcut via the options page
     const optionsPage = await openOptionsPage(context, extensionId)

@@ -12,6 +12,8 @@ export const FEATURE_FLAGS = {
   'popup-wrap-navigation': false,
   /** Popup footer "New" and "Settings" render as keyboard-focusable buttons. */
   'popup-footer-buttons': false,
+  /** Popup search and results expose combobox/listbox semantics to screen readers. */
+  'popup-aria-results': false,
   /** Popup "no matches" state offers a button that opens quick-add. */
   'popup-empty-create': false,
 } as const
