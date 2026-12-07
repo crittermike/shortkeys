@@ -8,6 +8,8 @@
  * origin, so the override applies to the popup and the options page alike.
  */
 export const FEATURE_FLAGS = {
+  /** Popup arrow keys wrap from the last result to the first and back. */
+  'popup-wrap-navigation': false,
   /** Popup footer "New" and "Settings" render as keyboard-focusable buttons. */
   'popup-footer-buttons': false,
   /** Popup "no matches" state offers a button that opens quick-add. */
