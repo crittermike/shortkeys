@@ -730,6 +730,43 @@ describe('handleAction', () => {
       expect(mockTabsCreate).toHaveBeenCalledWith({ url: 'https://test.com' })
     })
 
+    it('opens a bookmark in a background tab', async () => {
+      mockBookmarksSearch.mockResolvedValue([{ title: 'Docs', url: 'https://docs.test/page' }])
+
+      expect(await handleAction('openbookmarkbackgroundtab', { key: 'a', action: 'openbookmarkbackgroundtab', bookmark: 'Docs' })).toBe(true)
+
+      expect(mockTabsCreate).toHaveBeenCalledTimes(1)
+      expect(mockTabsCreate).toHaveBeenCalledWith({ url: 'https://docs.test/page', active: false })
+    })
+
+    describe('javascript: bookmarks in Firefox', () => {
+      const request = { key: 'a', action: 'openbookmark', bookmark: 'Script' }
+      beforeEach(() => {
+        firefoxState.firefox = true
+        mockBookmarksSearch.mockResolvedValue([{ title: 'Script', url: 'javascript:alert(1)' }])
+      })
+      afterEach(() => { firefoxState.firefox = false })
+
+      it('runs the bookmarklet as a user script in the active tab, never executeScript', async () => {
+        mockTabsQuery.mockResolvedValue([{ ...defaultTab, id: 7 }])
+
+        expect(await handleAction('openbookmark', request)).toBe(true)
+
+        expect(mockTabsQuery).toHaveBeenCalledWith({ active: true, currentWindow: true })
+        expect(executeFirefoxUserScript).toHaveBeenCalledWith(7, request)
+        expect(executeScript).not.toHaveBeenCalled()
+        expect(mockTabsUpdate).not.toHaveBeenCalled()
+      })
+
+      it('rejects when there is no active tab', async () => {
+        mockTabsQuery.mockResolvedValue([])
+
+        await expect(handleAction('openbookmark', request)).rejects.toThrow('No active tab is available for this script.')
+        expect(executeFirefoxUserScript).not.toHaveBeenCalled()
+        expect(executeScript).not.toHaveBeenCalled()
+      })
+    })
+
     describe('openbookmarkbackgroundtabandclose auto-close', () => {
       const request = { key: 'a', action: 'openbookmarkbackgroundtabandclose', bookmark: 'Ping' }
       const onUpdated = browserMock.tabs.onUpdated
