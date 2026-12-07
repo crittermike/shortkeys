@@ -2,7 +2,7 @@ import { ref, computed } from 'vue'
 import { getAvailableActionCategories } from '@/utils/actions-registry'
 import { useShortcuts } from './useShortcuts'
 import { useConflicts } from './useConflicts'
-import { DEFAULT_GROUP } from './useGroups'
+import { DEFAULT_GROUP } from '@/utils/default-group'
 import { isFeatureEnabled } from '@/utils/feature-flags'
 
 // Module-level state (singleton) so all callers share the same searchQuery

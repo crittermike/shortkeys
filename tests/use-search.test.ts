@@ -10,6 +10,7 @@ import { useShortcuts } from '../src/composables/useShortcuts'
 import { getAvailableActionCategories } from '../src/utils/actions-registry'
 import { detectConflicts } from '../src/utils/shortcut-conflicts'
 import type { KeySetting } from '../src/utils/url-matching'
+import { DEFAULT_GROUP } from '../src/utils/default-group'
 
 function setKeys(list: Partial<KeySetting>[]) {
   useShortcuts().keys.value = list as KeySetting[]
@@ -101,7 +102,7 @@ describe('useSearch', () => {
         vi.stubGlobal('localStorage', { getItem: (k: string) => (k === 'shortkeys-flag-options-search-groups' ? 'on' : null) })
         setKeys(groupedKeys)
         const s = useSearch()
-        s.searchQuery.value = 'my shortcuts'
+        s.searchQuery.value = DEFAULT_GROUP.toLowerCase()
         expect(s.filteredIndices.value).toEqual([1])
       })
     })

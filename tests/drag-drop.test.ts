@@ -9,7 +9,7 @@ vi.mock('@/utils/storage', () => ({
 import { useDragDrop } from '../src/composables/useDragDrop'
 import { useShortcuts } from '../src/composables/useShortcuts'
 import { useUndoRedo } from '../src/composables/useUndoRedo'
-import { DEFAULT_GROUP } from '../src/composables/useGroups'
+import { DEFAULT_GROUP } from '../src/utils/default-group'
 import { ref } from 'vue'
 import type { KeySetting } from '../src/utils/url-matching'
 
