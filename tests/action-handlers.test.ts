@@ -186,6 +186,47 @@ describe('handleAction', () => {
     expect(chrome.readingList.addEntry).not.toHaveBeenCalled()
   })
 
+  it('shows a Chrome-only message when the Reading List API is unavailable', async () => {
+    const originalAddEntry = chrome.readingList.addEntry
+    // @ts-ignore simulate a browser without the Reading List API
+    chrome.readingList.addEntry = undefined
+    try {
+      await expect(handleAction('addtoreadinglist')).resolves.toBe(true)
+    } finally {
+      chrome.readingList.addEntry = originalAddEntry
+    }
+
+    expect(mockShowPageToast).toHaveBeenCalledWith('Add to reading list is available in Chrome only')
+    expect(mockPermissionsContains).not.toHaveBeenCalled()
+    expect(mockTabsQuery).not.toHaveBeenCalled()
+    expect(mockReadingListQuery).not.toHaveBeenCalled()
+  })
+
+  it('shows a visible error when the active tab has no URL', async () => {
+    mockTabsQuery.mockResolvedValueOnce([{ ...defaultTab, url: undefined }])
+
+    await expect(handleAction('addtoreadinglist')).resolves.toBe(true)
+
+    expect(mockShowPageToast).toHaveBeenCalledWith('This tab cannot be added to the reading list')
+    expect(mockReadingListQuery).not.toHaveBeenCalled()
+    expect(mockReadingListAddEntry).not.toHaveBeenCalled()
+  })
+
+  it('logs and shows a visible error when adding to Reading List fails', async () => {
+    const error = new Error('quota exceeded')
+    mockReadingListAddEntry.mockRejectedValueOnce(error)
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {})
+    try {
+      await expect(handleAction('addtoreadinglist')).resolves.toBe(true)
+      expect(consoleError).toHaveBeenCalledWith('Could not add page to Chrome Reading List:', error)
+    } finally {
+      consoleError.mockRestore()
+    }
+
+    expect(mockShowPageToast).toHaveBeenCalledWith('Could not add this page to Chrome Reading List')
+    expect(mockShowPageToast).not.toHaveBeenCalledWith('Added to Chrome Reading List')
+  })
+
   describe('tab management', () => {
     it('creates a new tab', async () => {
       await handleAction('newtab')
