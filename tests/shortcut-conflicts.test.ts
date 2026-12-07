@@ -506,6 +506,41 @@ describe('couldSiteFiltersOverlap', () => {
       expect(couldSiteFiltersOverlap(allow('https://*google.com/*'), allow('https://mail.google.co*/*'))).toBe(true)
     })
   })
+
+  describe('conservative branches', () => {
+    const allow = (p: string): KeySetting => ({ key: 'a', action: 'newtab', blacklist: 'whitelist', sitesArray: [p] })
+    const block = (p: string): KeySetting => ({ key: 'a', action: 'closetab', blacklist: true, sitesArray: [p] })
+
+    it('returns true when both shortcuts are blocklists, even for disjoint sites', () => {
+      expect(couldSiteFiltersOverlap(block('*reddit.com*'), block('*youtube.com*'))).toBe(true)
+    })
+
+    it('reports two blocklisted shortcuts with the same key as duplicates', () => {
+      const conflicts = detectConflicts([block('*reddit.com*'), block('*youtube.com*')], false)
+      expect(conflicts.get(0)?.some((c) => c.type === 'duplicate')).toBe(true)
+      expect(conflicts.get(1)?.some((c) => c.type === 'duplicate')).toBe(true)
+    })
+
+    it('returns true for two allowlists when one pattern is a bare "*"', () => {
+      expect(couldSiteFiltersOverlap(allow('*'), allow('*reddit.com*'))).toBe(true)
+      expect(couldSiteFiltersOverlap(allow('*reddit.com*'), allow('*'))).toBe(true)
+    })
+
+    it('returns true for two allowlists when one pattern is only wildcards', () => {
+      expect(couldSiteFiltersOverlap(allow('**'), allow('*reddit.com*'))).toBe(true)
+      expect(couldSiteFiltersOverlap(allow('*reddit.com*'), allow('***'))).toBe(true)
+    })
+
+    it('returns true for two allowlists with no extractable hostname and no substring relation', () => {
+      expect(couldSiteFiltersOverlap(allow('*foo*'), allow('*bar*'))).toBe(true)
+    })
+
+    it('treats a non-identical regex pattern on either side of allowlist + blocklist as overlapping', () => {
+      expect(couldSiteFiltersOverlap(allow('/reddit\\.com/'), block('*reddit.com*'))).toBe(true)
+      expect(couldSiteFiltersOverlap(allow('*reddit.com*'), block('/reddit/'))).toBe(true)
+      expect(couldSiteFiltersOverlap(block('/reddit/'), allow('/reddit\\.com/'))).toBe(true)
+    })
+  })
 })
 
 describe('isMacOS', () => {
