@@ -1047,6 +1047,34 @@ describe('handleAction', () => {
         index: 3,
       })
     })
+
+    it('searchgoogle opens Google with selection', async () => {
+      const { executeScript } = await import('../src/utils/execute-script')
+      vi.mocked(executeScript).mockResolvedValueOnce([{ result: 'test query' }])
+      mockTabsQuery.mockResolvedValue([{ ...defaultTab, index: 2 }])
+      await handleAction('searchgoogle')
+      expect(mockTabsCreate).toHaveBeenCalledWith({
+        url: 'https://www.google.com/search?q=test%20query',
+        index: 3,
+      })
+    })
+
+    it.each([
+      ['searchgoogle', ''],
+      ['searchgoogle', undefined],
+      ['searchyoutube', ''],
+      ['searchyoutube', undefined],
+      ['searchwikipedia', ''],
+      ['searchwikipedia', undefined],
+      ['searchgithub', ''],
+      ['searchgithub', undefined],
+    ])('%s does not open a tab when selection is %j', async (action, selection) => {
+      const { executeScript } = await import('../src/utils/execute-script')
+      vi.mocked(executeScript).mockResolvedValueOnce([{ result: selection }])
+      mockTabsQuery.mockResolvedValue([{ ...defaultTab, index: 2 }])
+      await handleAction(action)
+      expect(mockTabsCreate).not.toHaveBeenCalled()
+    })
   })
 
   describe('macro (chained actions)', () => {
