@@ -777,6 +777,34 @@ describe('handleAction', () => {
     })
   })
 
+  describe('go to tab by title', () => {
+    it('activates and focuses the first matching tab', async () => {
+      mockTabsQuery.mockResolvedValueOnce([{ id: 7, windowId: 3 }, { id: 8, windowId: 4 }])
+      await handleAction('gototabbytitle', { matchtitle: '*Inbox*' } as any)
+      expect(mockTabsQuery).toHaveBeenCalledWith({ title: '*Inbox*' })
+      expect(mockTabsUpdate).toHaveBeenCalledWith(7, { active: true })
+      expect(mockWindowsUpdate).toHaveBeenCalledWith(3, { focused: true })
+    })
+
+    it('limits the query to the current window when currentWindow is set', async () => {
+      mockTabsQuery.mockResolvedValueOnce([{ id: 7, windowId: 3 }])
+      await handleAction('gototabbytitle', { matchtitle: '*Inbox*', currentWindow: true } as any)
+      expect(mockTabsQuery).toHaveBeenCalledWith({ title: '*Inbox*', currentWindow: true })
+    })
+
+    it('does nothing when no tab matches', async () => {
+      mockTabsQuery.mockResolvedValueOnce([])
+      await handleAction('gototabbytitle', { matchtitle: '*Missing*' } as any)
+      expect(mockTabsUpdate).not.toHaveBeenCalled()
+      expect(mockWindowsUpdate).not.toHaveBeenCalled()
+    })
+
+    it('does not query tabs when no matchtitle', async () => {
+      await handleAction('gototabbytitle', {} as any)
+      expect(mockTabsQuery).not.toHaveBeenCalled()
+    })
+  })
+
   describe('app launch', () => {
     it('launches app by ID', async () => {
       await handleAction('openapp', { openappid: 'app123' } as any)
