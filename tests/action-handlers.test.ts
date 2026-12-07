@@ -246,12 +246,14 @@ describe('handleAction', () => {
       useWindowTabs(windowTabs)
       await handleAction('closelefttabs')
       expect(mockTabsRemove).toHaveBeenCalledWith([11, 12])
+      expect(mockTabsRemove).toHaveBeenCalledTimes(1)
     })
 
     it('closerighttabs removes only unpinned tabs right of the active tab', async () => {
       useWindowTabs(windowTabs)
       await handleAction('closerighttabs')
       expect(mockTabsRemove).toHaveBeenCalledWith([14])
+      expect(mockTabsRemove).toHaveBeenCalledTimes(1)
     })
 
     it('closeduplicatetabs keeps the first tab per URL and skips tabs without a URL', async () => {
@@ -265,6 +267,7 @@ describe('handleAction', () => {
       ])
       await handleAction('closeduplicatetabs')
       expect(mockTabsRemove).toHaveBeenCalledWith([3, 6])
+      expect(mockTabsRemove).toHaveBeenCalledTimes(1)
       expect(mockShowPageToast).toHaveBeenCalledWith('✓ Closed 2 duplicate tabs')
     })
 
@@ -275,6 +278,7 @@ describe('handleAction', () => {
       ])
       await handleAction('closeduplicatetabs')
       expect(mockTabsRemove).toHaveBeenCalledWith([2])
+      expect(mockTabsRemove).toHaveBeenCalledTimes(1)
       expect(mockShowPageToast).toHaveBeenCalledWith('✓ Closed 1 duplicate tab')
     })
 
