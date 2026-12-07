@@ -16,6 +16,8 @@ export const FEATURE_FLAGS = {
   'popup-aria-results': false,
   /** Popup "no matches" state offers a button that opens quick-add. */
   'popup-empty-create': false,
+  /** Options page: "/" focuses the shortcut filter and Escape clears it. */
+  'options-slash-search': false,
 } as const
 
 export type FeatureFlag = keyof typeof FEATURE_FLAGS
