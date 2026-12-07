@@ -186,6 +186,47 @@ describe('handleAction', () => {
     expect(chrome.readingList.addEntry).not.toHaveBeenCalled()
   })
 
+  it('shows a Chrome-only message when the Reading List API is unavailable', async () => {
+    const originalAddEntry = chrome.readingList.addEntry
+    // @ts-ignore simulate a browser without the Reading List API
+    chrome.readingList.addEntry = undefined
+    try {
+      await expect(handleAction('addtoreadinglist')).resolves.toBe(true)
+    } finally {
+      chrome.readingList.addEntry = originalAddEntry
+    }
+
+    expect(mockShowPageToast).toHaveBeenCalledWith('Add to reading list is available in Chrome only')
+    expect(mockPermissionsContains).not.toHaveBeenCalled()
+    expect(mockTabsQuery).not.toHaveBeenCalled()
+    expect(mockReadingListQuery).not.toHaveBeenCalled()
+  })
+
+  it('shows a visible error when the active tab has no URL', async () => {
+    mockTabsQuery.mockResolvedValueOnce([{ ...defaultTab, url: undefined }])
+
+    await expect(handleAction('addtoreadinglist')).resolves.toBe(true)
+
+    expect(mockShowPageToast).toHaveBeenCalledWith('This tab cannot be added to the reading list')
+    expect(mockReadingListQuery).not.toHaveBeenCalled()
+    expect(mockReadingListAddEntry).not.toHaveBeenCalled()
+  })
+
+  it('logs and shows a visible error when adding to Reading List fails', async () => {
+    const error = new Error('quota exceeded')
+    mockReadingListAddEntry.mockRejectedValueOnce(error)
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {})
+    try {
+      await expect(handleAction('addtoreadinglist')).resolves.toBe(true)
+      expect(consoleError).toHaveBeenCalledWith('Could not add page to Chrome Reading List:', error)
+    } finally {
+      consoleError.mockRestore()
+    }
+
+    expect(mockShowPageToast).toHaveBeenCalledWith('Could not add this page to Chrome Reading List')
+    expect(mockShowPageToast).not.toHaveBeenCalledWith('Added to Chrome Reading List')
+  })
+
   describe('tab management', () => {
     it('creates a new tab', async () => {
       await handleAction('newtab')
@@ -569,7 +610,58 @@ describe('handleAction', () => {
     })
   })
 
+  describe('show latest download', () => {
+    it('shows the most recent completed download', async () => {
+      vi.mocked(chrome.downloads.search).mockResolvedValue([{ id: 42 }, { id: 7 }] as any)
+      const result = await handleAction('showlatestdownload')
+      expect(chrome.downloads.search).toHaveBeenCalledWith({ orderBy: ['-startTime'], state: 'complete' })
+      expect(chrome.downloads.show).toHaveBeenCalledWith(42)
+      expect(result).toBe(true)
+    })
+
+    it('does nothing when there are no completed downloads', async () => {
+      vi.mocked(chrome.downloads.search).mockResolvedValue([])
+      const result = await handleAction('showlatestdownload')
+      expect(chrome.downloads.show).not.toHaveBeenCalled()
+      expect(result).toBe(true)
+    })
+
+    it('resolves true when downloads.show is unavailable', async () => {
+      const originalShow = chrome.downloads.show
+      vi.mocked(chrome.downloads.search).mockResolvedValue([{ id: 42 }] as any)
+      // @ts-ignore
+      chrome.downloads.show = undefined
+      try {
+        await expect(handleAction('showlatestdownload')).resolves.toBe(true)
+      } finally {
+        chrome.downloads.show = originalShow
+      }
+    })
+  })
+
   describe('bookmarks', () => {
+    it('togglebookmark bookmarks the active tab when it is not bookmarked', async () => {
+      mockTabsQuery.mockResolvedValue([{ ...defaultTab, title: 'Example' }])
+      mockBookmarksSearch.mockResolvedValue([])
+
+      expect(await handleAction('togglebookmark')).toBe(true)
+
+      expect(mockBookmarksSearch).toHaveBeenCalledWith({ url: 'https://example.com' })
+      expect(mockBookmarksCreate).toHaveBeenCalledWith({ title: 'Example', url: 'https://example.com' })
+      expect(mockBookmarksRemove).not.toHaveBeenCalled()
+      expect(mockShowPageToast).toHaveBeenCalledWith('✓ Bookmarked')
+    })
+
+    it('togglebookmark removes the existing bookmark for the active tab', async () => {
+      mockBookmarksSearch.mockResolvedValue([{ id: 'bm42', url: 'https://example.com' }])
+
+      expect(await handleAction('togglebookmark')).toBe(true)
+
+      expect(mockBookmarksRemove).toHaveBeenCalledWith('bm42')
+      expect(mockBookmarksCreate).not.toHaveBeenCalled()
+      expect(mockShowPageToast).toHaveBeenCalledWith('✓ Bookmark removed')
+    })
+
     it.each([
       ['javascript:document.title%20%3D%20%22Done%22', 'document.title = "Done"'],
       [' \tJaVaScRiPt:document.title = "100%"', 'document.title = "100%"'],
@@ -802,6 +894,69 @@ describe('handleAction', () => {
       await handleAction('togglegrouptab', { groupname: 'Work' } as any)
       expect(chrome.tabs.group).toHaveBeenCalledWith({ tabIds: [1] })
       expect(chrome.tabGroups.update).toHaveBeenCalledWith(1, { title: 'Work' })
+    })
+
+    it('ungrouptab shows toast when tabGroups permission is denied', async () => {
+      mockPermissionsRequest.mockResolvedValue(false)
+      mockTabsQuery.mockResolvedValue([{ id: 3, index: 0, groupId: 5 }])
+      await handleAction('ungrouptab')
+      expect(chrome.tabs.ungroup).not.toHaveBeenCalled()
+      expect(mockShowPageToast).toHaveBeenCalledWith('Tab group permission is required for this action')
+    })
+
+    it('ungrouptab returns without querying when chrome.tabs.ungroup is unavailable', async () => {
+      const originalUngroup = chrome.tabs.ungroup
+      // @ts-ignore
+      chrome.tabs.ungroup = undefined
+      try {
+        const result = await handleAction('ungrouptab')
+        expect(result).toBe(true)
+        expect(mockTabsQuery).not.toHaveBeenCalled()
+      } finally {
+        chrome.tabs.ungroup = originalUngroup
+      }
+    })
+
+    it('togglegrouptab shows toast when tabGroups permission is denied', async () => {
+      mockPermissionsRequest.mockResolvedValue(false)
+      mockTabsQuery.mockResolvedValue([{ id: 1, index: 0, groupId: 5 }])
+      await handleAction('togglegrouptab')
+      expect(chrome.tabs.group).not.toHaveBeenCalled()
+      expect(chrome.tabs.ungroup).not.toHaveBeenCalled()
+      expect(mockShowPageToast).toHaveBeenCalledWith('Tab group permission is required for this action')
+    })
+
+    it.each(['group', 'ungroup'] as const)('togglegrouptab is a no-op when chrome.tabs.%s is unavailable', async (api) => {
+      const original = chrome.tabs[api]
+      // @ts-ignore
+      chrome.tabs[api] = undefined
+      try {
+        mockTabsQuery.mockResolvedValue([{ id: 1, index: 0, groupId: 5 }])
+        const result = await handleAction('togglegrouptab')
+        expect(result).toBe(true)
+        expect(mockTabsQuery).not.toHaveBeenCalled()
+      } finally {
+        // @ts-ignore
+        chrome.tabs[api] = original
+      }
+      expect(chrome.tabs.group).not.toHaveBeenCalled()
+      expect(chrome.tabs.ungroup).not.toHaveBeenCalled()
+    })
+
+    it('togglegrouptab does nothing when no highlighted tabs', async () => {
+      mockTabsQuery.mockResolvedValue([])
+      await handleAction('togglegrouptab')
+      expect(chrome.tabs.group).not.toHaveBeenCalled()
+      expect(chrome.tabs.ungroup).not.toHaveBeenCalled()
+      expect(mockShowPageToast).not.toHaveBeenCalled()
+    })
+
+    it('togglegrouptab does nothing when highlighted tabs have no ids', async () => {
+      mockTabsQuery.mockResolvedValue([{ index: 0, groupId: 5 }, { index: 1, groupId: -1 }])
+      await handleAction('togglegrouptab')
+      expect(chrome.tabs.group).not.toHaveBeenCalled()
+      expect(chrome.tabs.ungroup).not.toHaveBeenCalled()
+      expect(mockShowPageToast).not.toHaveBeenCalled()
     })
 
     it('namegroup sets title on current tab group', async () => {
@@ -1046,6 +1201,34 @@ describe('handleAction', () => {
         url: 'https://github.com/search?q=react%20hooks&type=repositories',
         index: 3,
       })
+    })
+
+    it('searchgoogle opens Google with selection', async () => {
+      const { executeScript } = await import('../src/utils/execute-script')
+      vi.mocked(executeScript).mockResolvedValueOnce([{ result: 'test query' }])
+      mockTabsQuery.mockResolvedValue([{ ...defaultTab, index: 2 }])
+      await handleAction('searchgoogle')
+      expect(mockTabsCreate).toHaveBeenCalledWith({
+        url: 'https://www.google.com/search?q=test%20query',
+        index: 3,
+      })
+    })
+
+    it.each([
+      ['searchgoogle', ''],
+      ['searchgoogle', undefined],
+      ['searchyoutube', ''],
+      ['searchyoutube', undefined],
+      ['searchwikipedia', ''],
+      ['searchwikipedia', undefined],
+      ['searchgithub', ''],
+      ['searchgithub', undefined],
+    ])('%s does not open a tab when selection is %j', async (action, selection) => {
+      const { executeScript } = await import('../src/utils/execute-script')
+      vi.mocked(executeScript).mockResolvedValueOnce([{ result: selection }])
+      mockTabsQuery.mockResolvedValue([{ ...defaultTab, index: 2 }])
+      await handleAction(action)
+      expect(mockTabsCreate).not.toHaveBeenCalled()
     })
   })
 

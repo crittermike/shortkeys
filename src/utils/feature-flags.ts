@@ -14,6 +14,8 @@ export const FEATURE_FLAGS = {
   'popup-footer-buttons': false,
   /** Popup search and results expose combobox/listbox semantics to screen readers. */
   'popup-aria-results': false,
+  /** Popup "no matches" state offers a button that opens quick-add. */
+  'popup-empty-create': false,
 } as const
 
 export type FeatureFlag = keyof typeof FEATURE_FLAGS

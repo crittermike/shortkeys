@@ -31,6 +31,28 @@ test.describe('Popup Command Palette', () => {
     await expect(page.locator('.result-label')).toHaveText('Close other tabs')
   })
 
+  test('no-match state offers no create button while popup-empty-create is off', async ({ context, extensionId }) => {
+    const page = await context.newPage()
+    await page.goto(`chrome-extension://${extensionId}/popup.html`)
+
+    await page.locator('.search-bar input').fill('zzz no such action zzz')
+    await expect(page.locator('.empty')).toContainText('No matching shortcuts or actions')
+    await expect(page.locator('.empty-create')).toHaveCount(0)
+  })
+
+  test('no-match state opens quick-add when popup-empty-create is on', async ({ context, extensionId }) => {
+    const page = await context.newPage()
+    await page.addInitScript(() => {
+      localStorage.setItem('shortkeys-flag-popup-empty-create', 'on')
+    })
+    await page.goto(`chrome-extension://${extensionId}/popup.html`)
+
+    await page.locator('.search-bar input').fill('zzz no such action zzz')
+    await page.locator('.empty-create', { hasText: 'Create a shortcut' }).click()
+    await expect(page.locator('.quick-add')).toBeVisible()
+    await expect(page.locator('.empty')).toHaveCount(0)
+  })
+
   test('popup arrow keys wrap only with the popup-wrap-navigation flag', async ({ context, extensionId }) => {
     for (const flag of ['off', 'on']) {
       const page = await context.newPage()
