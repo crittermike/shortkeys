@@ -226,6 +226,26 @@ describe('fallback and recovery', () => {
     expect(console.error).toHaveBeenCalled()
   })
 
+  it('reports sync success and logs when removing obsolete sync keys fails', async () => {
+    sync = { keys: JSON.stringify(keys('legacy')) }
+    mockSyncRemove.mockRejectedValue(new Error('remove failed'))
+    expect(await saveKeys(keys('new'))).toBe('sync')
+    expect(mockSyncRemove).toHaveBeenCalledWith(['keys'])
+    expect(sync.keys_meta).toMatchObject({ count: 1 })
+    expect(sync.keys_0).toBe(JSON.stringify(keys('new')))
+    expect(console.error).toHaveBeenCalledWith('[Shortkeys] Failed to clean up old sync chunks:', expect.any(Error))
+  })
+
+  it('reports sync success when reading sync keys for cleanup fails', async () => {
+    mockSyncGet.mockImplementation(async requested => {
+      if (requested === null) throw new Error('get failed')
+      return get(sync, requested)
+    })
+    expect(await saveKeys(keys('new'))).toBe('sync')
+    expect(mockSyncRemove).not.toHaveBeenCalled()
+    expect(console.error).toHaveBeenCalledWith('[Shortkeys] Failed to clean up old sync chunks:', expect.any(Error))
+  })
+
   it('returns the surviving local copy if sync is unavailable', async () => {
     local = { keys: '[]' }
     mockSyncGet.mockRejectedValue(new Error('offline'))
