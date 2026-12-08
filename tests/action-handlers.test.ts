@@ -1154,6 +1154,30 @@ describe('handleAction', () => {
       await handleAction('selecttabright')
       expect(chrome.tabs.highlight).not.toHaveBeenCalled()
     })
+
+    it('selecttableft keeps an out-of-order multi-tab selection and extends from the leftmost', async () => {
+      mockTabsQuery
+        .mockResolvedValueOnce([0, 1, 2, 3, 4].map((index) => ({ id: index + 1, index })))
+        .mockResolvedValueOnce([{ id: 4, index: 3 }, { id: 2, index: 1 }])
+      await handleAction('selecttableft')
+      expect(chrome.tabs.highlight).toHaveBeenCalledWith({ tabs: [0, 1, 3] })
+    })
+
+    it('selecttabright keeps an out-of-order multi-tab selection and extends from the rightmost', async () => {
+      mockTabsQuery
+        .mockResolvedValueOnce([0, 1, 2, 3].map((index) => ({ id: index + 1, index })))
+        .mockResolvedValueOnce([{ id: 3, index: 2 }, { id: 1, index: 0 }])
+      await handleAction('selecttabright')
+      expect(chrome.tabs.highlight).toHaveBeenCalledWith({ tabs: [0, 2, 3] })
+    })
+
+    it.each(['selecttableft', 'selecttabright'])('%s returns true without highlighting when no tab is highlighted', async (action) => {
+      mockTabsQuery
+        .mockResolvedValueOnce([{ id: 1, index: 0 }, { id: 2, index: 1 }])
+        .mockResolvedValueOnce([])
+      expect(await handleAction(action)).toBe(true)
+      expect(chrome.tabs.highlight).not.toHaveBeenCalled()
+    })
   })
 
   describe('insert text (#495)', () => {
