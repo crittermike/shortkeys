@@ -67,6 +67,24 @@ describe('useImportExport.importKeys', () => {
     expect(mocks.showSnack).toHaveBeenCalledWith('Failed to save shortcuts. Please try again.', 'danger')
     expect(mocks.showSnack).not.toHaveBeenCalledWith('Imported successfully!')
   })
+
+  it('imports a single shortcut object as one shortcut', async () => {
+    mocks.keys.value = [{ id: 'a', key: 'ctrl+a', action: 'closetab' }]
+    const { importKeys, importJson } = await load()
+    importJson.value = '{"key":"ctrl+b","action":"newtab"}'
+    await importKeys()
+    expect(mocks.keys.value).toHaveLength(2)
+    expect(mocks.keys.value[1]).toMatchObject({ key: 'ctrl+b', action: 'newtab' })
+    expect(mocks.showSnack).toHaveBeenCalledWith('Imported successfully!')
+  })
+
+  it('drops null, empty and key-less/action-less entries', async () => {
+    const { importKeys, importJson } = await load()
+    importJson.value = JSON.stringify([null, {}, { label: 'x' }, { key: 'ctrl+b', action: 'newtab' }])
+    await importKeys()
+    expect(mocks.keys.value).toEqual([{ key: 'ctrl+b', action: 'newtab' }])
+    expect(mocks.showSnack).toHaveBeenCalledWith('Imported successfully!')
+  })
 })
 
 describe('useImportExport.copyExport', () => {
