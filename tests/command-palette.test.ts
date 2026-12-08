@@ -43,6 +43,25 @@ describe('command palette', () => {
     expect(isPaletteAction('not-an-action')).toBe(false)
   })
 
+  it('labels unlabeled shortcuts with the registry label, or the raw action when unknown', () => {
+    const keys: KeySetting[] = [
+      { id: 'known', key: 'a', action: 'newtab' },
+      { id: 'unknown', key: 'b', action: 'not-an-action' },
+    ]
+    const items = getPaletteItems(keys, '', {})
+    expect(items.find(item => item.id === 'known')?.label).toBe('New tab')
+    expect(items.find(item => item.id === 'unknown')?.label).toBe('not-an-action')
+  })
+
+  it('gives shortcuts without an id (v4 data) a positional palette id', () => {
+    const keys = [
+      { id: 'first', key: 'a', action: 'newtab' },
+      { key: 'b', action: 'onlytab' },
+    ] as KeySetting[]
+    const items = getPaletteItems(keys, '', {})
+    expect(items[1]).toMatchObject({ id: 'shortcut:1', action: 'onlytab' })
+  })
+
   it('clamps arrow navigation at both ends by default', () => {
     expect(stepPaletteIndex(0, -1, 5)).toBe(0)
     expect(stepPaletteIndex(4, 1, 5)).toBe(4)
