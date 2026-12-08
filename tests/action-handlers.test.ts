@@ -47,6 +47,12 @@ vi.mock('../src/utils/firefox-user-scripts', async (importOriginal) => ({
   getFirefoxScriptCode: vi.fn(async (_action: string, params: { code?: string }) => params.code || ''),
 }))
 
+vi.mock('../src/actions/capture-screenshot', () => ({ default: vi.fn().mockResolvedValue(undefined) }))
+vi.mock('../src/actions/last-used-tab', async (importOriginal) => ({
+  ...await importOriginal<typeof import('../src/actions/last-used-tab')>(),
+  switchToLastUsedTab: vi.fn().mockResolvedValue(undefined),
+}))
+
 // Set up browser global
 const browserMock = {
   tabs: {
@@ -97,6 +103,8 @@ const { handleAction } = await import('../src/actions/action-handlers')
 const { executeScript, showPageToast } = await import('../src/utils/execute-script')
 const { executeFirefoxUserScript } = await import('../src/utils/firefox-user-scripts')
 const mockShowPageToast = vi.mocked(showPageToast)
+const { default: captureScreenshot } = await import('../src/actions/capture-screenshot')
+const { switchToLastUsedTab } = await import('../src/actions/last-used-tab')
 
 const defaultTab = { id: 1, url: 'https://example.com', index: 2, windowId: 1, pinned: false, mutedInfo: { muted: false } }
 
@@ -1763,7 +1771,7 @@ describe('handleAction', () => {
   
   describe('coverage of all registered actions', () => {
     const allActions = getAllActionValues()
-    // These require special handling (imports from other modules, not in actionHandlers)
+    // Dispatch to other modules; covered in 'screenshot and last used tab dispatch'
     const specialActions = ['lastusedtab', 'capturescreenshot', 'capturefullsizescreenshot', 'forcecapturefullsizescreenshot']
 
     // These actions are handled in the content script, not the background action handlers
@@ -1777,6 +1785,25 @@ describe('handleAction', () => {
         expect(result).toBe(true)
       })
     }
+  })
+
+  describe('screenshot and last used tab dispatch', () => {
+    it.each([
+      ['capturescreenshot', []],
+      ['capturefullsizescreenshot', [{ fullsize: true }]],
+      ['forcecapturefullsizescreenshot', [{ fullsize: true, force: true }]],
+    ])('%s calls captureScreenshot with the right options', async (action, args) => {
+      vi.mocked(captureScreenshot).mockClear()
+      expect(await handleAction(action)).toBe(true)
+      expect(captureScreenshot).toHaveBeenCalledTimes(1)
+      expect(vi.mocked(captureScreenshot).mock.calls[0]).toEqual(args)
+    })
+
+    it('lastusedtab switches to the last used tab', async () => {
+      vi.mocked(switchToLastUsedTab).mockClear()
+      expect(await handleAction('lastusedtab')).toBe(true)
+      expect(switchToLastUsedTab).toHaveBeenCalledTimes(1)
+    })
   })
 
   describe('URL hierarchy navigation (#754)', () => {
