@@ -53,6 +53,28 @@ test.describe('Popup Command Palette', () => {
     await expect(page.locator('.empty')).toHaveCount(0)
   })
 
+  test('popup follows the saved dark theme only with the popup-dark-theme flag', async ({ context, extensionId }) => {
+    for (const flag of ['off', 'on']) {
+      const page = await context.newPage()
+      await page.addInitScript((value) => {
+        localStorage.setItem('shortkeys-theme', 'dark')
+        localStorage.setItem('shortkeys-flag-popup-dark-theme', value)
+      }, flag)
+      await page.goto(`chrome-extension://${extensionId}/popup.html`)
+      await expect(page.locator('.search-bar input')).toBeVisible()
+
+      const bodyBackground = await page.evaluate(() => getComputedStyle(document.body).backgroundColor)
+      if (flag === 'on') {
+        await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark')
+        expect(bodyBackground).toBe('rgb(22, 27, 46)')
+      } else {
+        await expect(page.locator('html')).not.toHaveAttribute('data-theme', /.*/)
+        expect(bodyBackground).toBe('rgb(255, 255, 255)')
+      }
+      await page.close()
+    }
+  })
+
   test('popup arrow keys wrap only with the popup-wrap-navigation flag', async ({ context, extensionId }) => {
     for (const flag of ['off', 'on']) {
       const page = await context.newPage()

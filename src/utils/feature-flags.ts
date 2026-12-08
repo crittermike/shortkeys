@@ -24,6 +24,8 @@ export const FEATURE_FLAGS = {
   'options-search-groups': false,
   /** Options page: while the filter is active, collapsed groups expand to show their matches. */
   'options-search-expand-groups': false,
+  /** Popup follows the theme chosen on the options page (or the OS preference) instead of always light. */
+  'popup-dark-theme': false,
 } as const
 
 export type FeatureFlag = keyof typeof FEATURE_FLAGS
