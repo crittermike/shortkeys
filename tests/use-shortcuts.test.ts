@@ -106,6 +106,79 @@ describe('useShortcuts row helpers', () => {
     })
   })
 
+  describe('saveShortcuts', () => {
+    it('strips rows with no key and no action and defaults sites before saving', async () => {
+      mockSaveKeys.mockClear()
+      const { keys, saveShortcuts } = useShortcuts()
+      const { dismissSnack } = useToast()
+      keys.value = [
+        { id: 'blank' } as KeySetting,
+        { id: 'keyOnly', key: 'ctrl+a' } as KeySetting,
+        { id: 'actionOnly', action: 'newtab' } as KeySetting,
+      ]
+
+      await saveShortcuts()
+
+      expect(keys.value.map((k) => k.id)).toEqual(['keyOnly', 'actionOnly'])
+      for (const k of keys.value) {
+        expect(k.sites).toBe('')
+        expect(k.sitesArray).toEqual([''])
+      }
+      expect(mockSaveKeys).toHaveBeenCalledTimes(1)
+      expect(mockSaveKeys.mock.calls[0][0].map((k: KeySetting) => k.id)).toEqual(['keyOnly', 'actionOnly'])
+      dismissSnack()
+    })
+  })
+
+  describe('deleteShortcut', () => {
+    it('collapses the details panel when the expanded row is deleted', async () => {
+      const { keys, expandedRow, deleteShortcut } = useShortcuts()
+      const { dismissSnack } = useToast()
+      keys.value = [
+        { id: 'a', key: 'a', action: 'newtab' } as KeySetting,
+        { id: 'b', key: 'b', action: 'newtab' } as KeySetting,
+      ]
+      expandedRow.value = 1
+
+      await deleteShortcut(1)
+
+      expect(keys.value.map((k) => k.id)).toEqual(['a'])
+      expect(expandedRow.value).toBeNull()
+      dismissSnack()
+    })
+
+    it('leaves the expanded row alone when a different row is deleted', async () => {
+      const { keys, expandedRow, deleteShortcut } = useShortcuts()
+      const { dismissSnack } = useToast()
+      keys.value = [
+        { id: 'a', key: 'a', action: 'newtab' } as KeySetting,
+        { id: 'b', key: 'b', action: 'newtab' } as KeySetting,
+      ]
+      expandedRow.value = 0
+
+      await deleteShortcut(1)
+
+      expect(expandedRow.value).toBe(0)
+      dismissSnack()
+    })
+  })
+
+  describe('toggleEnabled', () => {
+    it('re-enables a disabled row', () => {
+      const { toggleEnabled } = useShortcuts()
+      const row = { id: 'a', enabled: false } as KeySetting
+      toggleEnabled(row)
+      expect(row.enabled).toBe(true)
+    })
+
+    it('disables a legacy row with enabled undefined', () => {
+      const { toggleEnabled } = useShortcuts()
+      const row = { id: 'a' } as KeySetting
+      toggleEnabled(row)
+      expect(row.enabled).toBe(false)
+    })
+  })
+
   describe('saveShortcuts failure', () => {
     it('logs, shows a danger toast and leaves dirty unchanged when saveKeys rejects', async () => {
       const error = new Error('quota')
