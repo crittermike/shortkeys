@@ -80,6 +80,20 @@ describe('useAnalytics', () => {
       analytics.usage.value = { used: entry(1) }
       expect(analytics.unusedShortcuts.value).toEqual([{ id: 'unused', label: 'Never', key: 'ctrl+a' }])
     })
+
+    it('falls back to the registry label, then the raw action, when there is no custom label', () => {
+      keys.value = [
+        makeKey({ id: 'registry', label: '' }),
+        makeKey({ id: 'raw', action: 'not-a-real-action', key: 'ctrl+r' }),
+        makeKey({ id: undefined, action: 'closetab' }),
+        makeKey({ id: 'nokey', key: '', action: 'closetab' }),
+        makeKey({ id: 'noaction', action: '' }),
+      ]
+      expect(analytics.unusedShortcuts.value).toEqual([
+        { id: 'registry', label: 'New tab', key: 'ctrl+a' },
+        { id: 'raw', label: 'not-a-real-action', key: 'ctrl+r' },
+      ])
+    })
   })
 
   describe('recentlyUsed', () => {
