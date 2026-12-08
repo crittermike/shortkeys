@@ -476,6 +476,20 @@ describe('handleAction', () => {
       expect(chrome.tabs.group).toHaveBeenCalledWith({ tabIds: [3], groupId: 7 })
     })
 
+    it('moves tab right without regrouping when tabGroups permission is denied', async () => {
+      const activeTab = { ...defaultTab, id: 3, index: 1, groupId: -1 }
+      const groupedTab = { id: 4, index: 3, groupId: 7 }
+      mockTabsQuery
+        .mockResolvedValueOnce([activeTab])
+        .mockResolvedValueOnce([{ id: 1, index: 0 }, activeTab, { id: 2, index: 2 }, groupedTab])
+      mockPermissionsRequest.mockResolvedValue(false)
+      await handleAction('movetabright')
+      expect(mockPermissionsRequest).toHaveBeenCalledWith({ permissions: ['tabGroups'] })
+      expect(mockTabsMove).toHaveBeenCalledWith(3, { index: 2 })
+      expect(chrome.tabs.group).not.toHaveBeenCalled()
+      expect(mockShowPageToast).toHaveBeenCalledWith('Tab group permission is required to move tabs between groups')
+    })
+
     it('leaves tab group when moving left away from group', async () => {
       const activeTab = { ...defaultTab, id: 3, index: 2, groupId: 5 }
       const ungroupedTab = { id: 2, index: 0, groupId: -1 }
