@@ -5,7 +5,7 @@ vi.mock('@/utils/storage', () => ({
   loadKeys: vi.fn().mockResolvedValue(null),
 }))
 
-const MACRO_ONLY_CATEGORY = 'Macro only (test)'
+const { MACRO_ONLY_CATEGORY } = vi.hoisted(() => ({ MACRO_ONLY_CATEGORY: 'Macro only (test)' }))
 
 // Add a category whose only action is `macro` so macroActionOptions must drop it
 vi.mock('@/utils/actions-registry', async (importOriginal) => {
