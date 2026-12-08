@@ -5,6 +5,20 @@ vi.mock('@/utils/storage', () => ({
   loadKeys: vi.fn().mockResolvedValue(null),
 }))
 
+const { MACRO_ONLY_CATEGORY } = vi.hoisted(() => ({ MACRO_ONLY_CATEGORY: 'Macro only (test)' }))
+
+// Add a category whose only action is `macro` so macroActionOptions must drop it
+vi.mock('@/utils/actions-registry', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../src/utils/actions-registry')>()
+  return {
+    ...actual,
+    getAvailableActionCategories: (...args: Parameters<typeof actual.getAvailableActionCategories>) => ({
+      ...actual.getAvailableActionCategories(...args),
+      [MACRO_ONLY_CATEGORY]: [{ value: 'macro', label: 'Run a macro' }],
+    }),
+  }
+})
+
 import { useSearch } from '../src/composables/useSearch'
 import { useShortcuts } from '../src/composables/useShortcuts'
 import { getAvailableActionCategories } from '../src/utils/actions-registry'
@@ -59,6 +73,36 @@ describe('useSearch', () => {
       const s = useSearch()
       s.searchQuery.value = 'MyCustom'
       expect(s.filteredIndices.value).toEqual([2])
+    })
+
+    it('does not throw on a shortcut with no key and still matches it by label', () => {
+      setKeys([
+        { id: '1', action: 'scrolldown', label: 'Keyless shortcut' },
+        { id: '2', key: 'ctrl+k', action: 'scrollup' },
+      ])
+      const s = useSearch()
+      s.searchQuery.value = 'keyless'
+      expect(() => s.filteredIndices.value).not.toThrow()
+      expect(s.filteredIndices.value).toEqual([0])
+      s.searchQuery.value = 'ctrl+k'
+      expect(s.filteredIndices.value).toEqual([1])
+    })
+
+    it('finds a shortcut with an unknown action by its raw action value', () => {
+      setKeys([
+        { id: '1', key: 'ctrl+j', action: 'scrolldown' },
+        { id: '2', key: 'ctrl+l', action: 'legacyaction' },
+      ])
+      const s = useSearch()
+      s.searchQuery.value = 'legacyaction'
+      expect(s.filteredIndices.value).toEqual([1])
+    })
+
+    it('does not throw on a shortcut with no action', () => {
+      setKeys([{ id: '1', key: 'ctrl+m', label: 'Unfinished' }])
+      const s = useSearch()
+      s.searchQuery.value = 'unfinished'
+      expect(s.filteredIndices.value).toEqual([0])
     })
 
     it('trims surrounding whitespace from the query', () => {
@@ -171,6 +215,13 @@ describe('useSearch', () => {
       const values = Object.values(useSearch().macroActionOptions.value).flat().map((a) => a.value)
       expect(values).not.toContain('macro')
       expect(values).toContain('newtab')
+    })
+
+    it('omits a category whose only action is macro', () => {
+      expect(getAvailableActionCategories()[MACRO_ONLY_CATEGORY]).toHaveLength(1)
+      const options = useSearch().macroActionOptions.value
+      expect(options).not.toHaveProperty(MACRO_ONLY_CATEGORY)
+      for (const actions of Object.values(options)) expect(actions.length).toBeGreaterThan(0)
     })
 
     it('uses action descriptions as sublabels', () => {
