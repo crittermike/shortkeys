@@ -462,11 +462,12 @@ button.settings-link:focus-visible {
   --bg-hover: #242b42;
   --text: #e8eaf0;
   --text-secondary: #8b92a8;
-  --text-muted: #565e78;
+  /* Popup text is small, so muted text and accent stay at 4.5:1 or better. */
+  --text-muted: #8b92a8;
   --text-placeholder: #3d4560;
   --border: #2a3150;
   --border-light: #1e2440;
-  --blue: #6366f1;
+  --blue: #818cf8;
   --blue-hover: #818cf8;
   --blue-bg: rgba(99,102,241,0.15);
 }
