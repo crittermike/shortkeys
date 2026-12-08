@@ -272,4 +272,28 @@ test.describe('Options Page', () => {
     await expect(page.locator('.shortcut-card').last().locator('.ss-trigger-text')).toHaveText('Add tab to reading list (Chrome only)')
     await expect(page.locator('.shortcut-card').last()).toBeVisible()
   })
+
+  test('icon-only filter-clear and group collapse buttons get accessible names when the flag is on', async ({ context, extensionId }) => {
+    const page = await context.newPage()
+    await page.addInitScript(() => {
+      localStorage.setItem('shortkeys-onboarding-done', 'true')
+      localStorage.setItem('shortkeys-flag-options-aria-labels', 'on')
+    })
+    await page.goto(`chrome-extension://${extensionId}/options.html`)
+    await createFirstShortcut(page)
+
+    const collapse = page.getByRole('button', { name: 'Collapse group "My Shortcuts"' })
+    await expect(collapse).toHaveAttribute('aria-expanded', 'true')
+    await expect(collapse).toHaveAttribute('title', 'Collapse group "My Shortcuts"')
+    await collapse.click()
+    const expand = page.getByRole('button', { name: 'Expand group "My Shortcuts"' })
+    await expect(expand).toHaveAttribute('aria-expanded', 'false')
+    await expect(expand).toHaveAttribute('title', 'Expand group "My Shortcuts"')
+
+    await page.locator('.search-input').fill('anything')
+    const clear = page.getByRole('button', { name: 'Clear filter' })
+    await expect(clear).toHaveAttribute('title', 'Clear filter')
+    await clear.click()
+    await expect(page.locator('.search-input')).toHaveValue('')
+  })
 })
