@@ -3,7 +3,7 @@ import { ref, computed, onMounted, nextTick, watch } from 'vue'
 import { getActionLabel, getActionOptionsForSelect } from '@/utils/actions-registry'
 import type { KeySetting, GroupSettings } from '@/utils/url-matching'
 import { needsActionSettings } from '@/utils/action-parameters'
-import { getPaletteItems, stepPaletteIndex, type PaletteItem } from '@/utils/command-palette'
+import { getPaletteItems, stepPaletteIndex, shouldEscapeClearQuery, type PaletteItem } from '@/utils/command-palette'
 import { loadKeys, saveKeys, loadGroupSettings } from '@/utils/storage'
 import { isFeatureEnabled } from '@/utils/feature-flags'
 import ShortcutRecorder from '@/components/ShortcutRecorder.vue'
@@ -23,6 +23,7 @@ const footerTag = footerButtons ? 'button' : 'a'
 const footerButtonType = footerButtons ? 'button' : undefined
 const ariaResults = isFeatureEnabled('popup-aria-results')
 const emptyCreate = isFeatureEnabled('popup-empty-create')
+const escapeClears = isFeatureEnabled('popup-escape-clears')
 
 const creating = ref(false)
 const newKey = ref('')
@@ -99,7 +100,11 @@ async function triggerItem(item: PaletteItem) {
 
 function onKeydown(e: KeyboardEvent) {
   if (creating.value) return
-  if (e.key === 'ArrowDown') {
+  if (shouldEscapeClearQuery(e.key, query.value, escapeClears)) {
+    // Keeps the popup open; a second Escape on the empty search closes it as before.
+    e.preventDefault()
+    query.value = ''
+  } else if (e.key === 'ArrowDown') {
     e.preventDefault()
     selectedIndex.value = stepPaletteIndex(selectedIndex.value, 1, filtered.value.length, wrapNavigation)
     scrollToSelected()

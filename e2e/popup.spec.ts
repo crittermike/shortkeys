@@ -74,6 +74,27 @@ test.describe('Popup Command Palette', () => {
     }
   })
 
+  test('Escape clears a non-empty search only with the popup-escape-clears flag', async ({ context, extensionId }) => {
+    for (const flag of ['off', 'on']) {
+      const page = await context.newPage()
+      await page.addInitScript((value) => localStorage.setItem('shortkeys-flag-popup-escape-clears', value), flag)
+      await page.goto(`chrome-extension://${extensionId}/popup.html`)
+      const input = page.locator('.search-bar input')
+      await expect(input).toBeFocused()
+
+      await input.fill('Close other tabs')
+      await expect(page.locator('.result-row')).toHaveCount(1)
+      await input.press('Escape')
+      if (flag === 'on') {
+        await expect(input).toHaveValue('')
+        await expect(page.locator('.result-row').nth(1)).toBeVisible()
+      } else {
+        await expect(input).toHaveValue('Close other tabs')
+      }
+      await page.close()
+    }
+  })
+
   test('popup exposes listbox semantics only with the popup-aria-results flag', async ({ context, extensionId }) => {
     for (const flag of ['off', 'on']) {
       const page = await context.newPage()

@@ -47,3 +47,8 @@ export function stepPaletteIndex(current: number, delta: number, length: number,
   if (wrap) return ((next % length) + length) % length
   return Math.max(0, Math.min(next, length - 1))
 }
+
+/** True when Escape should clear the palette search rather than close the popup. */
+export function shouldEscapeClearQuery(key: string, query: string, enabled: boolean): boolean {
+  return enabled && key === 'Escape' && query.length > 0
+}

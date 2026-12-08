@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { getPaletteItems, isPaletteAction, stepPaletteIndex } from '../src/utils/command-palette'
+import { getPaletteItems, isPaletteAction, stepPaletteIndex, shouldEscapeClearQuery } from '../src/utils/command-palette'
 import type { KeySetting } from '../src/utils/url-matching'
 
 describe('command palette', () => {
@@ -55,5 +55,12 @@ describe('command palette', () => {
     expect(stepPaletteIndex(4, 1, 5, true)).toBe(0)
     expect(stepPaletteIndex(2, -1, 5, true)).toBe(1)
     expect(stepPaletteIndex(0, -1, 0, true)).toBe(0)
+  })
+
+  it('lets Escape clear a non-empty search only when enabled', () => {
+    expect(shouldEscapeClearQuery('Escape', 'tab', true)).toBe(true)
+    expect(shouldEscapeClearQuery('Escape', '', true)).toBe(false)
+    expect(shouldEscapeClearQuery('Escape', 'tab', false)).toBe(false)
+    expect(shouldEscapeClearQuery('Enter', 'tab', true)).toBe(false)
   })
 })

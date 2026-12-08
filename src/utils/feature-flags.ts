@@ -24,6 +24,8 @@ export const FEATURE_FLAGS = {
   'options-search-groups': false,
   /** Options page: while the filter is active, collapsed groups expand to show their matches. */
   'options-search-expand-groups': false,
+  /** Popup: Escape clears a non-empty search instead of closing the popup. */
+  'popup-escape-clears': false,
 } as const
 
 export type FeatureFlag = keyof typeof FEATURE_FLAGS
