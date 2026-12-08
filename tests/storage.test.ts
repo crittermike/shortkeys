@@ -252,6 +252,25 @@ describe('fallback and recovery', () => {
     expect(await loadKeys()).toBe('[]')
     expect(console.error).toHaveBeenCalled()
   })
+
+  it.each(['{}', '"x"'])('uses local without overwriting sync when sync keys parse to non-array %s', async stored => {
+    sync = { keys: stored }
+    local = { keys: JSON.stringify(keys('local')), keys_revision: { counter: 1, id: 'a' } }
+    expect(await loadKeys()).toBe(JSON.stringify(keys('local')))
+    expect(mockSyncSet).not.toHaveBeenCalled()
+    expect(sync).toEqual({ keys: stored })
+    expect(console.error).toHaveBeenCalledWith(
+      '[Shortkeys] Failed to load from sync storage, trying local:',
+      expect.objectContaining({ message: 'Invalid stored shortcuts' }))
+  })
+
+  it.each(['{}', '"x"'])('returns undefined when local keys parse to non-array %s and sync is empty', async stored => {
+    local = { keys: stored }
+    expect(await loadKeys()).toBeUndefined()
+    expect(console.error).toHaveBeenCalledWith(
+      '[Shortkeys] Failed to load from local storage:',
+      expect.objectContaining({ message: 'Invalid stored shortcuts' }))
+  })
 })
 
 describe('without a sync storage area', () => {
