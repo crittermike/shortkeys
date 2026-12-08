@@ -38,12 +38,24 @@ export function useImportExport() {
     }
   }
 
-  function copyExport() {
-    navigator.clipboard.writeText(JSON.stringify(keys.value, null, 2))
-    showSnack('Copied to clipboard!')
+  async function copyToClipboard(text: string): Promise<boolean> {
+    try {
+      await navigator.clipboard.writeText(text)
+      return true
+    } catch {
+      return false
+    }
   }
 
-  function generateShareLink() {
+  async function copyExport() {
+    if (await copyToClipboard(JSON.stringify(keys.value, null, 2))) {
+      showSnack('Copied to clipboard!')
+    } else {
+      showSnack('Could not copy to clipboard. Select the text and copy it manually.', 'danger')
+    }
+  }
+
+  async function generateShareLink() {
     try {
       const shareData = keys.value.map(k => ({
         ...k,
@@ -51,26 +63,35 @@ export function useImportExport() {
       }))
       const encoded = btoa(unescape(encodeURIComponent(JSON.stringify(shareData))))
       shareLink.value = `https://shortkeys.app/share#${encoded}`
-      navigator.clipboard.writeText(shareLink.value)
-      showSnack('Share link copied!')
     } catch {
       showSnack('Failed to generate share link', 'danger')
+      return
+    }
+    if (await copyToClipboard(shareLink.value)) {
+      showSnack('Share link copied!')
+    } else {
+      showSnack('Could not copy the share link. Copy it from the box below.', 'danger')
     }
   }
 
-  function shareGroup(group: string) {
+  async function shareGroup(group: string) {
     const groupShortcuts = keys.value.filter((k) => (k.group || DEFAULT_GROUP) === group)
+    let url: string
     try {
       const shareData = groupShortcuts.map(k => ({
         ...k,
         label: k.label || getActionLabel(k.action) || k.action,
       }))
       const encoded = btoa(unescape(encodeURIComponent(JSON.stringify(shareData))))
-      const url = `https://shortkeys.app/share#${encoded}`
-      navigator.clipboard.writeText(url)
-      showSnack(`Share link for "${group}" copied!`)
+      url = `https://shortkeys.app/share#${encoded}`
     } catch {
       showSnack('Failed to generate share link', 'danger')
+      return
+    }
+    if (await copyToClipboard(url)) {
+      showSnack(`Share link for "${group}" copied!`)
+    } else {
+      showSnack(`Could not copy the share link for "${group}" to the clipboard.`, 'danger')
     }
   }
 
