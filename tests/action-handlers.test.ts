@@ -704,6 +704,20 @@ describe('handleAction', () => {
       expect(executeScript).toHaveBeenCalledWith(expect.any(Function), [code])
       expect(mockTabsUpdate).not.toHaveBeenCalled()
       expect(mockTabsCreate).not.toHaveBeenCalled()
+
+      const [fn, args] = vi.mocked(executeScript).mock.calls[0]
+      const fakeDocument = new EventTarget()
+      const dispatched: Event[] = []
+      fakeDocument.addEventListener('shortkeys_js_run', (e) => dispatched.push(e))
+      vi.stubGlobal('document', fakeDocument)
+      try {
+        ;(fn as (code: string) => void)(...(args as [string]))
+      } finally {
+        vi.unstubAllGlobals()
+      }
+      expect(dispatched).toHaveLength(1)
+      expect(dispatched[0]).toBeInstanceOf(CustomEvent)
+      expect((dispatched[0] as CustomEvent).detail).toBe(code)
     })
 
     describe.each([
