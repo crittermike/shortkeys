@@ -1,4 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
+import type { ShortcutPack } from '../src/packs'
 
 const mockSyncGet = vi.fn()
 const mockSyncSet = vi.fn()
@@ -159,10 +160,12 @@ describe('autosave on import (#710)', () => {
   })
 
   describe('usePacks.installPack conflict modes (#1225)', () => {
-    const pack = {
+    const pack: ShortcutPack = {
       id: 'vim-pack',
       name: 'Vim',
+      icon: '⌨️',
       description: 'Vim navigation',
+      color: '#4361ee',
       shortcuts: [
         { key: 'j', action: 'scrolldown' },
         { key: 'k', action: 'scrollup' },
