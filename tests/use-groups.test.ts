@@ -201,6 +201,52 @@ describe('useGroups', () => {
       toggleGroupCollapse('Work')
       expect(collapsedGroups.value.has('Work')).toBe(false)
     })
+
+    it('keeps collapsed groups hidden while filtering when the flag is off', () => {
+      const { visibleCollapsedGroups, toggleGroupCollapse } = useGroups()
+      toggleGroupCollapse('Work')
+      useSearch().searchQuery.value = 'tab'
+      expect(visibleCollapsedGroups.value.has('Work')).toBe(true)
+    })
+
+    describe('options-search-expand-groups flag', () => {
+      beforeEach(() => {
+        vi.stubGlobal('localStorage', { getItem: (k: string) => (k === 'shortkeys-flag-options-search-expand-groups' ? 'on' : null) })
+      })
+      afterEach(() => {
+        vi.unstubAllGlobals()
+      })
+
+      it('expands collapsed groups while the filter is active and restores them after', () => {
+        const { collapsedGroups, visibleCollapsedGroups, toggleGroupCollapse } = useGroups()
+        toggleGroupCollapse('Work')
+        useSearch().searchQuery.value = 'tab'
+        expect(visibleCollapsedGroups.value.has('Work')).toBe(false)
+        useSearch().searchQuery.value = '  '
+        expect(visibleCollapsedGroups.value.has('Work')).toBe(true)
+        expect(collapsedGroups.value.has('Work')).toBe(true)
+      })
+
+      it('scopes collapses made while filtering to that filter', () => {
+        const { collapsedGroups, visibleCollapsedGroups, toggleGroupCollapse } = useGroups()
+        useSearch().searchQuery.value = 'tab'
+        toggleGroupCollapse('Play')
+        expect(visibleCollapsedGroups.value.has('Play')).toBe(true)
+        expect(collapsedGroups.value.has('Play')).toBe(false)
+        useSearch().searchQuery.value = ''
+        useSearch().searchQuery.value = 'tab'
+        expect(visibleCollapsedGroups.value.has('Play')).toBe(false)
+      })
+
+      it('resets filter-scoped collapses when one filter replaces another', () => {
+        const { visibleCollapsedGroups, toggleGroupCollapse } = useGroups()
+        useSearch().searchQuery.value = 'alpha'
+        toggleGroupCollapse('Play')
+        expect(visibleCollapsedGroups.value.has('Play')).toBe(true)
+        useSearch().searchQuery.value = 'beta'
+        expect(visibleCollapsedGroups.value.has('Play')).toBe(false)
+      })
+    })
   })
 
   describe('startRenameGroup', () => {

@@ -22,6 +22,8 @@ export const FEATURE_FLAGS = {
   'options-aria-labels': false,
   /** Options page: the shortcut filter also matches group names (e.g. an imported pack). */
   'options-search-groups': false,
+  /** Options page: while the filter is active, collapsed groups expand to show their matches. */
+  'options-search-expand-groups': false,
 } as const
 
 export type FeatureFlag = keyof typeof FEATURE_FLAGS

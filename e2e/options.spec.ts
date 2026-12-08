@@ -182,6 +182,25 @@ test.describe('Options Page', () => {
     await expect(page.locator('.shortcut-card')).toHaveCount(2)
   })
 
+  test('filtering shows matches inside collapsed groups when the flag is on', async ({ context, extensionId }) => {
+    const page = await context.newPage()
+    await page.addInitScript(() => {
+      localStorage.setItem('shortkeys-onboarding-done', 'true')
+      localStorage.setItem('shortkeys-flag-options-search-expand-groups', 'on')
+    })
+    await page.goto(`chrome-extension://${extensionId}/options.html`)
+    await createFirstShortcut(page)
+    await page.locator('.shortcut-label-title').first().fill('Alpha shortcut')
+    await page.locator('.group-collapse').click()
+    await expect(page.locator('.shortcut-card')).toBeHidden()
+
+    await page.locator('.search-input').fill('alpha')
+    await expect(page.locator('.shortcut-card')).toBeVisible()
+
+    await page.locator('.search-input').fill('')
+    await expect(page.locator('.shortcut-card')).toBeHidden()
+  })
+
   test('import/export round-trip', async ({ context, extensionId }) => {
     const page = await openOptionsPage(context, extensionId)
     // Create first shortcut from blank slate
