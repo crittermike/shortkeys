@@ -1159,6 +1159,35 @@ describe('handleAction', () => {
       // Verify executeScript was called (copies [title](url))
       expect(executeScript).toHaveBeenCalled()
     })
+
+    describe('injected copyToClipboard function (#1216)', () => {
+      afterEach(() => { vi.unstubAllGlobals() })
+
+      it('writes one text/plain ClipboardItem with the trimmed URL', async () => {
+        mockTabsQuery.mockResolvedValue([{ ...defaultTab, url: '  https://example.com/page  ' }])
+        const write = vi.fn().mockResolvedValue(undefined)
+        class FakeClipboardItem {
+          constructor(public items: Record<string, Blob>) {}
+        }
+        vi.stubGlobal('ClipboardItem', FakeClipboardItem)
+        vi.stubGlobal('navigator', { clipboard: { write } })
+
+        await handleAction('copyurl')
+        expect(executeScript).toHaveBeenCalledTimes(1)
+        const [fn, args] = vi.mocked(executeScript).mock.calls[0]
+        expect(args).toEqual(['https://example.com/page'])
+        ;(fn as (text: string) => void)(...(args as [string]))
+
+        expect(write).toHaveBeenCalledTimes(1)
+        const [data] = write.mock.calls[0]
+        expect(data).toHaveLength(1)
+        expect(data[0]).toBeInstanceOf(FakeClipboardItem)
+        expect(Object.keys(data[0].items)).toEqual(['text/plain'])
+        const blob = data[0].items['text/plain'] as Blob
+        expect(blob.type).toBe('text/plain')
+        expect(await blob.text()).toBe('https://example.com/page')
+      })
+    })
   })
 
   describe('open URL from clipboard (#1173)', () => {
