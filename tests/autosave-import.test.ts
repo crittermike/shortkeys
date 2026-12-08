@@ -1,4 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
+import type { ShortcutPack } from '../src/packs'
 
 const mockSyncGet = vi.fn()
 const mockSyncSet = vi.fn()
@@ -156,5 +157,81 @@ describe('autosave on import (#710)', () => {
       const setCalled = mockSyncSet.mock.calls.length > 0 || mockLocalSet.mock.calls.length > 0
       expect(setCalled).toBe(true)
     })
+  })
+
+  describe('usePacks.installPack conflict modes (#1225)', () => {
+    const pack: ShortcutPack = {
+      id: 'vim-pack',
+      name: 'Vim',
+      icon: '⌨️',
+      description: 'Vim navigation',
+      color: '#4361ee',
+      shortcuts: [
+        { key: 'j', action: 'scrolldown' },
+        { key: 'k', action: 'scrollup' },
+      ],
+    }
+
+    it('keep mode adds the conflicting pack shortcut alongside the existing one', async () => {
+      const { usePacks } = await import('../src/composables/usePacks')
+      const { useShortcuts } = await import('../src/composables/useShortcuts')
+      const { installPack, packConflictMode } = usePacks()
+      const { keys } = useShortcuts()
+
+      keys.value = [{ key: 'j', action: 'newtab', id: 'existing' } as any]
+      packConflictMode.value = 'keep'
+
+      await installPack(pack)
+
+      expect(keys.value).toHaveLength(3)
+      expect(keys.value[0]).toMatchObject({ key: 'j', action: 'newtab', id: 'existing' })
+      const added = keys.value.slice(1)
+      expect(added.map((k) => [k.key, k.action])).toEqual([['j', 'scrolldown'], ['k', 'scrollup']])
+      for (const k of added) {
+        expect(k.group).toBe('Vim')
+        expect(k.enabled).toBe(true)
+        expect(k.id).toBeTruthy()
+        expect(k.id).not.toBe('existing')
+      }
+      expect(added[0].id).not.toBe(added[1].id)
+    })
+
+    it('skip mode keeps the existing shortcut and adds only non-conflicting ones', async () => {
+      const { usePacks } = await import('../src/composables/usePacks')
+      const { useShortcuts } = await import('../src/composables/useShortcuts')
+      const { installPack, packConflictMode } = usePacks()
+      const { keys } = useShortcuts()
+
+      keys.value = [{ key: 'j', action: 'newtab', id: 'existing' } as any]
+      packConflictMode.value = 'skip'
+
+      await installPack(pack)
+
+      expect(keys.value).toHaveLength(2)
+      expect(keys.value[0]).toMatchObject({ key: 'j', action: 'newtab', id: 'existing' })
+      expect(keys.value.some((k) => k.action === 'scrolldown')).toBe(false)
+      expect(keys.value[1]).toMatchObject({ key: 'k', action: 'scrollup', group: 'Vim', enabled: true })
+    })
+
+    it.each(['keep', 'skip', 'replace'] as const)(
+      '%s mode drops exact duplicates and reports them',
+      async (mode) => {
+        const { usePacks } = await import('../src/composables/usePacks')
+        const { useShortcuts } = await import('../src/composables/useShortcuts')
+        const { useToast } = await import('../src/composables/useToast')
+        const { installPack, packConflictMode } = usePacks()
+        const { keys } = useShortcuts()
+        const { snackMessage } = useToast()
+
+        keys.value = [{ key: 'j', action: 'scrolldown', id: 'existing' } as any]
+        packConflictMode.value = mode
+
+        await installPack(pack)
+
+        expect(keys.value.filter((k) => k.key === 'j')).toHaveLength(1)
+        expect(keys.value.find((k) => k.key === 'k')).toMatchObject({ action: 'scrollup', group: 'Vim' })
+        expect(snackMessage.value).toContain('1 duplicate skipped')
+      },
+    )
   })
 })
