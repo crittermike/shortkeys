@@ -77,10 +77,18 @@ test.describe('Popup Command Palette', () => {
   test('Escape clears a non-empty search only with the popup-escape-clears flag', async ({ context, extensionId }) => {
     for (const flag of ['off', 'on']) {
       const page = await context.newPage()
-      await page.addInitScript((value) => localStorage.setItem('shortkeys-flag-popup-escape-clears', value), flag)
+      await page.addInitScript((value) => {
+        localStorage.setItem('shortkeys-flag-popup-escape-clears', value)
+        // Chrome dismisses the action popup only on an Escape the page leaves unconsumed. Headless Chrome
+        // never dismisses it, so record whether each Escape was consumed instead.
+        const escapes: boolean[] = []
+        ;(window as any).__escapesConsumed = escapes
+        window.addEventListener('keydown', (e) => { if (e.key === 'Escape') escapes.push(e.defaultPrevented) })
+      }, flag)
       await page.goto(`chrome-extension://${extensionId}/popup.html`)
       const input = page.locator('.search-bar input')
       await expect(input).toBeFocused()
+      const consumed = () => page.evaluate(() => (window as any).__escapesConsumed)
 
       await input.fill('Close other tabs')
       await expect(page.locator('.result-row')).toHaveCount(1)
@@ -88,8 +96,11 @@ test.describe('Popup Command Palette', () => {
       if (flag === 'on') {
         await expect(input).toHaveValue('')
         await expect(page.locator('.result-row').nth(1)).toBeVisible()
+        await input.press('Escape')
+        expect(await consumed()).toEqual([true, false])
       } else {
         await expect(input).toHaveValue('Close other tabs')
+        expect(await consumed()).toEqual([false])
       }
       await page.close()
     }
