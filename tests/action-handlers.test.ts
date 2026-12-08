@@ -638,6 +638,33 @@ describe('handleAction', () => {
       await handleAction('viewsource')
       expect(mockTabsCreate).toHaveBeenCalledWith({ url: 'view-source:https://example.com' })
     })
+
+    describe('injected page functions (#1247)', () => {
+      afterEach(() => { vi.unstubAllGlobals() })
+
+      it.each(['back', 'forward', 'reload', 'print'])('%s injects a function that calls only its own page method', async (action) => {
+        const page = {
+          back: vi.fn(),
+          forward: vi.fn(),
+          reload: vi.fn(),
+          print: vi.fn(),
+        }
+        vi.stubGlobal('window', {
+          history: { back: page.back, forward: page.forward },
+          location: { reload: page.reload },
+          print: page.print,
+        })
+
+        await handleAction(action)
+
+        expect(executeScript).toHaveBeenCalledTimes(1)
+        const [fn] = vi.mocked(executeScript).mock.calls[0]
+        ;(fn as () => void)()
+        for (const [name, spy] of Object.entries(page)) {
+          expect(spy).toHaveBeenCalledTimes(name === action ? 1 : 0)
+        }
+      })
+    })
   })
 
   describe('show latest download', () => {
