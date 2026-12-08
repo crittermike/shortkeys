@@ -196,8 +196,8 @@ describe('Firefox user-script refusal guards', () => {
   it('treats a macro with no steps as having no script and refuses to install or run it', async () => {
     expect(await hasCustomScripts(noScriptMacro)).toBe(false)
     expect(await isFirefoxScriptInstalled(noScriptMacro)).toBe(false)
-    await expect(installFirefoxScript(noScriptMacro)).rejects.toThrow('No user script to install.')
-    await expect(executeFirefoxUserScript(7, noScriptMacro)).rejects.toThrow('Install this user script')
+    await expect(installFirefoxScript(noScriptMacro)).rejects.toThrow(new Error('No user script to install.'))
+    await expect(executeFirefoxUserScript(7, noScriptMacro)).rejects.toThrow(new Error('Install this user script in Shortkeys settings before running it. Edited scripts must be reinstalled.'))
     expect(storage.updateUserScriptApproval).not.toHaveBeenCalled()
     expect(execute).not.toHaveBeenCalled()
   })
@@ -210,27 +210,27 @@ describe('Firefox user-script refusal guards', () => {
 
   it('refuses to install a shortcut without an id or without a script', async () => {
     await expect(installFirefoxScript({ ...shortcut, id: undefined as unknown as string }))
-      .rejects.toThrow('No user script to install.')
-    await expect(installFirefoxScript({ ...shortcut, code: '' })).rejects.toThrow('No user script to install.')
+      .rejects.toThrow(new Error('No user script to install.'))
+    await expect(installFirefoxScript({ ...shortcut, code: '' })).rejects.toThrow(new Error('No user script to install.'))
     expect(contains).not.toHaveBeenCalled()
     expect(storage.updateUserScriptApproval).not.toHaveBeenCalled()
   })
 
   it('refuses to install or run when there are no saved shortcuts', async () => {
     storage.loadKeys.mockResolvedValue(null)
-    await expect(installFirefoxScript(shortcut)).rejects.toThrow('Save the current user script before installing it.')
+    await expect(installFirefoxScript(shortcut)).rejects.toThrow(new Error('Save the current user script before installing it.'))
     expect(storage.updateUserScriptApproval).not.toHaveBeenCalled()
     storage.loadKeys.mockImplementation(async () => JSON.stringify(saved))
     await installFirefoxScript(shortcut)
     storage.updateUserScriptApproval.mockClear()
     storage.loadKeys.mockResolvedValue('')
-    await expect(executeFirefoxUserScript(7, shortcut)).rejects.toThrow('Save and install the current user script before running it.')
+    await expect(executeFirefoxUserScript(7, shortcut)).rejects.toThrow(new Error('Save and install the current user script before running it.'))
     expect(execute).not.toHaveBeenCalled()
   })
 
   it('refuses to remove a shortcut without an id', async () => {
     await expect(removeFirefoxScript({ ...shortcut, id: undefined as unknown as string }))
-      .rejects.toThrow('This shortcut has no user-script identity.')
+      .rejects.toThrow(new Error('This shortcut has no user-script identity.'))
     expect(storage.updateUserScriptApproval).not.toHaveBeenCalled()
   })
 
@@ -241,8 +241,10 @@ describe('Firefox user-script refusal guards', () => {
     }
     saved = [macro]
     await installFirefoxScript(macro)
-    await expect(executeFirefoxUserScript(7, macro, 1)).rejects.toThrow('This action has no user script to run.')
-    await expect(executeFirefoxUserScript(7, macro, 5)).rejects.toThrow('This action has no user script to run.')
+    storage.updateUserScriptApproval.mockClear()
+    await expect(executeFirefoxUserScript(7, macro, 1)).rejects.toThrow(new Error('This action has no user script to run.'))
+    await expect(executeFirefoxUserScript(7, macro, 5)).rejects.toThrow(new Error('This action has no user script to run.'))
+    expect(storage.updateUserScriptApproval).not.toHaveBeenCalled()
     expect(execute).not.toHaveBeenCalled()
   })
 })
