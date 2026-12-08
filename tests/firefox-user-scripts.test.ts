@@ -189,3 +189,60 @@ describe('getFirefoxScriptCode', () => {
     expect(await getFirefoxScriptCode('openbookmark', { bookmark: 'A' })).toBe('')
   })
 })
+
+describe('Firefox user-script refusal guards', () => {
+  const noScriptMacro: KeySetting = { ...shortcut, action: 'macro', code: undefined, macroSteps: undefined }
+
+  it('treats a macro with no steps as having no script and refuses to install or run it', async () => {
+    expect(await hasCustomScripts(noScriptMacro)).toBe(false)
+    expect(await isFirefoxScriptInstalled(noScriptMacro)).toBe(false)
+    await expect(installFirefoxScript(noScriptMacro)).rejects.toThrow('No user script to install.')
+    await expect(executeFirefoxUserScript(7, noScriptMacro)).rejects.toThrow('Install this user script')
+    expect(storage.updateUserScriptApproval).not.toHaveBeenCalled()
+    expect(execute).not.toHaveBeenCalled()
+  })
+
+  it('reports a shortcut without an id or without a script as not installed', async () => {
+    expect(await isFirefoxScriptInstalled({ ...shortcut, id: undefined as unknown as string })).toBe(false)
+    expect(await isFirefoxScriptInstalled({ ...shortcut, code: '' })).toBe(false)
+    expect(storage.loadUserScriptApprovals).not.toHaveBeenCalled()
+  })
+
+  it('refuses to install a shortcut without an id or without a script', async () => {
+    await expect(installFirefoxScript({ ...shortcut, id: undefined as unknown as string }))
+      .rejects.toThrow('No user script to install.')
+    await expect(installFirefoxScript({ ...shortcut, code: '' })).rejects.toThrow('No user script to install.')
+    expect(contains).not.toHaveBeenCalled()
+    expect(storage.updateUserScriptApproval).not.toHaveBeenCalled()
+  })
+
+  it('refuses to install or run when there are no saved shortcuts', async () => {
+    storage.loadKeys.mockResolvedValue(null)
+    await expect(installFirefoxScript(shortcut)).rejects.toThrow('Save the current user script before installing it.')
+    expect(storage.updateUserScriptApproval).not.toHaveBeenCalled()
+    storage.loadKeys.mockImplementation(async () => JSON.stringify(saved))
+    await installFirefoxScript(shortcut)
+    storage.updateUserScriptApproval.mockClear()
+    storage.loadKeys.mockResolvedValue('')
+    await expect(executeFirefoxUserScript(7, shortcut)).rejects.toThrow('Save and install the current user script before running it.')
+    expect(execute).not.toHaveBeenCalled()
+  })
+
+  it('refuses to remove a shortcut without an id', async () => {
+    await expect(removeFirefoxScript({ ...shortcut, id: undefined as unknown as string }))
+      .rejects.toThrow('This shortcut has no user-script identity.')
+    expect(storage.updateUserScriptApproval).not.toHaveBeenCalled()
+  })
+
+  it('refuses to run a macro step that has no user script', async () => {
+    const macro: KeySetting = {
+      ...shortcut, action: 'macro', code: undefined,
+      macroSteps: [{ action: 'javascript', code: 'window.first = true' }, { action: 'newtab' }],
+    }
+    saved = [macro]
+    await installFirefoxScript(macro)
+    await expect(executeFirefoxUserScript(7, macro, 1)).rejects.toThrow('This action has no user script to run.')
+    await expect(executeFirefoxUserScript(7, macro, 5)).rejects.toThrow('This action has no user script to run.')
+    expect(execute).not.toHaveBeenCalled()
+  })
+})
