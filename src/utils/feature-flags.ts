@@ -26,7 +26,7 @@ export const FEATURE_FLAGS = {
   'options-search-expand-groups': false,
   /** Popup follows the theme chosen on the options page (or the OS preference) instead of always light. */
   'popup-dark-theme': false,
-  /** Options page: the action picker opens with the current action highlighted and scrolled into view. */
+  /** Action/parameter pickers (options + popup): open with the current choice highlighted and scrolled into view. */
   'options-picker-current': false,
 } as const
 
