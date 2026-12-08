@@ -6,6 +6,7 @@ import { needsActionSettings } from '@/utils/action-parameters'
 import { getPaletteItems, stepPaletteIndex, type PaletteItem } from '@/utils/command-palette'
 import { loadKeys, saveKeys, loadGroupSettings } from '@/utils/storage'
 import { isFeatureEnabled } from '@/utils/feature-flags'
+import { useTheme } from '@/composables/useTheme'
 import ShortcutRecorder from '@/components/ShortcutRecorder.vue'
 import SearchSelect from '@/components/SearchSelect.vue'
 
@@ -23,6 +24,7 @@ const footerTag = footerButtons ? 'button' : 'a'
 const footerButtonType = footerButtons ? 'button' : undefined
 const ariaResults = isFeatureEnabled('popup-aria-results')
 const emptyCreate = isFeatureEnabled('popup-empty-create')
+if (isFeatureEnabled('popup-dark-theme')) useTheme().initTheme()
 
 const creating = ref(false)
 const newKey = ref('')
@@ -449,6 +451,53 @@ button.settings-link:focus-visible {
 .quick-add-save:hover:not(:disabled) {
   background: #3451d1;
 }
+
+/* Dark theme (popup-dark-theme flag). Variables also feed SearchSelect and ShortcutRecorder. */
+[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #0c0f1a;
+  --bg-card: #161b2e;
+  --bg-elevated: #1c2237;
+  --bg-input: #0c0f1a;
+  --bg-hover: #242b42;
+  --text: #e8eaf0;
+  --text-secondary: #8b92a8;
+  /* Popup text is small, so muted text and accent stay at 4.5:1 or better. */
+  --text-muted: #8b92a8;
+  --text-placeholder: #3d4560;
+  --border: #2a3150;
+  --border-light: #1e2440;
+  --blue: #818cf8;
+  --blue-hover: #818cf8;
+  --blue-bg: rgba(99,102,241,0.15);
+}
+[data-theme="dark"] body { background: var(--bg-card); color: var(--text); }
+[data-theme="dark"] .search-bar,
+[data-theme="dark"] .quick-add { border-color: var(--border); }
+[data-theme="dark"] .search-bar input,
+[data-theme="dark"] .result-label { color: var(--text); }
+[data-theme="dark"] .search-bar input::placeholder { color: var(--text-muted); }
+[data-theme="dark"] .result-action,
+[data-theme="dark"] .empty,
+[data-theme="dark"] .footer .hint,
+[data-theme="dark"] .quick-add-label { color: var(--text-secondary); }
+[data-theme="dark"] .result-row:hover { background: var(--bg-hover); }
+[data-theme="dark"] .result-row.selected { background: var(--blue-bg); }
+[data-theme="dark"] .result-key kbd,
+[data-theme="dark"] .footer kbd { background: var(--bg-elevated); border-color: var(--border); color: var(--text-secondary); }
+[data-theme="dark"] .footer,
+[data-theme="dark"] .quick-add { background: var(--bg); border-color: var(--border); }
+[data-theme="dark"] .settings-link { color: var(--text-secondary); }
+[data-theme="dark"] .settings-link:hover,
+[data-theme="dark"] button.settings-link:focus-visible { color: var(--blue-hover); }
+[data-theme="dark"] .popup-error { color: #fca5a5; }
+[data-theme="dark"] .quick-add-cancel { background: var(--bg-elevated); border-color: var(--border); color: var(--text-secondary); }
+[data-theme="dark"] .quick-add .field-input,
+[data-theme="dark"] .quick-add .ss-trigger { background: var(--bg-input); border-color: var(--border); color: var(--text); }
+[data-theme="dark"] .quick-add .record-btn { background: var(--bg-elevated); border-color: var(--border); color: var(--text-secondary); }
+[data-theme="dark"] .quick-add .record-btn:hover { background: var(--bg-hover); color: var(--text); }
+[data-theme="dark"] .quick-add .field-input::placeholder,
+[data-theme="dark"] .quick-add .ss-trigger-text.placeholder { color: var(--text-muted); }
 
 /* ShortcutRecorder overrides for compact popup */
 .quick-add .field-input {
