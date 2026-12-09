@@ -1,4 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
+import { JSDOM } from 'jsdom'
 import { getAllActionValues } from '../src/utils/actions-registry'
 
 // Mock the browser APIs and executeScript before importing action-handlers
@@ -1785,6 +1786,61 @@ describe('handleAction', () => {
         expect(result).toBe(true)
       })
     }
+  })
+
+  describe('injected page functions run against a real DOM', () => {
+    let dom: JSDOM
+
+    beforeEach(() => {
+      dom = new JSDOM('<!doctype html><body></body>')
+      vi.stubGlobal('document', dom.window.document)
+      vi.mocked(executeScript).mockImplementation(async (fn: any, args?: any[]) => {
+        fn(...(args ?? []))
+        return [{ result: null }] as any
+      })
+    })
+
+    afterEach(() => {
+      vi.unstubAllGlobals()
+      vi.mocked(executeScript).mockReset()
+      vi.mocked(executeScript).mockResolvedValue([{ result: null }] as any)
+      dom.window.close()
+    })
+
+    const twoTabs = () => mockTabsQuery
+      .mockResolvedValueOnce([{ id: 1, index: 0 }, { id: 2, index: 1 }])
+      .mockResolvedValueOnce([{ id: 1, index: 0 }])
+
+    it('buttonnexttab clicks the matching button and selects the next tab', async () => {
+      dom.window.document.body.innerHTML = '<button id="next">Next</button>'
+      const onClick = vi.fn()
+      dom.window.document.getElementById('next')!.addEventListener('click', onClick)
+      twoTabs()
+
+      expect(await handleAction('buttonnexttab', { key: 'a', action: 'buttonnexttab', button: '#next' })).toBe(true)
+
+      expect(onClick).toHaveBeenCalledOnce()
+      expect(mockTabsUpdate).toHaveBeenCalledWith(2, { active: true })
+    })
+
+    it('buttonnexttab with an unmatched selector does not throw and still selects the next tab', async () => {
+      twoTabs()
+
+      expect(await handleAction('buttonnexttab', { key: 'a', action: 'buttonnexttab', button: '#missing' })).toBe(true)
+
+      expect(executeScript).toHaveBeenCalledWith(expect.any(Function), ['#missing'])
+      expect(mockTabsUpdate).toHaveBeenCalledWith(2, { active: true })
+    })
+
+    it('runs the code of a Chrome macro javascript step', async () => {
+      await handleAction('macro', {
+        key: 'a', action: 'macro',
+        macroSteps: [{ action: 'javascript', code: "document.body.dataset.ran = '1'" }],
+      })
+
+      expect(dom.window.document.body.dataset.ran).toBe('1')
+      expect(executeFirefoxUserScript).not.toHaveBeenCalled()
+    })
   })
 
   describe('screenshot and last used tab dispatch', () => {
