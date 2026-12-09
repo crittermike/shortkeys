@@ -992,6 +992,13 @@ describe('handleAction', () => {
       expect(chrome.tabs.group).not.toHaveBeenCalled()
     })
 
+    it('grouptab skips highlighted tabs without ids', async () => {
+      mockTabsQuery.mockResolvedValue([{ id: undefined, index: 0 }, { id: 2, index: 1 }, { id: 3, index: 2 }])
+      await handleAction('grouptab')
+      expect(chrome.tabs.group).toHaveBeenCalledWith({ tabIds: [2, 3] })
+      expect(mockShowPageToast).toHaveBeenCalledWith('✓ 2 tabs added to new group')
+    })
+
     it('grouptab shows toast when tabGroups permission is denied', async () => {
       mockPermissionsRequest.mockResolvedValue(false)
       await handleAction('grouptab')
@@ -1012,6 +1019,13 @@ describe('handleAction', () => {
       mockTabsQuery.mockResolvedValue([{ id: 3, index: 0 }, { id: 4, index: 1 }])
       await handleAction('ungrouptab')
       expect(chrome.tabs.ungroup).toHaveBeenCalledWith([3, 4])
+    })
+
+    it('ungrouptab skips highlighted tabs without ids', async () => {
+      mockTabsQuery.mockResolvedValue([{ id: undefined, index: 0 }, { id: 5, index: 1 }])
+      await handleAction('ungrouptab')
+      expect(chrome.tabs.ungroup).toHaveBeenCalledWith([5])
+      expect(mockShowPageToast).toHaveBeenCalledWith('✓ Tab removed from group')
     })
 
     it('ungrouptab does nothing when no highlighted tabs', async () => {
