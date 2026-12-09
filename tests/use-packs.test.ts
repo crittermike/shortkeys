@@ -187,6 +187,22 @@ describe('usePacks.installPack replace mode and save failure (#1170)', () => {
     expect(snackMessage.value).toBe('Added "Vim" (2 shortcuts, 1 duplicate skipped)')
   })
 
+  it('pluralizes the skipped duplicate count', async () => {
+    keys.value = [
+      { id: 'a', key: 'j', action: 'scrolldown' },
+      { id: 'b', key: 'k', action: 'scrollup' },
+    ] as KeySetting[]
+    const { installPack } = usePacks()
+
+    await installPack({ ...pack([
+      { key: 'j', action: 'scrolldown' },
+      { key: 'k', action: 'scrollup' },
+      { key: 'l', action: 'nexttab' },
+    ]), name: 'Vim' })
+
+    expect(snackMessage.value).toBe('Added "Vim" (1 shortcuts, 2 duplicates skipped)')
+  })
+
   it('shows a danger snack when saving fails', async () => {
     saveOverride.fn = vi.fn().mockRejectedValue(new Error('quota'))
     const { installPack, packConflictMode, previewPack } = usePacks()

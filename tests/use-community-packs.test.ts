@@ -265,6 +265,24 @@ describe('useCommunityPacks', () => {
       expect(mocks.showSnack).toHaveBeenCalledWith('Added "Fresh" (2 shortcuts)')
     })
 
+    it('pluralizes the skipped duplicate count', async () => {
+      mocks.keys.value = [
+        makeKey({ key: 'ctrl+a', action: 'newtab' }),
+        makeKey({ key: 'ctrl+b', action: 'closetab' }),
+      ]
+      const pack = makePack({
+        name: 'Dupes',
+        fullShortcuts: [
+          makeKey({ key: 'ctrl+a', action: 'newtab' }),
+          makeKey({ key: 'ctrl+b', action: 'closetab' }),
+          makeKey({ key: 'ctrl+d', action: 'scrolldown' }),
+        ],
+      })
+      const c = await load()
+      await c.installCommunityPack(pack)
+      expect(mocks.showSnack).toHaveBeenCalledWith('Added "Dupes" (1 shortcuts, 2 duplicates skipped)')
+    })
+
     it('shows an error toast when saving fails', async () => {
       mocks.saveShortcuts.mockRejectedValue(new Error('quota'))
       const c = await load()
