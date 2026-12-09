@@ -154,6 +154,26 @@ describe('quota sizing and coherent chunks', () => {
     expect(await loadKeys()).toBe(JSON.stringify(value))
   })
 
+  // 12 full chunks (98,304 bytes) plus a partial 13th pass the chunk-count check.
+  // With ~185 bytes of metadata and key overhead, a 13th chunk of about 1,860 bytes or more
+  // breaks the 2 KiB reserve while still fitting the 100 KiB quota.
+  it.each([
+    ['under', 1800, 'sync'],
+    ['over', 1900, 'local'],
+  ] as const)('keeps a 2 KiB total sync reserve with a 13th chunk %s the limit', async (_name, lastChunk, area) => {
+    const value = [{ code: 'x'.repeat(98193 + lastChunk) }]
+    expect(await saveKeys(value)).toBe(area)
+    if (area === 'sync') {
+      expect(sync.keys_meta).toMatchObject({ count: 13 })
+      const total = Object.entries(sync).reduce((sum, [key, item]) => sum + itemBytes(key, item), 0)
+      expect(total).toBeLessThanOrEqual(102400 - 2048)
+    } else {
+      expect(mockSyncSet).not.toHaveBeenCalled()
+      expect(local.keys).toBe(JSON.stringify(value))
+    }
+    expect(await loadKeys()).toBe(JSON.stringify(value))
+  })
+
   it.each(['missing', 'mixed', 'bad hash'])('rejects a %s chunk snapshot and retains the last complete backup', async mode => {
     const value = [{ code: 'x'.repeat(15000) }]
     await saveKeys(value)
