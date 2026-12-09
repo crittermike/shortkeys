@@ -80,7 +80,14 @@ describe('createCaptureMousetrap', () => {
   })
 
   it('defaults to listening on window and allowing replay', () => {
+    const onWindow = vi.spyOn(window, 'addEventListener')
+    const onDocument = vi.spyOn(document, 'addEventListener')
     const defaults = createCaptureMousetrap()
+    // Bubbling from body reaches document too, so check where it registered.
+    expect(onWindow.mock.calls.map(([type]) => type)).toContain('keydown')
+    expect(onDocument.mock.calls.map(([type]) => type)).not.toContain('keydown')
+    onWindow.mockRestore()
+    onDocument.mockRestore()
     // Shortkeys bindings return false, so Mousetrap cancels the replayed event too.
     const k = vi.fn(() => false)
     defaults.bind('k', k)
