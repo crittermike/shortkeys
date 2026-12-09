@@ -173,6 +173,25 @@ describe('quota sizing and coherent chunks', () => {
     expect(console.error).toHaveBeenCalled()
   })
 
+  it.each([
+    ['zero counter', { counter: 0, id: 'a' }, undefined],
+    ['fractional counter', { counter: 1.5, id: 'a' }, undefined],
+    ['empty id', { counter: 1, id: '' }, undefined],
+    ['string revision', 'x', undefined],
+    ['non-string hash', { counter: 1, id: 'a' }, 123],
+  ])('rejects version 1 metadata with %s', async (_name, revision, badHash) => {
+    const json = JSON.stringify(keys('cloud'))
+    const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(json))
+    const hash = badHash ?? Array.from(new Uint8Array(digest), b => b.toString(16).padStart(2, '0')).join('')
+    sync = { keys_meta: { version: 1, count: 1, revision, hash }, keys_0: json }
+    local = { keys: '[]' }
+    expect(await loadKeys()).toBe('[]')
+    expect(console.error).toHaveBeenCalledWith(
+      '[Shortkeys] Failed to load from sync storage, trying local:',
+      expect.objectContaining({ message: 'Invalid shortcut sync metadata' }),
+    )
+  })
+
   it('clears old chunk contents atomically when saving a shorter snapshot', async () => {
     await saveKeys([{ code: 'x'.repeat(20000) }])
     await saveKeys([])
@@ -183,6 +202,32 @@ describe('quota sizing and coherent chunks', () => {
 })
 
 describe('fallback and recovery', () => {
+  const malformedRevisions: [string, unknown][] = [
+    ['zero counter', { counter: 0, id: 'a' }],
+    ['empty id', { counter: 1, id: '' }],
+    ['string', 'x'],
+  ]
+
+  it.each(malformedRevisions)('returns sync shortcuts when the local revision is malformed (%s)', async (_name, revision) => {
+    await saveKeys(keys('cloud'))
+    local = { keys: JSON.stringify(keys('local')), keys_revision: revision }
+    expect(await loadKeys()).toBe(JSON.stringify(keys('cloud')))
+    expect(console.error).toHaveBeenCalledWith(
+      '[Shortkeys] Failed to load from local storage:',
+      expect.objectContaining({ message: 'Invalid local shortcut revision' }),
+    )
+  })
+
+  // Pins current behaviour: valid local shortcuts are discarded when their revision is malformed.
+  it.each(malformedRevisions)('resolves undefined without sync data when the local revision is malformed (%s)', async (_name, revision) => {
+    local = { keys: JSON.stringify(keys('local')), keys_revision: revision }
+    expect(await loadKeys()).toBeUndefined()
+    expect(console.error).toHaveBeenCalledWith(
+      '[Shortkeys] Failed to load from local storage:',
+      expect.objectContaining({ message: 'Invalid local shortcut revision' }),
+    )
+  })
+
   it('retains cloud data on failure and retries the local deletion with the same revision', async () => {
     await saveKeys(keys('old cloud copy'))
     const oldCloud = { ...sync }
