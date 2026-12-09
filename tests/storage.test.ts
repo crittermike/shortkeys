@@ -351,6 +351,40 @@ describe('fallback and recovery', () => {
       expect.objectContaining({ message: 'Invalid stored shortcuts' }))
   })
 
+  it('refreshes an unrevisioned local backup from a revisioned sync snapshot', async () => {
+    await saveKeys(keys('cloud'))
+    local = { keys: JSON.stringify(keys('v4 backup')) }
+    mockLocalSet.mockClear()
+    mockSyncSet.mockClear()
+    expect(await loadKeys()).toBe(JSON.stringify(keys('cloud')))
+    expect(mockLocalSet).toHaveBeenCalledWith({
+      keys: JSON.stringify(keys('cloud')), keys_revision: (sync.keys_meta as { revision: unknown }).revision,
+    })
+    expect(mockSyncSet).not.toHaveBeenCalled()
+  })
+
+  it('recovers a revisioned local copy to sync over an unrevisioned legacy sync copy', async () => {
+    sync = { keys: JSON.stringify(keys('legacy cloud')) }
+    const revision = { counter: 1, id: 'a' }
+    local = { keys: JSON.stringify(keys('local')), keys_revision: revision }
+    expect(await loadKeys()).toBe(JSON.stringify(keys('local')))
+    expect(mockLocalSet).not.toHaveBeenCalled()
+    expect(mockSyncSet).toHaveBeenCalledWith(expect.objectContaining({
+      keys_meta: expect.objectContaining({ revision }), keys_0: JSON.stringify(keys('local')),
+    }))
+  })
+
+  it.each([null, 'x'])('uses local without overwriting sync when sync metadata is %s', async meta => {
+    sync = { keys_meta: meta, keys_0: JSON.stringify(keys('cloud')) }
+    local = { keys: JSON.stringify(keys('local')), keys_revision: { counter: 1, id: 'a' } }
+    expect(await loadKeys()).toBe(JSON.stringify(keys('local')))
+    expect(mockSyncSet).not.toHaveBeenCalled()
+    expect(mockLocalSet).not.toHaveBeenCalled()
+    expect(console.error).toHaveBeenCalledWith(
+      '[Shortkeys] Failed to load from sync storage, trying local:',
+      expect.objectContaining({ message: 'Invalid shortcut sync metadata' }))
+  })
+
   it.each(['{}', '"x"'])('returns undefined when local keys parse to non-array %s and sync is empty', async stored => {
     local = { keys: stored }
     expect(await loadKeys()).toBeUndefined()
