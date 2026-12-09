@@ -23,6 +23,11 @@ describe('isFilterFocusKey', () => {
     expect(press(document.body, { defaultPrevented: true })).toBe(false)
   })
 
+  it('accepts a bare slash with no target but still ignores modified slashes', () => {
+    expect(press(null)).toBe(true)
+    expect(press(null, { ctrlKey: true })).toBe(false)
+  })
+
   it('leaves the key to the browser when the filter is on a hidden tab', () => {
     const e = { key: '/', ctrlKey: false, metaKey: false, altKey: false, defaultPrevented: false, target: document.body } as unknown as KeyboardEvent
     expect(isFilterFocusKey(e, false)).toBe(false)
