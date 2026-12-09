@@ -144,6 +144,25 @@ describe('trackUsage', () => {
     vi.useRealTimers()
   })
 
+  it.each([
+    ['missing', { count: 3, lastUsed: 2000 }],
+    ['zero', { count: 3, firstUsed: 0, lastUsed: 2000 }],
+  ])('backfills firstUsed when it is %s on an existing entry', async (_, entry) => {
+    const now = 1_700_000_000_000
+    vi.setSystemTime(now)
+
+    mockLocalGet.mockResolvedValueOnce({}) // isTrackingEnabled
+    mockLocalGet.mockResolvedValueOnce({ usage: { 'abc-123': { ...entry } } }) // loadUsageData
+    mockLocalGet.mockResolvedValueOnce({}) // loadDailyUsage
+
+    await trackUsage('abc-123')
+
+    const setCall = mockLocalSet.mock.calls[0][0]
+    expect(setCall.usage['abc-123']).toEqual({ count: 4, firstUsed: now, lastUsed: now })
+
+    vi.useRealTimers()
+  })
+
   it('increments daily count for same day', async () => {
     const today = new Date().toISOString().slice(0, 10)
     const existingDaily = [
