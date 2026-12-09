@@ -22,6 +22,14 @@ describe('Firefox transmission consent', () => {
     expect(await hasFirefoxDataConsent(['browsingActivity'])).toBe(true)
   })
 
+  it('resolves consent requests on Chrome without prompting', async () => {
+    const request = vi.fn()
+    vi.stubGlobal('browser', { permissions: { request } })
+    const { requestFirefoxDataConsent } = await loadConsent('chrome')
+    expect(await requestFirefoxDataConsent()).toBe(true)
+    expect(request).not.toHaveBeenCalled()
+  })
+
   it('requires the correct optional data categories and rechecks revocation', async () => {
     const getAll = vi.fn()
       .mockResolvedValueOnce({ data_collection: [] })
@@ -38,6 +46,15 @@ describe('Firefox transmission consent', () => {
 
   it('fails closed when native data consent is unavailable', async () => {
     vi.stubGlobal('browser', { permissions: { getAll: vi.fn().mockResolvedValue({ permissions: [] }) } })
+    const { hasFirefoxDataConsent } = await loadConsent('firefox')
+    expect(await hasFirefoxDataConsent(['browsingActivity'])).toBe(false)
+  })
+
+  it.each([
+    ['missing', {}],
+    ['not an array', { data_collection: 'browsingActivity' }],
+  ])('fails closed when data_collection is %s', async (_, permissions) => {
+    vi.stubGlobal('browser', { permissions: { getAll: vi.fn().mockResolvedValue(permissions) } })
     const { hasFirefoxDataConsent } = await loadConsent('firefox')
     expect(await hasFirefoxDataConsent(['browsingActivity'])).toBe(false)
   })
