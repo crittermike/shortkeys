@@ -232,20 +232,22 @@ describe('fallback and recovery', () => {
     await saveKeys(keys('cloud'))
     local = { keys: JSON.stringify(keys('local')), keys_revision: revision }
     expect(await loadKeys()).toBe(JSON.stringify(keys('cloud')))
-    expect(console.error).toHaveBeenCalledWith(
-      '[Shortkeys] Failed to load from local storage:',
-      expect.objectContaining({ message: 'Invalid local shortcut revision' }),
-    )
+    expect(console.error).toHaveBeenCalledWith('[Shortkeys] Ignoring invalid local shortcut revision:', revision)
+    expect(local.keys).toBe(JSON.stringify(keys('cloud')))
+    expect(local.keys_revision).toEqual(sync.keys_meta.revision)
   })
 
-  // Pins current behaviour: valid local shortcuts are discarded when their revision is malformed.
-  it.each(malformedRevisions)('resolves undefined without sync data when the local revision is malformed (%s)', async (_name, revision) => {
+  it.each(malformedRevisions)('returns local shortcuts without sync data when the local revision is malformed (%s)', async (_name, revision) => {
     local = { keys: JSON.stringify(keys('local')), keys_revision: revision }
-    expect(await loadKeys()).toBeUndefined()
-    expect(console.error).toHaveBeenCalledWith(
-      '[Shortkeys] Failed to load from local storage:',
-      expect.objectContaining({ message: 'Invalid local shortcut revision' }),
-    )
+    expect(await loadKeys()).toBe(JSON.stringify(keys('local')))
+    expect(console.error).toHaveBeenCalledWith('[Shortkeys] Ignoring invalid local shortcut revision:', revision)
+  })
+
+  it('saves over a local copy with a malformed revision using a valid revision', async () => {
+    local = { keys: JSON.stringify(keys('local')), keys_revision: 'x' }
+    await saveKeys(keys('new'))
+    expect(local.keys_revision).toMatchObject({ counter: 1 })
+    expect(await loadKeys()).toBe(JSON.stringify(keys('new')))
   })
 
   it('retains cloud data on failure and retries the local deletion with the same revision', async () => {
