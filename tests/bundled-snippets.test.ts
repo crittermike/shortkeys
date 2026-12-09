@@ -258,6 +258,18 @@ describe('developer snippets', () => {
     expect(alertSpy).toHaveBeenCalledWith(`Page Load: 1235ms\nDOM Elements: ${elements}\nResources: 3`)
   })
 
+  it('perf-metrics reports 0ms load time when there is no navigation entry', () => {
+    vi.stubGlobal('PerformanceNavigationTiming', class {})
+    document.body.innerHTML = '<div></div>'
+    vi.spyOn(performance, 'getEntriesByType').mockImplementation((type: string) =>
+      (type === 'resource' ? [{}, {}] : []) as unknown as PerformanceEntryList)
+    const elements = document.querySelectorAll('*').length
+
+    run('perf-metrics')
+
+    expect(alertSpy).toHaveBeenCalledWith(`Page Load: 0ms\nDOM Elements: ${elements}\nResources: 2`)
+  })
+
   it('log-events logs a dispatched click with its target', () => {
     const added: [string, EventListenerOrEventListenerObject][] = []
     const add = document.addEventListener.bind(document)
@@ -349,6 +361,22 @@ describe('page tools snippets', () => {
     document.body.innerHTML = '<p style="font-size:20px">Text</p>'
     run('bigger-text')
     expect(document.querySelector('p')!.style.fontSize).toBe('24px')
+  })
+
+  it('bigger-text leaves elements with a zero or unparseable font size untouched', () => {
+    document.body.innerHTML = '<p id="zero">Zero</p><p id="nan">NaN</p><p id="scaled">Scaled</p>'
+    const sizes: Record<string, string> = { zero: '0px', nan: 'inherit', scaled: '10px' }
+    const getComputedStyle = window.getComputedStyle.bind(window)
+    vi.spyOn(window, 'getComputedStyle').mockImplementation(el => {
+      const size = sizes[el.id]
+      return size === undefined ? getComputedStyle(el) : ({ fontSize: size } as CSSStyleDeclaration)
+    })
+
+    run('bigger-text')
+
+    expect(document.getElementById('zero')!.style.fontSize).toBe('')
+    expect(document.getElementById('nan')!.style.fontSize).toBe('')
+    expect(document.getElementById('scaled')!.style.fontSize).toBe('12px')
   })
 
   it('highlight-links gives every link a yellow background', () => {
