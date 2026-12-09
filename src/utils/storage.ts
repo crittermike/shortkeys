@@ -146,7 +146,11 @@ async function readLocal(): Promise<Snapshot | undefined> {
     return { json: JSON.stringify(keys) }
   }
   const revision = data[LOCAL_REVISION_KEY]
-  if (revision !== undefined && !isRevision(revision)) throw new Error('Invalid local shortcut revision')
+  if (revision !== undefined && !isRevision(revision)) {
+    // Keep the shortcuts; treat the copy as an unrevisioned legacy backup.
+    console.error('[Shortkeys] Ignoring invalid local shortcut revision:', revision)
+    return { json }
+  }
   return { json, revision }
 }
 
