@@ -1144,6 +1144,37 @@ describe('handleAction', () => {
       expect(mockShowPageToast).toHaveBeenCalledWith('Chrome could not collapse this tab group')
     })
 
+    it('collapsegroup succeeds when tabGroups.get confirms the group collapsed after update', async () => {
+      mockTabsQuery.mockResolvedValue([{ id: 1, index: 0, groupId: 3 }])
+      vi.mocked(chrome.tabGroups.update).mockResolvedValueOnce({ collapsed: false } as any)
+      vi.mocked(chrome.tabGroups.get).mockResolvedValueOnce({ collapsed: true } as any)
+      await handleAction('collapsegroup')
+      expect(chrome.tabGroups.get).toHaveBeenCalledWith(3)
+      expect(mockShowPageToast).toHaveBeenCalledWith('✓ Group collapsed')
+    })
+
+    it('collapsegroup shows a failure toast when update does not collapse and tabGroups.get is unavailable', async () => {
+      mockTabsQuery.mockResolvedValue([{ id: 1, index: 0, groupId: 3 }])
+      vi.mocked(chrome.tabGroups.update).mockResolvedValueOnce({ collapsed: false } as any)
+      const originalGet = chrome.tabGroups.get
+      ;(chrome.tabGroups as any).get = undefined
+      try {
+        await handleAction('collapsegroup')
+      } finally {
+        ;(chrome.tabGroups as any).get = originalGet
+      }
+      expect(mockShowPageToast).toHaveBeenCalledWith('Chrome could not collapse this tab group')
+      expect(mockShowPageToast).not.toHaveBeenCalledWith('✓ Group collapsed')
+    })
+
+    it('collapsegroup shows a generic failure toast when update rejects with a non-saved-group error', async () => {
+      mockTabsQuery.mockResolvedValue([{ id: 1, index: 0, groupId: 3 }])
+      vi.mocked(chrome.tabGroups.update).mockRejectedValueOnce(new Error('boom'))
+      await handleAction('collapsegroup')
+      expect(mockShowPageToast).toHaveBeenCalledWith('Chrome could not collapse this tab group')
+      expect(mockShowPageToast).not.toHaveBeenCalledWith('Chrome cannot change saved tab groups')
+    })
+
     it('collapsegroup shows toast when tab is not in a group', async () => {
       mockTabsQuery.mockResolvedValue([{ id: 1, index: 0, groupId: -1 }])
       await handleAction('collapsegroup')
