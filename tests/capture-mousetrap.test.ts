@@ -79,6 +79,42 @@ describe('createCaptureMousetrap', () => {
     expect(e).not.toHaveBeenCalled()
   })
 
+  it('defaults to listening on window and allowing replay', () => {
+    const onWindow = vi.spyOn(window, 'addEventListener')
+    const onDocument = vi.spyOn(document, 'addEventListener')
+    let defaults: ReturnType<typeof createCaptureMousetrap> | undefined
+    try {
+      defaults = createCaptureMousetrap()
+      // Bubbling from body reaches document too, so check where it registered.
+      expect(onWindow.mock.calls.map(([type]) => type)).toContain('keydown')
+      expect(onDocument.mock.calls.map(([type]) => type)).not.toContain('keydown')
+      // Shortkeys bindings return false, so Mousetrap cancels the replayed event too.
+      const k = vi.fn(() => false)
+      defaults.bind('k', k)
+      window.addEventListener('keydown', cancelKeydown)
+      keydown('k')
+      expect(k).not.toHaveBeenCalled()
+      vi.runAllTimers()
+      expect(k).toHaveBeenCalledTimes(1)
+    } finally {
+      onWindow.mockRestore()
+      onDocument.mockRestore()
+      defaults?.reset()
+    }
+  })
+
+  it('does not replay a keydown its binding already handled', () => {
+    const k = vi.fn(() => false)
+    trap.bind('k', k, 'keydown')
+    const handleKey = vi.spyOn(trap, 'handleKey')
+    const e = new KeyboardEvent('keydown', { key: 'k', bubbles: true, cancelable: true })
+    Object.defineProperty(e, 'which', { value: 'K'.charCodeAt(0) })
+    document.body.dispatchEvent(e)
+    expect(k).toHaveBeenCalledTimes(1)
+    vi.runAllTimers()
+    expect(handleKey.mock.calls.filter(([, , e]) => e.type === 'keypress')).toHaveLength(0)
+  })
+
   it('does not replay when the keydown was not cancelled', () => {
     keydown('j')
     vi.runAllTimers()
