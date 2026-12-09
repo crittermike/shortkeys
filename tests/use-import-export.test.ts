@@ -177,6 +177,15 @@ describe('useImportExport.shareGroup', () => {
     expect(mocks.showSnack).toHaveBeenCalledWith(expect.any(String), 'danger')
     expect(mocks.showSnack).not.toHaveBeenCalledWith('Share link for "Work" copied!')
   })
+
+  it('shows a danger snack and copies nothing when the group link cannot be generated', async () => {
+    vi.stubGlobal('btoa', () => { throw new Error('encode failed') })
+    const { shareGroup } = await load()
+    await shareGroup('Work')
+    expect(mocks.showSnack).toHaveBeenCalledWith('Failed to generate share link', 'danger')
+    expect(writeText).not.toHaveBeenCalled()
+    expect(mocks.showSnack).not.toHaveBeenCalledWith('Share link for "Work" copied!')
+  })
 })
 
 describe('useImportExport.publishToCommunity', () => {
