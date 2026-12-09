@@ -1124,6 +1124,37 @@ describe('handleAction', () => {
       expect(mockShowPageToast).toHaveBeenCalledWith('Tab group permission is required for this action')
     })
 
+    it('namegroup does nothing when tabGroups.update is unavailable', async () => {
+      const originalUpdate = chrome.tabGroups.update
+      ;(chrome.tabGroups as any).update = undefined
+      try {
+        expect(await handleAction('namegroup', { groupname: 'My Group' } as any)).toBe(true)
+      } finally {
+        ;(chrome.tabGroups as any).update = originalUpdate
+      }
+      expect(mockTabsQuery).not.toHaveBeenCalled()
+      expect(mockShowPageToast).not.toHaveBeenCalled()
+    })
+
+    it('namegroup treats a tab without groupId as ungrouped', async () => {
+      mockTabsQuery.mockResolvedValue([{ id: 1, index: 0 }])
+      await handleAction('namegroup', { groupname: 'Test' } as any)
+      expect(chrome.tabGroups.update).not.toHaveBeenCalled()
+      expect(mockShowPageToast).toHaveBeenCalledWith('Tab is not in a group')
+    })
+
+    it('collapsegroup does nothing when tabGroups.update is unavailable', async () => {
+      const originalUpdate = chrome.tabGroups.update
+      ;(chrome.tabGroups as any).update = undefined
+      try {
+        expect(await handleAction('collapsegroup')).toBe(true)
+      } finally {
+        ;(chrome.tabGroups as any).update = originalUpdate
+      }
+      expect(mockTabsQuery).not.toHaveBeenCalled()
+      expect(mockShowPageToast).not.toHaveBeenCalled()
+    })
+
     it('collapsegroup collapses current tab group', async () => {
       mockTabsQuery.mockResolvedValue([{ id: 1, index: 0, groupId: 3 }])
       await handleAction('collapsegroup')
