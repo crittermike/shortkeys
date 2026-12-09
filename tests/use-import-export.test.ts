@@ -170,6 +170,18 @@ describe('useImportExport.shareGroup', () => {
     expect(decoded.map((k: KeySetting) => k.id)).toEqual(['a', 'c'])
   })
 
+  it('fills in each shared label from the custom label, the registry label, then the raw action', async () => {
+    mocks.keys.value = [
+      { id: 'a', key: 'a', action: 'newtab', group: 'Work', label: 'Fresh tab' },
+      { id: 'b', key: 'b', action: 'closetab', group: 'Work' },
+      { id: 'c', key: 'c', action: 'no-such-action', group: 'Work' },
+    ]
+    const { shareGroup } = await load()
+    await shareGroup('Work')
+    const decoded = decodeShareUrl(writeText.mock.calls[0][0])
+    expect(decoded.map((k: KeySetting) => k.label)).toEqual(['Fresh tab', 'Close tab', 'no-such-action'])
+  })
+
   it('shows a danger snack when copying the group link fails', async () => {
     writeText.mockRejectedValue(new Error('clipboard denied'))
     const { shareGroup } = await load()
