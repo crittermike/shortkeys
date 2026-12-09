@@ -92,6 +92,16 @@ console.log('done');`
     expect(mockWindowsUpdate).toHaveBeenCalledWith(1, { focused: true })
   })
 
+  it('switches to the tab without focusing a window when the tab has no windowId', async () => {
+    mockTabsGet.mockResolvedValue({ id: 42, url: 'https://example.com/page' })
+
+    const result = await executeJavascriptOnTab(42, 'void 0')
+
+    expect(mockTabsUpdate).toHaveBeenCalledWith(42, { active: true })
+    expect(mockWindowsUpdate).not.toHaveBeenCalled()
+    expect(result).toEqual({ success: true, hostname: 'example.com' })
+  })
+
   it('returns success with hostname on successful execution', async () => {
     mockDebuggerSendCommand.mockResolvedValue({ result: { value: 42 } })
 
