@@ -450,6 +450,20 @@ describe('handleAction', () => {
       expect(mockTabsMove).toHaveBeenCalledWith(1, { index: 0 })
     })
 
+    it('does not move tab to first if already first', async () => {
+      mockTabsQuery.mockResolvedValue([{ ...defaultTab, index: 0 }])
+      expect(await handleAction('movetabtofirst')).toBe(true)
+      expect(mockTabsMove).not.toHaveBeenCalled()
+    })
+
+    it('discardtab does nothing when the active tab has no id', async () => {
+      mockTabsQuery.mockResolvedValue([{ ...defaultTab, id: undefined }])
+      expect(await handleAction('discardtab')).toBe(true)
+      expect(mockTabsQuery).toHaveBeenCalledOnce()
+      expect(mockTabsUpdate).not.toHaveBeenCalled()
+      expect(mockTabsDiscard).not.toHaveBeenCalled()
+    })
+
     it('moves tab to last position', async () => {
       await handleAction('movetabtolast')
       expect(mockTabsMove).toHaveBeenCalledWith(1, { index: -1 })
@@ -1993,6 +2007,15 @@ describe('handleAction', () => {
       expect(await handleAction('buttonnexttab', { key: 'a', action: 'buttonnexttab', button: '#missing' })).toBe(true)
 
       expect(executeScript).toHaveBeenCalledWith(expect.any(Function), ['#missing'])
+      expect(mockTabsUpdate).toHaveBeenCalledWith(2, { active: true })
+    })
+
+    it('buttonnexttab without a selector skips the click and still selects the next tab', async () => {
+      twoTabs()
+
+      expect(await handleAction('buttonnexttab', { key: 'a', action: 'buttonnexttab' })).toBe(true)
+
+      expect(executeScript).not.toHaveBeenCalled()
       expect(mockTabsUpdate).toHaveBeenCalledWith(2, { active: true })
     })
 
