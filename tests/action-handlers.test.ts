@@ -891,7 +891,18 @@ describe('handleAction', () => {
     it('jumps to tab by URL when found', async () => {
       mockTabsQuery.mockResolvedValueOnce([{ id: 5, windowId: 1 }])
       await handleAction('gototab', { matchurl: '*example*', openurl: 'https://example.com' } as any)
+      expect(mockTabsQuery).toHaveBeenCalledWith({ url: '*example*' })
+      expect(mockTabsQuery.mock.calls[0][0]).not.toHaveProperty('currentWindow')
       expect(mockTabsUpdate).toHaveBeenCalledWith(5, { active: true })
+    })
+
+    it('limits the URL query to the current window when currentWindow is set', async () => {
+      mockTabsQuery.mockResolvedValueOnce([{ id: 6, windowId: 2 }])
+      await handleAction('gototab', { matchurl: '*example*', openurl: 'https://example.com', currentWindow: true } as any)
+      expect(mockTabsQuery).toHaveBeenCalledWith({ url: '*example*', currentWindow: true })
+      expect(mockTabsUpdate).toHaveBeenCalledWith(6, { active: true })
+      expect(mockWindowsUpdate).toHaveBeenCalledWith(2, { focused: true })
+      expect(mockTabsCreate).not.toHaveBeenCalled()
     })
 
     it('creates new tab when URL not found', async () => {
