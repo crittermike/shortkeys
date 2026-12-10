@@ -11,6 +11,8 @@ import { useGroups } from '../src/composables/useGroups'
 import { DEFAULT_GROUP } from '../src/utils/default-group'
 import { useShortcuts } from '../src/composables/useShortcuts'
 import { useSearch } from '../src/composables/useSearch'
+import { useUndoRedo } from '../src/composables/useUndoRedo'
+import { useToast } from '../src/composables/useToast'
 import { saveGroupSettings, loadGroupSettings } from '@/utils/storage'
 import type { KeySetting } from '../src/utils/url-matching'
 
@@ -64,6 +66,17 @@ describe('useGroups', () => {
 
     it('reports an empty group as not all enabled', () => {
       expect(useGroups().isGroupAllEnabled('Missing')).toBe(false)
+    })
+
+    it('leaves shortcuts unchanged but still pushes undo for a group with no shortcuts', () => {
+      keys.value = [makeKey({ group: 'Work' }), makeKey({ enabled: false })]
+      const { undoStack, lastActionLabel, init } = useUndoRedo()
+      init(keys)
+      undoStack.value = []
+      useGroups().toggleGroupEnabled('Missing')
+      expect(keys.value.map((k) => k.enabled)).toEqual([true, false])
+      expect(undoStack.value).toHaveLength(1)
+      expect(lastActionLabel.value).toBe('Group toggled')
     })
   })
 
@@ -173,6 +186,19 @@ describe('useGroups', () => {
       useGroups().deleteGroup(DEFAULT_GROUP)
       expect(keys.value.map((k) => k.group)).toEqual(['Work'])
       expect(saveGroupSettings).not.toHaveBeenCalled()
+    })
+
+    it('reports zero deletions for a group with no shortcuts', () => {
+      keys.value = [makeKey({ group: 'Work' }), makeKey()]
+      const before = keys.value.map((k) => k.id)
+      useUndoRedo().init(keys)
+      const { snackMessage, snackAction, dismissSnack } = useToast()
+      useGroups().deleteGroup('Missing')
+      expect(keys.value.map((k) => k.id)).toEqual(before)
+      expect(saveGroupSettings).not.toHaveBeenCalled()
+      expect(snackMessage.value).toBe('Deleted 0 shortcuts in "Missing"')
+      expect(snackAction.value?.label).toBe('Undo')
+      dismissSnack()
     })
   })
 
