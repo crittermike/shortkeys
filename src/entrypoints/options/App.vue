@@ -155,6 +155,8 @@ async function saveFromKeyboard() {
     finishRenameGroup(editingGroupName.value)
     await nextTick()
   }
+  // Group site rules save on blur, which Ctrl+S doesn't trigger.
+  if (expandedGroupSiteFilter.value !== null) await persistGroupSettings()
   if (dirty.value && keys.value.length > 0 && !showOnboarding.value) saveShortcuts()
 }
 
