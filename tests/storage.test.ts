@@ -286,6 +286,17 @@ describe('fallback and recovery', () => {
     expect(mockSyncRemove).not.toHaveBeenCalled()
   })
 
+  it('runs the next queued operation after one fails when Web Locks are unavailable', async () => {
+    vi.stubGlobal('navigator', {})
+    mockLocalSet.mockRejectedValueOnce(new Error('disk full'))
+    mockSyncSet.mockRejectedValueOnce(new Error('offline'))
+    const failed = saveKeys(keys('lost'))
+    const next = saveKeys(keys('kept'))
+    await expect(failed).rejects.toThrow('Failed to save shortcuts to any storage area')
+    expect(await next).toBe('sync')
+    expect(await loadKeys()).toBe(JSON.stringify(keys('kept')))
+  })
+
   it('reports sync success even if the backup fails, without clearing sync', async () => {
     mockLocalSet.mockRejectedValue(new Error('disk full'))
     expect(await saveKeys(keys('cloud only'))).toBe('sync')
