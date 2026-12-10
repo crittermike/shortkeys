@@ -1093,6 +1093,13 @@ describe('handleAction', () => {
       expect(chrome.tabs.group).not.toHaveBeenCalled()
     })
 
+    it('togglegrouptab shows singular toast when ungrouping one tab', async () => {
+      mockTabsQuery.mockResolvedValue([{ id: 7, index: 0, groupId: 3 }])
+      await handleAction('togglegrouptab')
+      expect(chrome.tabs.ungroup).toHaveBeenCalledWith([7])
+      expect(showPageToast).toHaveBeenCalledWith('✓ Tab ungrouped')
+    })
+
     it('togglegrouptab groups when no tab is grouped', async () => {
       mockTabsQuery.mockResolvedValue([{ id: 1, index: 0, groupId: -1 }, { id: 2, index: 1, groupId: -1 }])
       await handleAction('togglegrouptab')
