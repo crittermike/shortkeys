@@ -29,7 +29,7 @@ import { IS_FIREFOX, requestFirefoxDataConsent, hasFirefoxSiteAccess, requestFir
 import { requestFirefoxUserScripts } from '@/utils/firefox-user-scripts'
 import { isFeatureEnabled } from '@/utils/feature-flags'
 import { isFilterFocusKey } from '@/utils/options-search-keys'
-import { filterClearAttrs, groupCollapseAttrs, switchAttrs } from '@/utils/options-aria'
+import { filterClearAttrs, groupCollapseAttrs, switchAttrs, enableSwitchLabel } from '@/utils/options-aria'
 
 // --- Composables ---
 const { darkMode, initTheme, toggleTheme } = useTheme()
@@ -523,7 +523,7 @@ onUnmounted(() => {
                     @click="toggleEnabled(keys[index])"
                     type="button"
                     :title="keys[index].enabled !== false ? 'Enabled — click to disable' : 'Disabled — click to enable'"
-                    v-bind="switchAttrs(ariaSwitches, 'Shortcut enabled', keys[index].enabled !== false)"
+                    v-bind="switchAttrs(ariaSwitches, enableSwitchLabel(keys[index].label, keys[index].key), keys[index].enabled !== false)"
                   >
                     <span class="toggle-knob"></span>
                   </button>

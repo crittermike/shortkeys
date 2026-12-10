@@ -16,3 +16,9 @@ export function groupCollapseAttrs(enabled: boolean, group: string, collapsed: b
 export function switchAttrs(enabled: boolean, label: string, on: boolean): Record<string, string> {
   return enabled ? { role: 'switch', 'aria-checked': String(on), 'aria-label': label } : {}
 }
+
+/** Per-card name for a shortcut's enable switch, so a list of switches stays distinguishable. */
+export function enableSwitchLabel(label?: string, key?: string): string {
+  const name = label?.trim() || key?.trim()
+  return name ? `Enable "${name}"` : 'Enable shortcut'
+}

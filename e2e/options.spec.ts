@@ -325,7 +325,7 @@ test.describe('Options Page', () => {
     await page.goto(`chrome-extension://${extensionId}/options.html`)
     await createFirstShortcut(page)
 
-    const enabled = page.getByRole('switch', { name: 'Shortcut enabled' })
+    const enabled = page.getByRole('switch', { name: 'Enable shortcut', exact: true })
     await expect(enabled).toHaveAttribute('aria-checked', 'true')
     await enabled.click()
     await expect(enabled).toHaveAttribute('aria-checked', 'false')

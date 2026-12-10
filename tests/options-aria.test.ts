@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { filterClearAttrs, groupCollapseAttrs, switchAttrs } from '../src/utils/options-aria'
+import { filterClearAttrs, groupCollapseAttrs, switchAttrs, enableSwitchLabel } from '../src/utils/options-aria'
 
 describe('options aria helpers', () => {
   it('add nothing while the flag is off', () => {
@@ -28,5 +28,11 @@ describe('options aria helpers', () => {
     expect(switchAttrs(true, 'Active in form inputs', false)).toEqual({
       role: 'switch', 'aria-checked': 'false', 'aria-label': 'Active in form inputs',
     })
+  })
+
+  it('name each enable switch after its shortcut', () => {
+    expect(enableSwitchLabel('Scroll down', 'j')).toBe('Enable "Scroll down"')
+    expect(enableSwitchLabel('  ', 'ctrl+b')).toBe('Enable "ctrl+b"')
+    expect(enableSwitchLabel(undefined, '')).toBe('Enable shortcut')
   })
 })
