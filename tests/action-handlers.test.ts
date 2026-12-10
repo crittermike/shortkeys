@@ -2016,6 +2016,18 @@ describe('handleAction', () => {
       expect(mockTabsUpdate).toHaveBeenCalledWith(1, { url: 'https://example.com/foo' })
     })
 
+    it('urlup navigates from a single-segment path to the site root', async () => {
+      mockTabsQuery.mockResolvedValue([{ ...defaultTab, url: 'https://example.com/foo' }])
+      await handleAction('urlup')
+      expect(mockTabsUpdate).toHaveBeenCalledWith(1, { url: 'https://example.com/' })
+    })
+
+    it('urlup navigates from a single-segment path with trailing slash to the site root', async () => {
+      mockTabsQuery.mockResolvedValue([{ ...defaultTab, url: 'https://example.com/foo/' }])
+      await handleAction('urlup')
+      expect(mockTabsUpdate).toHaveBeenCalledWith(1, { url: 'https://example.com/' })
+    })
+
     it('urlup does nothing at root', async () => {
       mockTabsQuery.mockResolvedValue([{ ...defaultTab, url: 'https://example.com/' }])
       await handleAction('urlup')
