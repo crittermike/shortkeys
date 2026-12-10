@@ -16,6 +16,8 @@ export const FEATURE_FLAGS = {
   'popup-aria-results': false,
   /** Popup "no matches" state offers a button that opens quick-add. */
   'popup-empty-create': false,
+  /** Shortcut recorder: stopping without pressing a key restores the previous shortcut instead of leaving it blank. */
+  'recorder-restore-on-cancel': false,
   /** Options page: "/" focuses the shortcut filter and Escape clears it. */
   'options-slash-search': false,
   /** Options page: icon-only filter-clear and group collapse buttons get accessible names. */
