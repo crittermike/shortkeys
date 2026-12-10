@@ -1397,6 +1397,20 @@ describe('handleAction', () => {
           expect(opener).not.toHaveBeenCalled()
           expect(mockShowPageToast).not.toHaveBeenCalled()
         })
+
+        it('injects a reader that resolves to the clipboard text', async () => {
+          await handleAction(action)
+          expect(executeScript).toHaveBeenCalledTimes(1)
+          const [fn] = vi.mocked(executeScript).mock.calls[0]
+          const readText = vi.fn().mockResolvedValue('example.com')
+          vi.stubGlobal('navigator', { clipboard: { readText } })
+          try {
+            await expect((fn as () => Promise<string>)()).resolves.toBe('example.com')
+            expect(readText).toHaveBeenCalledTimes(1)
+          } finally {
+            vi.unstubAllGlobals()
+          }
+        })
       })
     }
   })
@@ -1503,6 +1517,45 @@ describe('handleAction', () => {
       mockTabsQuery.mockResolvedValue([{ ...defaultTab, index: 2 }])
       await handleAction(action)
       expect(mockTabsCreate).not.toHaveBeenCalled()
+    })
+
+    describe('injected selection reader', () => {
+      let dom: JSDOM
+      beforeEach(() => {
+        dom = new JSDOM('<!doctype html><body><p id="t">hello selected world</p></body>')
+        vi.stubGlobal('window', dom.window)
+      })
+      afterEach(() => { vi.unstubAllGlobals() })
+
+      const readerFor = async (action: string) => {
+        await handleAction(action)
+        expect(executeScript).toHaveBeenCalledTimes(1)
+        const [fn] = vi.mocked(executeScript).mock.calls[0]
+        return fn as () => unknown
+      }
+
+      it.each(['searchgoogle', 'searchyoutube', 'searchwikipedia', 'searchgithub'])(
+        '%s returns the selected text as a string',
+        async (action) => {
+          const reader = await readerFor(action)
+          const text = dom.window.document.getElementById('t')!.firstChild!
+          const range = dom.window.document.createRange()
+          range.setStart(text, 6)
+          range.setEnd(text, 14)
+          dom.window.getSelection()!.addRange(range)
+          const result = reader()
+          expect(typeof result).toBe('string')
+          expect(result).toBe('selected')
+        },
+      )
+
+      it.each(['searchgoogle', 'searchyoutube', 'searchwikipedia', 'searchgithub'])(
+        '%s returns an empty string with no selection',
+        async (action) => {
+          const reader = await readerFor(action)
+          expect(reader()).toBe('')
+        },
+      )
     })
   })
 
