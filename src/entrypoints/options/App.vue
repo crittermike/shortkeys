@@ -152,7 +152,7 @@ function clearFilter() {
 function handleKeydown(e: KeyboardEvent) {
   if (saveKey && isSaveKey(e)) {
     e.preventDefault()
-    if (dirty.value && keys.value.length > 0 && !showOnboarding.value) saveShortcuts()
+    if (!e.repeat && dirty.value && keys.value.length > 0 && !showOnboarding.value) saveShortcuts()
     return
   }
   if (slashSearch && filterInput.value && isFilterFocusKey(e, activeTab.value === 0)) {
