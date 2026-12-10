@@ -3,18 +3,22 @@ import type { ActionParameters } from '@/utils/url-matching'
 import { SCROLL_ACTIONS } from '@/utils/actions-registry'
 import { BOOKMARK_ACTIONS } from '@/utils/action-parameters'
 import SearchSelect from './SearchSelect.vue'
+import { isFeatureEnabled } from '@/utils/feature-flags'
+import { switchAttrs } from '@/utils/options-aria'
 
 defineProps<{
   action: string
   parameters: ActionParameters
   bookmarks: { title: string; url: string }[]
 }>()
+
+const ariaSwitches = isFeatureEnabled('options-aria-switches')
 </script>
 
 <template>
   <div v-if="(SCROLL_ACTIONS as readonly string[]).includes(action)" class="toggle-row-inline">
     <span class="toggle-label-sm">Smooth scrolling</span>
-    <button :class="['toggle', { on: parameters.smoothScrolling }]" @click="parameters.smoothScrolling = !parameters.smoothScrolling" type="button">
+    <button :class="['toggle', { on: parameters.smoothScrolling }]" @click="parameters.smoothScrolling = !parameters.smoothScrolling" type="button" v-bind="switchAttrs(ariaSwitches, 'Smooth scrolling', !!parameters.smoothScrolling)">
       <span class="toggle-knob"></span>
     </button>
   </div>
@@ -43,7 +47,7 @@ defineProps<{
   </div>
   <div v-if="['gototab', 'gototabbytitle'].includes(action)" class="toggle-row-inline">
     <span class="toggle-label-sm">Current window only</span>
-    <button :class="['toggle', { on: parameters.currentWindow }]" @click="parameters.currentWindow = !parameters.currentWindow" type="button">
+    <button :class="['toggle', { on: parameters.currentWindow }]" @click="parameters.currentWindow = !parameters.currentWindow" type="button" v-bind="switchAttrs(ariaSwitches, 'Current window only', !!parameters.currentWindow)">
       <span class="toggle-knob"></span>
     </button>
   </div>
