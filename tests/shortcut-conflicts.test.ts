@@ -262,6 +262,19 @@ describe('detectConflicts', () => {
     expect(conflicts.has(0)).toBe(false)
   })
 
+  it('skips whitespace-only keys without flagging them as conflicts or duplicates', () => {
+    const shortcuts: KeySetting[] = [
+      { key: '   ', action: 'newtab' },
+      { key: 'ctrl+t', action: 'closetab' },
+      { key: '   ', action: 'reload' },
+    ]
+    const conflicts = detectConflicts(shortcuts, false)
+    expect(conflicts.has(0)).toBe(false)
+    expect(conflicts.has(2)).toBe(false)
+    expect(conflicts.get(1)).toEqual(detectConflicts([shortcuts[1]], false).get(0))
+    expect(conflicts.get(1)!.map((c) => c.type)).toEqual(['browser'])
+  })
+
   it('returns empty map for no conflicts', () => {
     const shortcuts: KeySetting[] = [
       { key: 'ctrl+shift+1', action: 'newtab' },
