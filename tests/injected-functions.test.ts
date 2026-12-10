@@ -97,6 +97,23 @@ describe('inserttext injected function', () => {
     expect(input.value).toBe('existing more')
   })
 
+  it('appends text and dispatches input on inputs without selection positions', async () => {
+    const input = document.createElement('input')
+    input.type = 'email'
+    input.value = 'me@'
+    document.body.appendChild(input)
+    input.focus()
+    expect(input.selectionStart).toBeNull()
+    expect(input.selectionEnd).toBeNull()
+    const handler = vi.fn()
+    input.addEventListener('input', handler)
+
+    await insertTextFn('example.com')
+
+    expect(input.value).toBe('me@example.com')
+    expect(handler).toHaveBeenCalledTimes(1)
+  })
+
   it('dispatches input event for reactivity', async () => {
     const input = document.createElement('input')
     input.value = ''
