@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, onMounted, onUnmounted } from 'vue'
+import { ref, nextTick, onMounted, onUnmounted } from 'vue'
 import { ACTION_CATEGORIES, getActionOptionsForSelect, getAllActionValues } from '@/utils/actions-registry'
 import SearchSelect from '@/components/SearchSelect.vue'
 import ShortcutRecorder from '@/components/ShortcutRecorder.vue'
@@ -149,10 +149,19 @@ function clearFilter() {
   filterInput.value?.blur()
 }
 
+async function saveFromKeyboard() {
+  // A group rename is only applied on Enter/blur; commit it and let the dirty watcher run first.
+  if (editingGroupName.value !== null) {
+    finishRenameGroup(editingGroupName.value)
+    await nextTick()
+  }
+  if (dirty.value && keys.value.length > 0 && !showOnboarding.value) saveShortcuts()
+}
+
 function handleKeydown(e: KeyboardEvent) {
   if (saveKey && isSaveKey(e)) {
     e.preventDefault()
-    if (!e.repeat && dirty.value && keys.value.length > 0 && !showOnboarding.value) saveShortcuts()
+    if (!e.repeat) saveFromKeyboard()
     return
   }
   if (slashSearch && filterInput.value && isFilterFocusKey(e, activeTab.value === 0)) {

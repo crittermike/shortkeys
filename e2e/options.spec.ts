@@ -336,4 +336,26 @@ test.describe('Options Page', () => {
     await page.reload()
     await expect(page.locator('.shortcut-label-title').first()).toHaveValue('Saved by keyboard')
   })
+
+  test('Ctrl+S commits a group rename that is still being typed when the flag is on', async ({ context, extensionId }) => {
+    const page = await context.newPage()
+    await page.addInitScript(() => {
+      localStorage.setItem('shortkeys-onboarding-done', 'true')
+      localStorage.setItem('shortkeys-flag-options-save-key', 'on')
+    })
+    await page.goto(`chrome-extension://${extensionId}/options.html`)
+    await createFirstShortcut(page)
+    await page.locator('.ss-trigger').first().click()
+    await page.locator('.ss-option', { hasText: 'New tab' }).first().click()
+    await expect(page.locator('.btn-primary', { hasText: 'Save shortcuts' })).toBeVisible()
+
+    await page.locator('.group-name').first().dblclick()
+    const rename = page.locator('.group-name-input')
+    await rename.fill('Renamed by keyboard')
+    await rename.press('ControlOrMeta+s')
+    await expect(page.locator('.btn-primary', { hasText: 'Save shortcuts' })).toBeHidden()
+
+    await page.reload()
+    await expect(page.locator('.group-name').first()).toHaveText('Renamed by keyboard')
+  })
 })
