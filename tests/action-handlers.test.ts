@@ -1864,6 +1864,18 @@ describe('handleAction', () => {
     }
   })
 
+  describe('content-script action forwarding without an active tab', () => {
+    it.each([
+      ['no tab', []],
+      ['a tab without an id', [{}]],
+    ])('rejects showcheatsheet when tabs.query returns %s', async (_label, tabs) => {
+      mockTabsQuery.mockResolvedValueOnce(tabs)
+      await expect(handleAction('showcheatsheet', { key: 'a', action: 'showcheatsheet' }))
+        .rejects.toThrow('No active tab is available for this action.')
+      expect(mockTabsSendMessage).not.toHaveBeenCalled()
+    })
+  })
+
   describe('injected page functions run against a real DOM', () => {
     let dom: JSDOM
 
