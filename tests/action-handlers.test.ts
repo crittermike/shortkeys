@@ -371,6 +371,21 @@ describe('handleAction', () => {
       ])
       expect(mockShowPageToast).toHaveBeenCalledWith('✓ Sorted 4 tabs')
     })
+
+    it('sorttabs puts an untitled tab first when it already leads the unpinned tabs', async () => {
+      useWindowTabs([
+        { id: 1, index: 0, pinned: true, active: false, title: 'Pinned' },
+        { id: 2, index: 1, pinned: false, active: false },
+        { id: 3, index: 2, pinned: false, active: true, title: 'Bravo' },
+        { id: 4, index: 3, pinned: false, active: false, title: 'alpha' },
+      ])
+      await handleAction('sorttabs')
+      expect(mockTabsMove.mock.calls).toEqual([
+        [2, { index: 1 }],
+        [4, { index: 2 }],
+        [3, { index: 3 }],
+      ])
+    })
   })
 
   describe('tab navigation', () => {

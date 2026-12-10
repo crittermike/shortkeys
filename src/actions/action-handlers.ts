@@ -983,7 +983,8 @@ const actionHandlers: Record<string, ActionHandler> = {
           const start = el.selectionStart ?? el.value.length
           const end = el.selectionEnd ?? el.value.length
           el.value = el.value.slice(0, start) + text + el.value.slice(end)
-          el.selectionStart = el.selectionEnd = start + text.length
+          // Inputs like type="email" have no selection API; setting it throws
+          if (el.selectionStart !== null) el.selectionStart = el.selectionEnd = start + text.length
           el.dispatchEvent(new Event('input', { bubbles: true }))
         } else if (document.activeElement instanceof HTMLElement && document.activeElement.isContentEditable) {
           document.execCommand('insertText', false, text)
