@@ -236,6 +236,18 @@ describe('isGroupAllowed', () => {
       expect(isGroupAllowed('Nav', 'https://twitter.com', settings)).toBe(false)
       expect(isGroupAllowed('Nav', 'https://example.com', settings)).toBe(true)
     })
+
+    it('ignores an invalid regex pattern instead of throwing', () => {
+      const settings = { 'Nav': { deactivateOn: '/[invalid/' } }
+      expect(() => isGroupAllowed('Nav', 'https://example.com', settings)).not.toThrow()
+      expect(isGroupAllowed('Nav', 'https://example.com', settings)).toBe(true)
+    })
+
+    it('still blocks when a valid pattern matches alongside an invalid one', () => {
+      const settings = { 'Nav': { deactivateOn: '/[invalid/\n*facebook.com*' } }
+      expect(isGroupAllowed('Nav', 'https://facebook.com/page', settings)).toBe(false)
+      expect(isGroupAllowed('Nav', 'https://example.com', settings)).toBe(true)
+    })
   })
 
   describe('combined activateOn + deactivateOn', () => {
