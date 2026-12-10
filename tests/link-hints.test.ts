@@ -343,6 +343,31 @@ describe('link-hints', () => {
       expect(hintTargets()).toBe(1)
     })
 
+    function setOffsetSize(el: HTMLElement, width: number, height: number): void {
+      Object.defineProperty(el, 'offsetWidth', { value: width, configurable: true })
+      Object.defineProperty(el, 'offsetHeight', { value: height, configurable: true })
+    }
+
+    it('skips links with zero offset width and height even when the rect looks visible', () => {
+      const collapsed = createClickableElement('a', { href: 'https://collapsed.example' })
+      setOffsetSize(collapsed, 0, 0)
+      createClickableElement('a', { href: 'https://visible.example' })
+
+      activateLinkHints(false)
+
+      expect(hintTargets()).toBe(1)
+    })
+
+    it('hints links with zero offset width but non-zero offset height', () => {
+      const link = createClickableElement('a', { href: 'https://inline.example' })
+      setOffsetSize(link, 0, 30)
+
+      activateLinkHints(false)
+
+      expect(isLinkHintModeActive()).toBe(true)
+      expect(hintTargets()).toBe(1)
+    })
+
     it('does not activate when every clickable element is invisible', () => {
       const a = createClickableElement('a', { href: 'https://a.example' })
       const b = createClickableElement('button')
