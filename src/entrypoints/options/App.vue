@@ -29,6 +29,8 @@ import { IS_FIREFOX, requestFirefoxDataConsent, hasFirefoxSiteAccess, requestFir
 import { requestFirefoxUserScripts } from '@/utils/firefox-user-scripts'
 import { isFeatureEnabled } from '@/utils/feature-flags'
 import { isFilterFocusKey } from '@/utils/options-search-keys'
+import { isSaveKey } from '@/utils/options-save-key'
+import { isMacOS } from '@/utils/shortcut-conflicts'
 import { filterClearAttrs, groupCollapseAttrs } from '@/utils/options-aria'
 
 // --- Composables ---
@@ -138,6 +140,8 @@ const completeOnboarding = () => {
 }
 const slashSearch = isFeatureEnabled('options-slash-search')
 const ariaLabels = isFeatureEnabled('options-aria-labels')
+const saveKey = isFeatureEnabled('options-save-key')
+const saveKeyHint = isMacOS() ? '⌘S' : 'Ctrl+S'
 const filterInput = ref<HTMLInputElement | null>(null)
 
 function clearFilter() {
@@ -146,6 +150,11 @@ function clearFilter() {
 }
 
 function handleKeydown(e: KeyboardEvent) {
+  if (saveKey && isSaveKey(e)) {
+    e.preventDefault()
+    if (dirty.value && keys.value.length > 0 && !showOnboarding.value) saveShortcuts()
+    return
+  }
   if (slashSearch && filterInput.value && isFilterFocusKey(e, activeTab.value === 0)) {
     e.preventDefault()
     filterInput.value.focus()
@@ -588,7 +597,7 @@ onUnmounted(() => {
 
         <Transition name="toast">
           <div v-if="keys.length > 0 && !showOnboarding && dirty" class="action-bar">
-            <button class="btn btn-primary" @click="saveShortcuts">
+            <button class="btn btn-primary" @click="saveShortcuts" :title="saveKey ? `Save shortcuts (${saveKeyHint})` : undefined">
               <i class="mdi mdi-content-save"></i> Save shortcuts
             </button>
           </div>
