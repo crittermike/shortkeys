@@ -258,6 +258,18 @@ describe('handleAction', () => {
       expect(mockSessionsRestore).toHaveBeenCalledWith('sess1')
     })
 
+    it('reopens last closed window when the most recent session is a window', async () => {
+      mockSessionsGetRecentlyClosed.mockResolvedValueOnce([{ window: { sessionId: 'win1' } }])
+      expect(await handleAction('reopentab')).toBe(true)
+      expect(mockSessionsRestore).toHaveBeenCalledWith('win1')
+    })
+
+    it('does nothing when there are no recently closed sessions', async () => {
+      mockSessionsGetRecentlyClosed.mockResolvedValueOnce([])
+      expect(await handleAction('reopentab')).toBe(true)
+      expect(mockSessionsRestore).not.toHaveBeenCalled()
+    })
+
     it('closes other tabs', async () => {
       mockTabsQuery.mockResolvedValue([{ id: 3 }, { id: 4 }])
       await handleAction('onlytab')
