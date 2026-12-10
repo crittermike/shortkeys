@@ -102,7 +102,7 @@ globalThis.chrome = {
 // Now import the module under test
 const { handleAction } = await import('../src/actions/action-handlers')
 const { executeScript, showPageToast } = await import('../src/utils/execute-script')
-const { executeFirefoxUserScript } = await import('../src/utils/firefox-user-scripts')
+const { executeFirefoxUserScript, getFirefoxScriptCode } = await import('../src/utils/firefox-user-scripts')
 const mockShowPageToast = vi.mocked(showPageToast)
 const { default: captureScreenshot } = await import('../src/actions/capture-screenshot')
 const { switchToLastUsedTab } = await import('../src/actions/last-used-tab')
@@ -2138,5 +2138,21 @@ describe('Firefox javascript execution', () => {
       key: 'a', action: 'macro', macroSteps: [{ action: 'javascript', code: 'alert(1)' }],
     })).rejects.toThrow('No active tab is available for this script.')
     expect(executeFirefoxUserScript).not.toHaveBeenCalled()
+  })
+
+  it('opens a regular URL bookmark macro step through the normal openbookmark handler', async () => {
+    const { getFirefoxScriptCode: actualGetFirefoxScriptCode } =
+      await vi.importActual<typeof import('../src/utils/firefox-user-scripts')>('../src/utils/firefox-user-scripts')
+    vi.mocked(getFirefoxScriptCode).mockImplementationOnce(actualGetFirefoxScriptCode)
+    mockBookmarksSearch.mockResolvedValue([{ title: 'Docs', url: 'https://docs.test/page' }])
+    const step = { action: 'openbookmark', bookmark: 'Docs' }
+
+    await expect(handleAction('macro', { key: 'a', action: 'macro', macroSteps: [step] })).resolves.toBe(true)
+
+    expect(getFirefoxScriptCode).toHaveBeenCalledWith('openbookmark', step)
+    await expect(vi.mocked(getFirefoxScriptCode).mock.results[0].value).resolves.toBe('')
+    expect(mockTabsUpdate).toHaveBeenCalledWith(undefined, { url: 'https://docs.test/page' })
+    expect(executeFirefoxUserScript).not.toHaveBeenCalled()
+    expect(executeScript).not.toHaveBeenCalled()
   })
 })
