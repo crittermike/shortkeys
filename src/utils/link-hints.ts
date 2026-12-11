@@ -54,7 +54,7 @@ interface HintState {
   /** The container element holding all hint overlays. */
   container: HTMLElement | null
   /** Keydown listener reference for cleanup. */
-  keydownListener: ((e: KeyboardEvent) => void) | null
+  keydownListener: (e: KeyboardEvent) => void
 }
 
 let state: HintState | null = null
@@ -96,17 +96,16 @@ export function activateLinkHints(openInNewTab: boolean = false): void {
 
   document.documentElement.appendChild(container)
 
+  // Capture keystrokes
+  const listener = (e: KeyboardEvent) => onKeydown(e)
   state = {
     hints,
     typed: '',
     openInNewTab,
     container,
-    keydownListener: null,
+    keydownListener: listener,
   }
 
-  // Capture keystrokes
-  const listener = (e: KeyboardEvent) => onKeydown(e)
-  state.keydownListener = listener
   // Use capture phase so we intercept before Mousetrap or the page
   document.addEventListener('keydown', listener, true)
 }
@@ -115,9 +114,7 @@ export function activateLinkHints(openInNewTab: boolean = false): void {
 export function deactivateLinkHints(): void {
   if (!state) return
 
-  if (state.keydownListener) {
-    document.removeEventListener('keydown', state.keydownListener, true)
-  }
+  document.removeEventListener('keydown', state.keydownListener, true)
   state.container?.remove()
   state = null
 }
