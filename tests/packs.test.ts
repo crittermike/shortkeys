@@ -83,6 +83,15 @@ describe('shortcut packs', () => {
     }
   })
 
+  it('all javascript shortcuts have valid syntax', () => {
+    for (const pack of ALL_PACKS) {
+      for (const s of pack.shortcuts) {
+        if (s.action !== 'javascript') continue
+        expect(() => new Function(s.code ?? ''), `Pack "${pack.name}": key "${s.key}" has invalid JavaScript`).not.toThrow()
+      }
+    }
+  })
+
 describe('pack conflict detection', () => {
   it('detects conflicts between pack and existing shortcuts', () => {
     const existingKeys = new Set(['j', 'k', 'ctrl+b'])
