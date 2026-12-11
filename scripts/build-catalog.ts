@@ -3,42 +3,18 @@
  * Run: npx tsx scripts/build-catalog.ts
  */
 import { ALL_PACKS } from '../src/packs/index.js'
+import type { ShortcutPack } from '../src/packs/index.js'
 import { writeFileSync, mkdirSync, readdirSync, readFileSync } from 'fs'
 import { resolve, dirname } from 'path'
 import { fileURLToPath } from 'url'
 
-const __dirname = dirname(fileURLToPath(import.meta.url))
+const __filename = fileURLToPath(import.meta.url)
+const __dirname = dirname(__filename)
 
-// --- Built-in packs catalog ---
-const catalog = {
-  version: 1,
-  updated: new Date().toISOString(),
-  packs: ALL_PACKS.map((pack) => ({
-    id: pack.id,
-    name: pack.name,
-    icon: pack.icon,
-    description: pack.description,
-    color: pack.color,
-    shortcutCount: pack.shortcuts.length,
-    shortcuts: pack.shortcuts.map((s) => ({
-      key: s.key,
-      action: s.action,
-      label: s.label || s.action,
-    })),
-    fullShortcuts: pack.shortcuts,
-  })),
-}
+export const DEFAULT_COMMUNITY_DIR = resolve(__dirname, '../packs/community')
+const OUT_DIR = resolve(__dirname, '../site/public')
 
-const outDir = resolve(__dirname, '../site/public')
-mkdirSync(outDir, { recursive: true })
-writeFileSync(resolve(outDir, 'catalog.json'), JSON.stringify(catalog, null, 2))
-console.log(`Generated catalog.json with ${catalog.packs.length} packs`)
-
-// --- Community packs catalog ---
-const communityDir = resolve(__dirname, '../packs/community')
-const communityFiles = readdirSync(communityDir).filter((f) => f.endsWith('.json'))
-
-interface CommunityPackJson {
+export interface CommunityPackJson {
   name: string
   icon: string
   description: string
@@ -53,12 +29,12 @@ interface CommunityPackJson {
 }
 
 // Deterministic color palette for community packs
-const COLOR_PALETTE = [
+export const COLOR_PALETTE = [
   '#4361ee', '#7c3aed', '#0891b2', '#059669', '#d97706',
   '#dc2626', '#db2777', '#6366f1', '#0284c7', '#16a34a',
 ]
 
-function hashString(str: string): number {
+export function hashString(str: string): number {
   let hash = 0
   for (let i = 0; i < str.length; i++) {
     hash = ((hash << 5) - hash + str.charCodeAt(i)) | 0
@@ -66,34 +42,71 @@ function hashString(str: string): number {
   return Math.abs(hash)
 }
 
-const communityPacks = communityFiles.map((file) => {
-  const raw = readFileSync(resolve(communityDir, file), 'utf-8')
-  const pack: CommunityPackJson = JSON.parse(raw)
-  const id = `community-${file.replace(/\.json$/, '')}`
-  const color = COLOR_PALETTE[hashString(pack.name) % COLOR_PALETTE.length]
-  return {
-    id,
-    name: pack.name,
-    icon: pack.icon,
-    description: pack.description,
-    color,
-    author: pack.author,
-    shortcutCount: pack.shortcuts.length,
-    hasJavaScript: pack.shortcuts.some((s) => s.action === 'javascript'),
-    shortcuts: pack.shortcuts.map((s) => ({
-      key: s.key,
-      action: s.action,
-      label: s.label || s.action,
-    })),
-    fullShortcuts: pack.shortcuts,
-  }
-})
-
-const communityCatalog = {
-  version: 1,
-  updated: new Date().toISOString(),
-  packs: communityPacks,
+function summarizeShortcuts(shortcuts: Array<{ key: string; action: string; label?: string }>) {
+  return shortcuts.map((s) => ({
+    key: s.key,
+    action: s.action,
+    label: s.label || s.action,
+  }))
 }
 
-writeFileSync(resolve(outDir, 'community.json'), JSON.stringify(communityCatalog, null, 2))
-console.log(`Generated community.json with ${communityPacks.length} community packs`)
+// --- Built-in packs catalog ---
+export function buildCatalog(packs: ShortcutPack[] = ALL_PACKS) {
+  return {
+    version: 1,
+    updated: new Date().toISOString(),
+    packs: packs.map((pack) => ({
+      id: pack.id,
+      name: pack.name,
+      icon: pack.icon,
+      description: pack.description,
+      color: pack.color,
+      shortcutCount: pack.shortcuts.length,
+      shortcuts: summarizeShortcuts(pack.shortcuts),
+      fullShortcuts: pack.shortcuts,
+    })),
+  }
+}
+
+// --- Community packs catalog ---
+export function buildCommunityCatalog(communityDir: string = DEFAULT_COMMUNITY_DIR) {
+  const communityFiles = readdirSync(communityDir).filter((f) => f.endsWith('.json'))
+  const packs = communityFiles.map((file) => {
+    const raw = readFileSync(resolve(communityDir, file), 'utf-8')
+    const pack: CommunityPackJson = JSON.parse(raw)
+    return {
+      id: `community-${file.replace(/\.json$/, '')}`,
+      name: pack.name,
+      icon: pack.icon,
+      description: pack.description,
+      color: COLOR_PALETTE[hashString(pack.name) % COLOR_PALETTE.length],
+      author: pack.author,
+      shortcutCount: pack.shortcuts.length,
+      hasJavaScript: pack.shortcuts.some((s) => s.action === 'javascript'),
+      shortcuts: summarizeShortcuts(pack.shortcuts),
+      fullShortcuts: pack.shortcuts,
+    }
+  })
+  return {
+    version: 1,
+    updated: new Date().toISOString(),
+    packs,
+  }
+}
+
+function main() {
+  mkdirSync(OUT_DIR, { recursive: true })
+
+  const catalog = buildCatalog()
+  writeFileSync(resolve(OUT_DIR, 'catalog.json'), JSON.stringify(catalog, null, 2))
+  console.log(`Generated catalog.json with ${catalog.packs.length} packs`)
+
+  const communityCatalog = buildCommunityCatalog()
+  writeFileSync(resolve(OUT_DIR, 'community.json'), JSON.stringify(communityCatalog, null, 2))
+  console.log(`Generated community.json with ${communityCatalog.packs.length} community packs`)
+}
+
+// Only write files when run directly (e.g. `npx tsx scripts/build-catalog.ts`), not when imported by tests.
+if (process.argv[1] && resolve(process.argv[1]) === __filename) {
+  main()
+}
