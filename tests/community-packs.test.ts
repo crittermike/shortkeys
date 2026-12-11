@@ -140,6 +140,32 @@ describe('community pack JSON validation', () => {
       }
     }
   })
+
+  it('all javascript shortcuts have valid syntax', () => {
+    for (const pack of packs) {
+      for (const s of pack.shortcuts) {
+        if (s.action !== 'javascript') continue
+        expect(s.code?.trim(), `Pack "${pack.name}": key "${s.key}" has no JavaScript code`).toBeTruthy()
+        expect(() => new Function(s.code!), `Pack "${pack.name}": key "${s.key}" has invalid JavaScript`).not.toThrow()
+      }
+    }
+  })
+
+  it('no shortcuts use impossible double-shift combos like shift+?', () => {
+    // ? is shift+/, so alt+shift+? means alt+shift+shift+/ which is impossible
+    for (const pack of packs) {
+      for (const s of pack.shortcuts) {
+        const parts = s.key.toLowerCase().split('+')
+        const hasShift = parts.includes('shift')
+        // Characters that already require shift: ? ! @ # $ % ^ & * ( ) _ + { } | : " < > ~
+        const shiftChars = ['?', '!', '@', '#', '$', '%', '^', '&', '*', '(', ')', '_', '{', '}', '|', ':', '"', '<', '>', '~']
+        const lastPart = parts[parts.length - 1]
+        if (hasShift && shiftChars.includes(lastPart)) {
+          throw new Error(`Pack "${pack.name}": key "${s.key}" uses shift+${lastPart} which is an impossible double-shift combo (${lastPart} already requires shift)`)
+        }
+      }
+    }
+  })
 })
 
 describe('community pack build script', () => {
