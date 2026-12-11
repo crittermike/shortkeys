@@ -9,6 +9,7 @@ import { importSharedShortcuts } from '@/utils/import-shortcuts'
 import { getKeysForUrl } from '@/utils/get-keys'
 import { trackUsage, loadUsageData } from '@/utils/usage-tracking'
 import { IS_FIREFOX } from '@/utils/firefox-consent'
+import { syncUserScript } from '@/utils/user-script-registration'
 import {
   initReviewPromptState,
   loadReviewPromptState,
@@ -16,8 +17,6 @@ import {
   daysSinceInstall,
   REVIEW_URL,
 } from '@/utils/review-prompt'
-
-declare var handlers: Record<string, () => void>
 
 export default defineBackground(() => {
   initLastUsedTabTracking()
@@ -44,45 +43,7 @@ export default defineBackground(() => {
     if (!chrome.userScripts) return
 
     const raw = await loadKeys()
-    const keys = JSON.parse(raw || '[]')
-    const jsActions = keys.filter((k: any) => k.action === 'javascript')
-
-    if (jsActions.length === 0) return
-
-    const handlersObj =
-      jsActions.reduce((acc: string, cur: any) => {
-        acc += JSON.stringify(cur.id) + ':'
-        acc += 'function() {' + cur.code + '},'
-        return acc
-      }, '{') + '}'
-
-    function registerHandlers() {
-      document.addEventListener('shortkeys_js_run', function (e: any) {
-        if (handlers[e.detail]) {
-          handlers[e.detail]()
-        }
-      })
-    }
-
-    try {
-      const existingScripts = await chrome.userScripts.getScripts({ ids: ['shortkeys-actions'] })
-      const scripts = [
-        {
-          id: 'shortkeys-actions',
-          matches: ['*://*/*'] as string[],
-          world: 'MAIN' as const,
-          js: [{ code: `(function(){var handlers = ${handlersObj};\n(${registerHandlers.toString()})();})();` }],
-        },
-      ]
-
-      if (existingScripts.length) {
-        await chrome.userScripts.update(scripts)
-      } else {
-        await chrome.userScripts.register(scripts)
-      }
-    } catch (e) {
-      // User hasn't enabled "Allow User Scripts" — silently ignore
-    }
+    await syncUserScript(chrome.userScripts, JSON.parse(raw || '[]'))
   }
 
   onKeysChanged(() => {
