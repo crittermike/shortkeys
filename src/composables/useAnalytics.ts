@@ -65,7 +65,7 @@ export function useAnalytics() {
       .filter((k) => k.id && k.key && k.action && !trackedIds.has(k.id!))
       .map((k) => ({
         id: k.id!,
-        label: k.label || actionLabels[k.action] || k.action || 'Unknown',
+        label: k.label || actionLabels[k.action] || k.action,
         key: k.key,
       }))
   })
