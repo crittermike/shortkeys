@@ -6,6 +6,7 @@ import { showPageToast } from '@/utils/execute-script'
 import { initLastUsedTabTracking } from '@/actions/last-used-tab'
 import { loadKeys, saveKeys, migrateLocalToSync, onKeysChanged, loadGroupSettings } from '@/utils/storage'
 import { importSharedShortcuts } from '@/utils/import-shortcuts'
+import { getKeysForUrl } from '@/utils/get-keys'
 import { trackUsage, loadUsageData } from '@/utils/usage-tracking'
 import { IS_FIREFOX } from '@/utils/firefox-consent'
 import {
@@ -193,29 +194,10 @@ export default defineBackground(() => {
     }
 
     if (action === 'getKeys') {
-      ;(async () => {
-        const currentUrl = request.url
-        const raw = await loadKeys()
-        if (!raw) {
-          chrome.notifications.create('settingsNotification', {
-            type: 'basic',
-            iconUrl: '/images/icon_128.png',
-            title: 'Shortkeys upgraded',
-            message: 'Action needed: re-save your shortcuts to continue using them.',
-            requireInteraction: true,
-            buttons: [{ title: 'Open and re-save settings' }],
-          })
-          sendResponse([])
-          return
-        }
-
-        const keys = JSON.parse(raw)
-        const groupSettingsData = await loadGroupSettings()
-        const allowedKeys = keys.filter((key: any) =>
-          isShortcutAvailable(key, currentUrl, groupSettingsData)
-        )
-        sendResponse(allowedKeys)
-      })()
+      getKeysForUrl(request.url).then(sendResponse, (error) => {
+        console.error('[Shortkeys] Failed to load shortcuts:', error)
+        sendResponse([])
+      })
       return true
     }
 
@@ -234,9 +216,6 @@ export default defineBackground(() => {
   })
 
   chrome.notifications.onButtonClicked.addListener((notificationId, buttonIndex) => {
-    if (notificationId === 'settingsNotification' && buttonIndex === 0) {
-      chrome.runtime.openOptionsPage()
-    }
     if (notificationId === 'reviewPrompt' && buttonIndex === 0) {
       chrome.tabs.create({ url: REVIEW_URL })
     }
