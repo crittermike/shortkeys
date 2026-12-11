@@ -129,7 +129,7 @@ v5 is fully backward-compatible with v4 data. Same storage key (`chrome.storage.
 - Template correctness tests scan App.vue to prevent stale `row.` references (must use `keys[index].` not `row.`)
 - Injected function tests use `@vitest-environment jsdom` to test actual DOM behavior
 - Pack tests validate metadata, action names, labels, unique IDs, and JS syntax
-- Coverage excludes entrypoints and `capture-screenshot.ts`
+- Coverage excludes entrypoints only
 - E2E tests live in `e2e/` and use shared helpers in `e2e/support/`. Each test should drive the real UI or a real key press and assert the effect (scroll moved, tab opened, DOM changed), not just that a toast appeared
 - E2E tests never touch the external network: `isolateNetwork` aborts non-local requests and pages come from the local test server
 - Wait on conditions, not sleeps. To prove a key did nothing, press the `CONTROL` shortcut afterwards with `flush()`; once it fires, earlier keys were processed
