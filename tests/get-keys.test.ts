@@ -1,4 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { readFileSync } from 'node:fs'
 
 vi.mock('@/utils/storage', () => ({
   loadKeys: vi.fn(),
@@ -26,5 +27,23 @@ describe('getKeysForUrl', () => {
     const keys = await getKeysForUrl('https://example.com/')
     expect(keys.map((k) => k.id)).toEqual(['a'])
     expect(loadGroupSettings).toHaveBeenCalled()
+  })
+})
+
+describe('background getKeys handler', () => {
+  const background = readFileSync('src/entrypoints/background.ts', 'utf-8')
+  const handler = background.slice(
+    background.indexOf("action === 'getKeys'"),
+    background.indexOf('return true', background.indexOf("action === 'getKeys'")),
+  )
+
+  it('delegates to getKeysForUrl', () => {
+    expect(handler).toContain('getKeysForUrl(request.url)')
+  })
+
+  it('never creates a notification (no "Shortkeys upgraded" prompt on empty storage)', () => {
+    expect(handler).not.toContain('notifications')
+    expect(background).not.toContain('settingsNotification')
+    expect(background).not.toContain('Shortkeys upgraded')
   })
 })
