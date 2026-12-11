@@ -1,10 +1,10 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-vi.mock('../src/utils/execute-script', () => ({ executeScript: vi.fn() }))
+vi.mock('../src/utils/execute-script', () => ({ executeScript: vi.fn(), showPageToast: vi.fn() }))
 
 import captureScreenshot from '../src/actions/capture-screenshot'
-import { executeScript } from '../src/utils/execute-script'
+import { executeScript, showPageToast } from '../src/utils/execute-script'
 
 const mockedExecuteScript = vi.mocked(executeScript)
 const TAB = { id: 5, url: 'https://example.com/some/page', height: 700, width: 1200 }
@@ -108,6 +108,20 @@ describe('captureScreenshot', () => {
     await expect(attachCallback!()).rejects.toThrow('boom')
     expect(mockedExecuteScript).not.toHaveBeenCalled()
     expect(detach).toHaveBeenCalledWith({ tabId: 5 })
+  })
+
+  it('shows a toast instead of throwing when browser.debugger is unavailable', async () => {
+    const query = vi.fn().mockResolvedValue([TAB])
+    vi.stubGlobal('browser', { tabs: { query } })
+    vi.mocked(showPageToast).mockClear()
+
+    await expect(captureScreenshot({ fullsize: true })).resolves.toBeUndefined()
+
+    expect(showPageToast).toHaveBeenCalledTimes(1)
+    expect(showPageToast).toHaveBeenCalledWith("Screenshots aren't supported in this browser")
+    expect(query).not.toHaveBeenCalled()
+    expect(mockedExecuteScript).not.toHaveBeenCalled()
+    expect(attach).not.toHaveBeenCalled()
   })
 
   it('injects a downloader that saves the data URL under the given filename', async () => {
