@@ -395,7 +395,8 @@ export function detectConflicts(shortcuts: KeySetting[], mac?: boolean): Map<num
       })
     }
 
-    const indices = keyToIndices.get(norm) || []
+    // The first loop adds every index that reaches this point.
+    const indices = keyToIndices.get(norm)!
     if (indices.length > 1) {
       const others = indices.filter((idx) => idx !== i).filter((idx) => {
         // Only flag as duplicate if site filters could overlap (#739)
