@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 import { describe, it, expect, vi } from 'vitest'
 import { syncUserScript, USER_SCRIPT_ID } from '../src/utils/user-script-registration'
 
@@ -49,5 +50,43 @@ describe('syncUserScript', () => {
     const api = mockApi([])
     api.getScripts.mockRejectedValue(new Error('not allowed'))
     await expect(syncUserScript(api, [])).resolves.toBeUndefined()
+  })
+
+  describe('generated script', () => {
+    async function runGenerated(keys: any[]) {
+      const api = mockApi([])
+      await syncUserScript(api, keys)
+      const [scripts] = api.register.mock.calls[0]
+      // Indirect eval runs the code in global scope, like a MAIN-world user script.
+      ;(0, eval)(scripts[0].js[0].code)
+    }
+
+    function fire(id: string) {
+      document.dispatchEvent(new CustomEvent('shortkeys_js_run', { detail: id }))
+    }
+
+    it('runs the matching shortcut code on shortkeys_js_run', async () => {
+      ;(window as any).__hits1 = []
+      await runGenerated([{ id: 'run-1', action: 'javascript', code: 'window.__hits1.push("run-1")' }])
+      fire('run-1')
+      expect((window as any).__hits1).toEqual(['run-1'])
+    })
+
+    it('ignores unknown ids without throwing', async () => {
+      ;(window as any).__hits2 = []
+      await runGenerated([{ id: 'known', action: 'javascript', code: 'window.__hits2.push("known")' }])
+      expect(() => fire('unknown')).not.toThrow()
+      expect((window as any).__hits2).toEqual([])
+    })
+
+    it('runs only the shortcut whose id matches', async () => {
+      ;(window as any).__hits3 = []
+      await runGenerated([
+        { id: 'first', action: 'javascript', code: 'window.__hits3.push("first")' },
+        { id: 'second', action: 'javascript', code: 'window.__hits3.push("second")' },
+      ])
+      fire('second')
+      expect((window as any).__hits3).toEqual(['second'])
+    })
   })
 })
