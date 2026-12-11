@@ -153,15 +153,17 @@ describe('useAnalytics', () => {
   })
 
   describe('getLabel', () => {
-    it('falls back from label to registry label to raw action to Deleted shortcut', () => {
+    it('falls back from label to registry label to raw action to Unknown, and Deleted shortcut', () => {
       keys.value = [
         makeKey({ id: 'labelled', label: 'Mine' }),
         makeKey({ id: 'registry' }),
         makeKey({ id: 'raw', action: 'not-a-real-action' }),
+        makeKey({ id: 'empty', action: '' }),
       ]
       expect(analytics.getLabel('labelled')).toBe('Mine')
       expect(analytics.getLabel('registry')).toBe('New tab')
       expect(analytics.getLabel('raw')).toBe('not-a-real-action')
+      expect(analytics.getLabel('empty')).toBe('Unknown')
       expect(analytics.getLabel('missing')).toBe('Deleted shortcut')
     })
   })
