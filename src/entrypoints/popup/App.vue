@@ -9,6 +9,7 @@ import { isFeatureEnabled } from '@/utils/feature-flags'
 import { useTheme } from '@/composables/useTheme'
 import ShortcutRecorder from '@/components/ShortcutRecorder.vue'
 import SearchSelect from '@/components/SearchSelect.vue'
+import { formatKeyParts } from '@/utils/format-key'
 
 const query = ref('')
 const keys = ref<KeySetting[]>([])
@@ -80,10 +81,6 @@ const searchAria = computed(() => ariaResults ? {
   'aria-activedescendant': showResults.value ? `palette-option-${selectedIndex.value}` : undefined,
 } : {})
 watch(filtered, () => { selectedIndex.value = 0 })
-
-function formatKey(key: string): string[] {
-  return key.split('+').map((p) => p.trim())
-}
 
 async function triggerItem(item: PaletteItem) {
   error.value = ''
@@ -187,7 +184,10 @@ onMounted(async () => {
           <span class="result-action">{{ item.shortcut ? getActionLabel(item.action) : item.category }}</span>
         </div>
         <div class="result-key" v-if="item.key">
-          <kbd v-for="(part, pi) in formatKey(item.key)" :key="pi">{{ part }}</kbd>
+          <template v-for="(step, si) in formatKeyParts(item.key)" :key="si">
+            <span v-if="si > 0" class="key-then">then</span>
+            <kbd v-for="(part, pi) in step" :key="pi">{{ part }}</kbd>
+          </template>
         </div>
       </button>
     </div>
@@ -299,6 +299,13 @@ body {
   display: flex;
   gap: 3px;
   flex-shrink: 0;
+}
+
+.result-key .key-then {
+  font-size: 11px;
+  color: var(--text-muted, #94a3b8);
+  align-self: center;
+  margin: 0 2px;
 }
 
 .result-key kbd {
