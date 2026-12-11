@@ -145,7 +145,8 @@ describe('community pack JSON validation', () => {
     for (const pack of packs) {
       for (const s of pack.shortcuts) {
         if (s.action !== 'javascript') continue
-        expect(() => new Function(s.code ?? ''), `Pack "${pack.name}": key "${s.key}" has invalid JavaScript`).not.toThrow()
+        expect(s.code?.trim(), `Pack "${pack.name}": key "${s.key}" has no JavaScript code`).toBeTruthy()
+        expect(() => new Function(s.code!), `Pack "${pack.name}": key "${s.key}" has invalid JavaScript`).not.toThrow()
       }
     }
   })
