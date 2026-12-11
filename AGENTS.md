@@ -7,7 +7,7 @@ Shortkeys is a cross-browser extension that lets users define custom keyboard sh
 - **Build system**: WXT (Vite-based browser extension framework) -- `wxt.config.ts`
 - **Language**: TypeScript throughout
 - **UI framework**: Vue 3 with Composition API (`<script setup>`)
-- **Testing**: Vitest with 416+ tests across 14 test files
+- **Testing**: Vitest unit/integration tests in `tests/`, Playwright/Selenium E2E tests in `e2e/`
 - **Key dependency**: Mousetrap for keyboard shortcut detection in content scripts
 - **Code editor**: CodeMirror 6 for JavaScript action editing in the options page
 - **IDs**: uuid (v10) for unique shortcut IDs
@@ -21,46 +21,53 @@ src/
 │   ├── background.ts          # Service worker: message handling, action dispatch, storage sync
 │   ├── content.ts             # Content script: Mousetrap bindings, cheat sheet, dark mode
 │   ├── options/               # Options page (Vue 3 SPA)
-│   │   ├── App.vue            # Main options UI (~2,111 lines -- largest file in codebase)
+│   │   ├── App.vue            # Main options UI (largest file in the codebase)
 │   │   ├── index.html
 │   │   └── main.ts
 │   └── popup/                 # Command palette popup
-│       ├── App.vue            # Searchable list to trigger shortcuts (267 lines)
+│       ├── App.vue            # Searchable list to trigger shortcuts, plus quick-add
 │       ├── index.html
 │       └── main.ts
 ├── actions/
-│   ├── action-handlers.ts     # Map-based action registry (96+ browser actions, 744 lines)
+│   ├── action-handlers.ts     # Map-based action registry (~100 browser actions, plus Page Script snippets)
 │   ├── capture-screenshot.ts  # Screenshot via Chrome DevTools Protocol
 │   └── last-used-tab.ts       # Tab history tracking (two-element queue)
-├── components/
+├── components/                # Options page components, e.g.:
 │   ├── CodeEditor.vue         # CodeMirror 6 wrapper with One Dark theme
 │   ├── SearchSelect.vue       # Autocomplete dropdown with grouped options + sublabel support
-│   └── ShortcutRecorder.vue   # Keyboard recorder (captures combos via e.code, multi-key sequences)
-├── packs/                     # 9 curated shortcut pack collections
-│   ├── index.ts               # ShortcutPack interface + ALL_PACKS array
-│   ├── vim.ts, emacs.ts, youtube.ts, productivity.ts, developer.ts,
-│   │   reading.ts, tab-manager.ts, keyboard-power.ts, media-control.ts
-└── utils/
-    ├── actions-registry.ts    # Action definitions, 11 categories, metadata (168 lines)
+│   ├── ShortcutRecorder.vue   # Keyboard recorder (captures combos via e.code, multi-key sequences)
+│   └── PacksTab.vue, ImportTab.vue, ExportTab.vue, OnboardingWizard.vue, ...
+├── composables/               # Options page state and logic (useShortcuts, useGroups, usePacks,
+│                              #   useCommunityPacks, useImportExport, useUndoRedo, ...)
+├── packs/
+│   └── index.ts               # ShortcutPack interface + ALL_PACKS (imports packs/official/*.json)
+└── utils/                     # Pure helpers, e.g.:
+    ├── actions-registry.ts    # Action definitions, categories, metadata
     ├── content-logic.ts       # Pure functions: fetchConfig, shouldStopCallback
     ├── execute-script.ts      # chrome.scripting.executeScript wrapper + showPageToast
+    ├── feature-flags.ts       # Feature flags for options/popup (default off, localStorage override)
     ├── fetch-userscript.ts    # Greasyfork/OpenUserJS URL resolution + metadata parsing
-    ├── js-snippets.ts         # 25 curated JS snippets in 5 categories (also registered as actions)
-    ├── shortcut-conflicts.ts  # Platform-aware browser default conflict detection (226 lines)
-    ├── storage.ts             # Cloud sync abstraction (sync -> local fallback, 111 lines)
+    ├── js-snippets.ts         # Curated JS snippets (also registered as actions)
+    ├── shortcut-conflicts.ts  # Platform-aware browser default conflict detection
+    ├── storage.ts             # Cloud sync abstraction (sync -> local fallback)
     ├── test-javascript.ts     # chrome.debugger-based JS execution (CSP-proof)
     └── url-matching.ts        # globToRegex, isAllowedSite, KeySetting interface
 
-site/                          # shortkeys.app (Netlify-deployed)
-├── index.html                 # Community landing page with pack browser (860 lines)
-├── welcome.html               # "Welcome to v5" page (auto-opens on install/upgrade)
-├── share.html                 # Share link renderer (import via externally_connectable)
-└── catalog.json               # Generated from packs (npm run build:site), gitignored
+packs/                         # Shortcut pack data (JSON), see packs/README.md
+├── official/                  # Built-in packs (vim.json, emacs.json, youtube.json, ...)
+└── community/                 # User-contributed packs, published as shortkeys.app/community.json
+
+site/                          # shortkeys.app (Astro, Netlify-deployed)
+├── astro.config.mjs
+├── src/pages/                 # index, packs, docs, share, welcome (.astro)
+└── public/                    # Static assets; catalog.json + community.json are generated here
 
 scripts/
-└── build-catalog.ts           # Generates catalog.json from pack data
+├── build-catalog.ts           # Generates site/public/catalog.json + community.json from packs/
+└── visual-review.ts           # Builds the extension and screenshots popup/options
 
-tests/                         # 14 test files, 416+ tests
+tests/                         # Vitest unit/integration tests (*.test.ts)
+e2e/                           # Playwright/Selenium end-to-end tests
 ```
 
 ## Key architectural decisions
@@ -90,7 +97,7 @@ When shortcuts are saved, `storage.onChanged` fires -> background broadcasts `re
 Shortcuts have an optional `group` field. Ungrouped shortcuts show under "My Shortcuts" (the DEFAULT_GROUP constant). Groups support collapse, rename, bulk enable/disable, delete, and per-group sharing.
 
 ### Shortcut packs
-Packs are TypeScript files in `src/packs/`. Each exports a `ShortcutPack` object. When imported, all shortcuts get the pack name as their `group` field. Don't create packs that duplicate shortcuts built into websites (e.g. Gmail, Reddit, GitHub already have their own shortcuts).
+Pack data is JSON in `packs/`, not TypeScript (format in `packs/README.md`). Official packs live in `packs/official/*.json`; `src/packs/index.ts` imports each one into `ALL_PACKS` (typed as `ShortcutPack`), so a new official pack must also be added there. Community packs live in `packs/community/*.json`; `scripts/build-catalog.ts` (`npm run build:site`) bundles them into `community.json` on shortkeys.app, which the options page fetches at runtime (`useCommunityPacks`). When imported, all shortcuts get the pack name as their `group` field. Don't create packs that duplicate shortcuts built into websites (e.g. Gmail, Reddit, GitHub already have their own shortcuts).
 
 ### Share system
 - Export tab has a "Share Link" button that generates `shortkeys.app/share#<base64>`
