@@ -1,8 +1,11 @@
 import { describe, it, expect } from 'vitest'
-import { readdirSync, readFileSync } from 'fs'
-import { resolve, dirname } from 'path'
+import { readdirSync, readFileSync, mkdtempSync, writeFileSync, rmSync } from 'fs'
+import { tmpdir } from 'os'
+import { resolve, dirname, join } from 'path'
 import { fileURLToPath } from 'url'
 import { getAllActionValues } from '../src/utils/actions-registry'
+import { ALL_PACKS } from '../src/packs'
+import { buildCatalog, buildCommunityCatalog } from '../scripts/build-catalog'
 
 const __dirname = dirname(fileURLToPath(import.meta.url))
 const communityDir = resolve(__dirname, '../packs/community')
@@ -18,20 +21,6 @@ interface CommunityPackJson {
     label?: string
     code?: string
   }>
-}
-
-// Same palette used in build-catalog.ts
-const COLOR_PALETTE = [
-  '#4361ee', '#7c3aed', '#0891b2', '#059669', '#d97706',
-  '#dc2626', '#db2777', '#6366f1', '#0284c7', '#16a34a',
-]
-
-function hashString(str: string): number {
-  let hash = 0
-  for (let i = 0; i < str.length; i++) {
-    hash = ((hash << 5) - hash + str.charCodeAt(i)) | 0
-  }
-  return Math.abs(hash)
 }
 
 function loadCommunityPacks(): Array<CommunityPackJson & { _file: string }> {
@@ -169,94 +158,78 @@ describe('community pack JSON validation', () => {
 })
 
 describe('community pack build script', () => {
-  it('generates valid community.json from pack files', () => {
-    const files = readdirSync(communityDir).filter((f) => f.endsWith('.json'))
-    const packs = files.map((file) => {
-      const raw = readFileSync(resolve(communityDir, file), 'utf-8')
-      const pack: CommunityPackJson = JSON.parse(raw)
-      const id = `community-${file.replace(/\.json$/, '')}`
-      const color = COLOR_PALETTE[hashString(pack.name) % COLOR_PALETTE.length]
-      return {
-        id,
-        name: pack.name,
-        icon: pack.icon,
-        description: pack.description,
-        color,
-        author: pack.author,
-        shortcutCount: pack.shortcuts.length,
-        hasJavaScript: pack.shortcuts.some((s) => s.action === 'javascript'),
-        shortcuts: pack.shortcuts.map((s) => ({
-          key: s.key,
-          action: s.action,
-          label: s.label || s.action,
-        })),
-        fullShortcuts: pack.shortcuts,
-      }
-    })
+  const files = readdirSync(communityDir).filter((f) => f.endsWith('.json'))
+  const catalog = buildCommunityCatalog()
+  const byId = (id: string) => catalog.packs.find((p) => p.id === id)!
 
-    const catalog = {
-      version: 1,
-      updated: new Date().toISOString(),
-      packs,
-    }
-
-    // Validate catalog structure
+  it('generates one entry per community pack file', () => {
     expect(catalog.version).toBe(1)
-    expect(catalog.updated).toBeTruthy()
-    expect(catalog.packs.length).toBe(files.length)
-
-    for (const pack of catalog.packs) {
-      expect(pack.id).toBeTruthy()
-      expect(pack.id).toMatch(/^community-/)
-      expect(pack.name).toBeTruthy()
-      expect(pack.color).toMatch(/^#[0-9a-fA-F]{6}$/)
-      expect(pack.shortcutCount).toBeGreaterThan(0)
-      expect(typeof pack.hasJavaScript).toBe('boolean')
-      expect(Array.isArray(pack.shortcuts)).toBe(true)
-      expect(Array.isArray(pack.fullShortcuts)).toBe(true)
-      expect(pack.shortcuts.length).toBe(pack.shortcutCount)
-      expect(pack.fullShortcuts.length).toBe(pack.shortcutCount)
-    }
+    expect(Number.isNaN(Date.parse(catalog.updated))).toBe(false)
+    expect(catalog.packs.map((p) => p.id).sort()).toEqual(
+      files.map((f) => `community-${f.replace(/\.json$/, '')}`).sort(),
+    )
   })
 
-  it('community pack shortcutCount matches actual shortcuts', () => {
-    const packs = loadCommunityPacks()
-    for (const pack of packs) {
-      const generated = {
-        shortcutCount: pack.shortcuts.length,
-        shortcuts: pack.shortcuts,
-      }
-      expect(generated.shortcutCount).toBe(generated.shortcuts.length)
-    }
-  })
-
-  it('hasJavaScript is set correctly', () => {
-    const packs = loadCommunityPacks()
-    for (const pack of packs) {
-      const hasJs = pack.shortcuts.some((s) => s.action === 'javascript')
-      const generated = {
-        hasJavaScript: pack.shortcuts.some((s) => s.action === 'javascript'),
-      }
-      expect(generated.hasJavaScript).toBe(hasJs)
-    }
-  })
-
-  it('auto-generated IDs are deterministic from filename', () => {
-    const files = readdirSync(communityDir).filter((f) => f.endsWith('.json'))
+  it('copies metadata and counts shortcuts from the source file', () => {
     for (const file of files) {
-      const expected = `community-${file.replace(/\.json$/, '')}`
-      expect(expected).toMatch(/^community-[a-z0-9-]+$/)
+      const source: CommunityPackJson = JSON.parse(readFileSync(resolve(communityDir, file), 'utf-8'))
+      const pack = byId(`community-${file.replace(/\.json$/, '')}`)
+      expect(pack.name).toBe(source.name)
+      expect(pack.icon).toBe(source.icon)
+      expect(pack.description).toBe(source.description)
+      expect(pack.author).toBe(source.author)
+      expect(pack.shortcutCount).toBe(source.shortcuts.length)
+      expect(pack.fullShortcuts).toEqual(source.shortcuts)
+      expect(pack.shortcuts.map((s) => s.key)).toEqual(source.shortcuts.map((s) => s.key))
     }
   })
 
-  it('auto-generated colors are valid hex and deterministic', () => {
-    const packs = loadCommunityPacks()
-    for (const pack of packs) {
-      const color = COLOR_PALETTE[hashString(pack.name) % COLOR_PALETTE.length]
-      expect(color).toMatch(/^#[0-9a-fA-F]{6}$/)
-      // Running twice should produce same result
-      const color2 = COLOR_PALETTE[hashString(pack.name) % COLOR_PALETTE.length]
-      expect(color).toBe(color2)
+  it('sets hasJavaScript only for packs with javascript actions', () => {
+    expect(byId('community-onepagecrm').hasJavaScript).toBe(true)
+    expect(byId('community-focus-mode').hasJavaScript).toBe(false)
+  })
+
+  it('assigns a deterministic hex color', () => {
+    const again = buildCommunityCatalog()
+    for (const pack of catalog.packs) {
+      expect(pack.color).toMatch(/^#[0-9a-fA-F]{6}$/)
+      expect(again.packs.find((p) => p.id === pack.id)!.color).toBe(pack.color)
+    }
+  })
+
+  it('falls back to the action name when a shortcut has no label', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'community-packs-'))
+    try {
+      writeFileSync(join(dir, 'no-labels.json'), JSON.stringify({
+        name: 'No labels', icon: 'x', description: 'd', author: 'a',
+        shortcuts: [
+          { key: 'a', action: 'scrolldown' },
+          { key: 'b', action: 'scrollup', label: 'Up' },
+        ],
+      }))
+      writeFileSync(join(dir, 'ignored.txt'), 'not a pack')
+      const result = buildCommunityCatalog(dir)
+      expect(result.packs).toHaveLength(1)
+      expect(result.packs[0].id).toBe('community-no-labels')
+      expect(result.packs[0].shortcuts).toEqual([
+        { key: 'a', action: 'scrolldown', label: 'scrolldown' },
+        { key: 'b', action: 'scrollup', label: 'Up' },
+      ])
+    } finally {
+      rmSync(dir, { recursive: true, force: true })
+    }
+  })
+})
+
+describe('built-in pack catalog', () => {
+  it('includes every built-in pack with its shortcut count', () => {
+    const catalog = buildCatalog()
+    expect(catalog.version).toBe(1)
+    expect(catalog.packs.map((p) => p.id)).toEqual(ALL_PACKS.map((p) => p.id))
+    for (const [i, pack] of catalog.packs.entries()) {
+      expect(pack.shortcutCount).toBe(ALL_PACKS[i].shortcuts.length)
+      expect(pack.fullShortcuts).toBe(ALL_PACKS[i].shortcuts)
+      expect(pack.shortcuts.every((s) => s.label)).toBe(true)
     }
   })
 })
