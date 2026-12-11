@@ -5,6 +5,7 @@ import { handleAction } from '@/actions/action-handlers'
 import { showPageToast } from '@/utils/execute-script'
 import { initLastUsedTabTracking } from '@/actions/last-used-tab'
 import { loadKeys, saveKeys, migrateLocalToSync, onKeysChanged, loadGroupSettings } from '@/utils/storage'
+import { importSharedShortcuts } from '@/utils/import-shortcuts'
 import { trackUsage, loadUsageData } from '@/utils/usage-tracking'
 import { IS_FIREFOX } from '@/utils/firefox-consent'
 import {
@@ -244,14 +245,7 @@ export default defineBackground(() => {
   // Handle imports from shortkeys.app share links
   chrome.runtime.onMessageExternal.addListener((message, _sender, sendResponse) => {
     if (message.action === 'importShortcuts' && Array.isArray(message.shortcuts)) {
-      ;(async () => {
-        const raw = await loadKeys()
-        const existing = JSON.parse(raw || '[]')
-        const newShortcuts = message.shortcuts.map((s: any) => ({ ...s, id: s.id || uuid() }))
-        const merged = existing.concat(newShortcuts)
-        await saveKeys(merged)
-        sendResponse({ success: true, count: newShortcuts.length })
-      })()
+      void importSharedShortcuts(message.shortcuts, { loadKeys, saveKeys }).then(sendResponse)
       return true
     }
   })
