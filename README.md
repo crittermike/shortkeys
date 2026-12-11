@@ -123,7 +123,7 @@ npm run build:firefox  # Firefox 153+ → .output/firefox-mv3/
 npm run dev            # Chrome dev mode with hot reload
 npm run dev:firefox    # Firefox dev mode
 npm run typecheck      # TypeScript and Vue checks
-npm test               # Run all tests (722 tests across 25 files)
+npm test               # Run all tests (1,400+ tests)
 npm run test:watch     # Watch mode
 npm run test:coverage  # With coverage report
 ```
@@ -139,12 +139,13 @@ src/
 │   └── popup/               # Command palette popup
 ├── actions/                 # Action handlers and helpers
 ├── components/              # Vue components (CodeEditor, SearchSelect, ShortcutRecorder)
-├── composables/             # Vue composables (useShortcuts)
-├── packs/                   # 9 curated shortcut pack collections
+├── composables/             # Vue composables (shortcuts, groups, macros, undo/redo, and more)
+├── packs/                   # Pack registry (loads the curated packs from packs/official/)
 └── utils/                   # Storage, URL matching, conflict detection, JS snippets
 
+packs/                       # Curated (official/) and community shortcut packs as JSON
 site/                        # shortkeys.app (Astro SSG, deployed to Netlify)
-tests/                       # 722 tests across 25 files
+tests/                       # Vitest unit and integration tests (1,400+)
 marketing/                   # Store listing copy, screenshot plans, promo assets
 ```
 
@@ -153,7 +154,7 @@ marketing/                   # Store listing copy, screenshot plans, promo asset
 - **WXT** - Vite-based browser extension framework
 - **Vue 3** - Composition API with `<script setup>`
 - **TypeScript** throughout
-- **Vitest** - 722 tests across 25 files
+- **Vitest** - 1,400+ unit and integration tests
 - **Mousetrap** - keyboard shortcut detection
 - **CodeMirror 6** - JavaScript editor with syntax highlighting
 - **Astro** - community website (shortkeys.app)
