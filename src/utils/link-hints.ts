@@ -97,17 +97,17 @@ export function activateLinkHints(openInNewTab: boolean = false): void {
   document.documentElement.appendChild(container)
 
   // Capture keystrokes
-  const listener = (e: KeyboardEvent) => onKeydown(e)
-  state = {
+  const hintState: HintState = {
     hints,
     typed: '',
     openInNewTab,
     container,
-    keydownListener: listener,
+    keydownListener: (e: KeyboardEvent) => onKeydown(e, hintState),
   }
+  state = hintState
 
   // Use capture phase so we intercept before Mousetrap or the page
-  document.addEventListener('keydown', listener, true)
+  document.addEventListener('keydown', hintState.keydownListener, true)
 }
 
 /** Deactivate link hint mode and clean up. */
@@ -263,9 +263,7 @@ function createHintOverlay(label: string, target: HTMLElement): HTMLElement | nu
 // Keystroke handling
 // ---------------------------------------------------------------------------
 
-function onKeydown(e: KeyboardEvent): void {
-  if (!state) return
-
+function onKeydown(e: KeyboardEvent, hintState: HintState): void {
   // Always prevent default & stop propagation so the page and Mousetrap don't react
   e.preventDefault()
   e.stopPropagation()
@@ -277,9 +275,9 @@ function onKeydown(e: KeyboardEvent): void {
   }
 
   if (e.key === 'Backspace') {
-    if (state.typed.length > 0) {
-      state.typed = state.typed.slice(0, -1)
-      updateHintVisibility()
+    if (hintState.typed.length > 0) {
+      hintState.typed = hintState.typed.slice(0, -1)
+      updateHintVisibility(hintState)
     }
     return
   }
@@ -295,28 +293,26 @@ function onKeydown(e: KeyboardEvent): void {
     return
   }
 
-  state.typed += char
-  updateHintVisibility()
+  hintState.typed += char
+  updateHintVisibility(hintState)
 
   // Check for exact match
-  const match = state.hints.get(state.typed)
+  const match = hintState.hints.get(hintState.typed)
   if (match) {
     const { target } = match
-    const openInNewTab = state.openInNewTab
+    const openInNewTab = hintState.openInNewTab
     deactivateLinkHints()
     activateTarget(target, openInNewTab)
   }
 }
 
-function updateHintVisibility(): void {
-  if (!state) return
-
-  for (const [label, { overlay }] of state.hints) {
-    if (label.startsWith(state.typed)) {
+function updateHintVisibility(hintState: HintState): void {
+  for (const [label, { overlay }] of hintState.hints) {
+    if (label.startsWith(hintState.typed)) {
       overlay.style.display = ''
       // Highlight matched portion
-      const matchedPart = label.slice(0, state.typed.length)
-      const remainingPart = label.slice(state.typed.length)
+      const matchedPart = label.slice(0, hintState.typed.length)
+      const remainingPart = label.slice(hintState.typed.length)
       overlay.innerHTML = `<span style="opacity:0.5">${escapeHtml(matchedPart)}</span>${escapeHtml(remainingPart)}`
     } else {
       overlay.style.display = 'none'
