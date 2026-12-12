@@ -6,6 +6,8 @@ import { ACTION_CATEGORIES, getActionDescription, getActionLabel } from '@/utils
 import { formatBrowserConflictMessage, getBrowserConflict } from '@/utils/shortcut-conflicts'
 import { ALL_PACKS } from '@/packs'
 import type { ShortcutPack } from '@/packs'
+import { isFeatureEnabled } from '@/utils/feature-flags'
+import { switchAttrs } from '@/utils/options-aria'
 
 export interface OnboardingShortcutPayload {
   key: string
@@ -20,6 +22,8 @@ const emit = defineEmits<{
   (e: 'finish', payload: { shortcuts: OnboardingShortcutPayload[]; packs: ShortcutPack[] }): void
   (e: 'skip'): void
 }>()
+
+const ariaSwitches = isFeatureEnabled('options-aria-switches')
 
 interface Draft {
   key: string
@@ -380,7 +384,7 @@ const skip = () => {
                 </div>
                 <div class="toggle-row-inline">
                   <span class="toggle-label-sm">Active in form inputs</span>
-                  <button :class="['toggle', { on: currentDraft.activeInInputs }]" @click="currentDraft.activeInInputs = !currentDraft.activeInInputs" type="button">
+                  <button :class="['toggle', { on: currentDraft.activeInInputs }]" @click="currentDraft.activeInInputs = !currentDraft.activeInInputs" type="button" v-bind="switchAttrs(ariaSwitches, 'Active in form inputs', !!currentDraft.activeInInputs)">
                     <span class="toggle-knob"></span>
                   </button>
                 </div>

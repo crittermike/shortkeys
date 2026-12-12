@@ -11,12 +11,15 @@ import { useJsTools } from '@/composables/useJsTools'
 import { IS_FIREFOX } from '@/utils/firefox-consent'
 import { hasCustomScripts, installFirefoxScript, removeFirefoxScript, isFirefoxScriptInstalled } from '@/utils/firefox-user-scripts'
 import { useToast } from '@/composables/useToast'
+import { isFeatureEnabled } from '@/utils/feature-flags'
+import { switchAttrs } from '@/utils/options-aria'
 
 const props = defineProps<{
   index: number
 }>()
 
 const { keys, saveShortcuts } = useShortcuts()
+const ariaSwitches = isFeatureEnabled('options-aria-switches')
 const { showSnack } = useToast()
 const scriptInstalled = ref(false)
 const scriptPresent = ref(false)
@@ -222,7 +225,7 @@ const {
       </div>
       <div class="toggle-row-inline">
         <span class="toggle-label-sm">Active in form inputs</span>
-        <button :class="['toggle', { on: keys[index].activeInInputs }]" @click="keys[index].activeInInputs = !keys[index].activeInInputs" type="button">
+        <button :class="['toggle', { on: keys[index].activeInInputs }]" @click="keys[index].activeInInputs = !keys[index].activeInInputs" type="button" v-bind="switchAttrs(ariaSwitches, 'Active in form inputs', !!keys[index].activeInInputs)">
           <span class="toggle-knob"></span>
         </button>
       </div>

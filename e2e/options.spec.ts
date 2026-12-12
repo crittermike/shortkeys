@@ -315,4 +315,25 @@ test.describe('Options Page', () => {
     await clear.click()
     await expect(page.locator('.search-input')).toHaveValue('')
   })
+
+  test('toggle switches expose their name and on/off state when the flag is on', async ({ context, extensionId }) => {
+    const page = await context.newPage()
+    await page.addInitScript(() => {
+      localStorage.setItem('shortkeys-onboarding-done', 'true')
+      localStorage.setItem('shortkeys-flag-options-aria-switches', 'on')
+    })
+    await page.goto(`chrome-extension://${extensionId}/options.html`)
+    await createFirstShortcut(page)
+
+    const enabled = page.getByRole('switch', { name: 'Enable shortcut', exact: true })
+    await expect(enabled).toHaveAttribute('aria-checked', 'true')
+    await enabled.click()
+    await expect(enabled).toHaveAttribute('aria-checked', 'false')
+
+    await page.locator('.shortcut-actions .btn-icon').first().click()
+    const inInputs = page.getByRole('switch', { name: 'Active in form inputs' })
+    await expect(inInputs).toHaveAttribute('aria-checked', 'false')
+    await inInputs.click()
+    await expect(inInputs).toHaveAttribute('aria-checked', 'true')
+  })
 })
