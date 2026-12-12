@@ -29,7 +29,7 @@
   "devDependencies": {
     "@mdi/font": "^7.4.47",
     "@playwright/test": "^1.65.2",
-    "@types/chrome": "^0.3.9",
+    "@types/chrome": "^0.3.10",
     "@types/mousetrap": "^1.6.15",
     "@types/node": "^22.20.7",
     "@types/selenium-webdriver": "^4.35.7",
