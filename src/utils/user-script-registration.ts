@@ -29,6 +29,9 @@ export async function syncUserScript(api: UserScriptsApi, keys: any[]): Promise<
       }, '{') + '}'
 
     // Serialized via toString(); `var handlers` must stay function-scoped in the generated code.
+    // It only runs after serialization, so v8 can't map its coverage back here; the eval-based
+    // tests in tests/user-script-registration.test.ts cover it.
+    /* v8 ignore start */
     function registerHandlers() {
       document.addEventListener('shortkeys_js_run', function (e: any) {
         if (handlers[e.detail]) {
@@ -36,6 +39,7 @@ export async function syncUserScript(api: UserScriptsApi, keys: any[]): Promise<
         }
       })
     }
+    /* v8 ignore stop */
 
     const scripts = [
       {
