@@ -347,7 +347,8 @@ test.describe('Options Page', () => {
     await createFirstShortcut(page)
     await page.locator('.ss-trigger').first().click()
     await page.locator('.ss-option', { hasText: 'New tab' }).first().click()
-    await expect(page.locator('.btn-primary', { hasText: 'Save shortcuts' })).toBeVisible()
+    await page.locator('.btn-primary', { hasText: 'Save shortcuts' }).click()
+    await expect(page.locator('.btn-primary', { hasText: 'Save shortcuts' })).toBeHidden()
 
     await page.locator('.group-name').first().dblclick()
     const rename = page.locator('.group-name-input')
