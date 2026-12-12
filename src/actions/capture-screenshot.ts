@@ -1,4 +1,4 @@
-import { executeScript } from '../utils/execute-script'
+import { executeScript, showPageToast } from '../utils/execute-script'
 
 const MAX_HEIGHT = 16348
 const PROTOCOL_VERSION = '1.3'
@@ -32,6 +32,12 @@ async function downloadBase64File(filename: string, data: string): Promise<void>
 export default async function captureScreenshot(
   { fullsize = false, force = false } = {},
 ): Promise<void> {
+  // Firefox builds don't request the debugger permission, so the API is absent there.
+  if (!browser.debugger) {
+    await showPageToast("Screenshots aren't supported in this browser")
+    return
+  }
+
   const [tab] = await browser.tabs.query({ currentWindow: true, active: true })
   const { id: tabId, url, height: defaultHeight, width } = tab
 

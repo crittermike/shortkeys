@@ -5,8 +5,11 @@ import { handleAction } from '@/actions/action-handlers'
 import { showPageToast } from '@/utils/execute-script'
 import { initLastUsedTabTracking } from '@/actions/last-used-tab'
 import { loadKeys, saveKeys, migrateLocalToSync, onKeysChanged, loadGroupSettings } from '@/utils/storage'
+import { importSharedShortcuts } from '@/utils/import-shortcuts'
+import { getKeysForUrl } from '@/utils/get-keys'
 import { trackUsage, loadUsageData } from '@/utils/usage-tracking'
 import { IS_FIREFOX } from '@/utils/firefox-consent'
+import { syncUserScript } from '@/utils/user-script-registration'
 import {
   initReviewPromptState,
   loadReviewPromptState,
@@ -14,8 +17,6 @@ import {
   daysSinceInstall,
   REVIEW_URL,
 } from '@/utils/review-prompt'
-
-declare var handlers: Record<string, () => void>
 
 export default defineBackground(() => {
   initLastUsedTabTracking()
@@ -42,45 +43,7 @@ export default defineBackground(() => {
     if (!chrome.userScripts) return
 
     const raw = await loadKeys()
-    const keys = JSON.parse(raw || '[]')
-    const jsActions = keys.filter((k: any) => k.action === 'javascript')
-
-    if (jsActions.length === 0) return
-
-    const handlersObj =
-      jsActions.reduce((acc: string, cur: any) => {
-        acc += JSON.stringify(cur.id) + ':'
-        acc += 'function() {' + cur.code + '},'
-        return acc
-      }, '{') + '}'
-
-    function registerHandlers() {
-      document.addEventListener('shortkeys_js_run', function (e: any) {
-        if (handlers[e.detail]) {
-          handlers[e.detail]()
-        }
-      })
-    }
-
-    try {
-      const existingScripts = await chrome.userScripts.getScripts({ ids: ['shortkeys-actions'] })
-      const scripts = [
-        {
-          id: 'shortkeys-actions',
-          matches: ['*://*/*'] as string[],
-          world: 'MAIN' as const,
-          js: [{ code: `(function(){var handlers = ${handlersObj};\n(${registerHandlers.toString()})();})();` }],
-        },
-      ]
-
-      if (existingScripts.length) {
-        await chrome.userScripts.update(scripts)
-      } else {
-        await chrome.userScripts.register(scripts)
-      }
-    } catch (e) {
-      // User hasn't enabled "Allow User Scripts" — silently ignore
-    }
+    await syncUserScript(chrome.userScripts, JSON.parse(raw || '[]'))
   }
 
   onKeysChanged(() => {
@@ -192,29 +155,10 @@ export default defineBackground(() => {
     }
 
     if (action === 'getKeys') {
-      ;(async () => {
-        const currentUrl = request.url
-        const raw = await loadKeys()
-        if (!raw) {
-          chrome.notifications.create('settingsNotification', {
-            type: 'basic',
-            iconUrl: '/images/icon_128.png',
-            title: 'Shortkeys upgraded',
-            message: 'Action needed: re-save your shortcuts to continue using them.',
-            requireInteraction: true,
-            buttons: [{ title: 'Open and re-save settings' }],
-          })
-          sendResponse([])
-          return
-        }
-
-        const keys = JSON.parse(raw)
-        const groupSettingsData = await loadGroupSettings()
-        const allowedKeys = keys.filter((key: any) =>
-          isShortcutAvailable(key, currentUrl, groupSettingsData)
-        )
-        sendResponse(allowedKeys)
-      })()
+      getKeysForUrl(request.url).then(sendResponse, (error) => {
+        console.error('[Shortkeys] Failed to load shortcuts:', error)
+        sendResponse([])
+      })
       return true
     }
 
@@ -233,9 +177,6 @@ export default defineBackground(() => {
   })
 
   chrome.notifications.onButtonClicked.addListener((notificationId, buttonIndex) => {
-    if (notificationId === 'settingsNotification' && buttonIndex === 0) {
-      chrome.runtime.openOptionsPage()
-    }
     if (notificationId === 'reviewPrompt' && buttonIndex === 0) {
       chrome.tabs.create({ url: REVIEW_URL })
     }
@@ -244,14 +185,7 @@ export default defineBackground(() => {
   // Handle imports from shortkeys.app share links
   chrome.runtime.onMessageExternal.addListener((message, _sender, sendResponse) => {
     if (message.action === 'importShortcuts' && Array.isArray(message.shortcuts)) {
-      ;(async () => {
-        const raw = await loadKeys()
-        const existing = JSON.parse(raw || '[]')
-        const newShortcuts = message.shortcuts.map((s: any) => ({ ...s, id: s.id || uuid() }))
-        const merged = existing.concat(newShortcuts)
-        await saveKeys(merged)
-        sendResponse({ success: true, count: newShortcuts.length })
-      })()
+      void importSharedShortcuts(message.shortcuts, { loadKeys, saveKeys }).then(sendResponse)
       return true
     }
   })

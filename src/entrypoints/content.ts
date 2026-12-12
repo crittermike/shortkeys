@@ -5,6 +5,7 @@ import { activateLinkHints, deactivateLinkHints, isLinkHintModeActive } from '@/
 import type { KeySetting } from '@/utils/url-matching'
 import { IS_FIREFOX } from '@/utils/firefox-consent'
 import { createCaptureMousetrap } from '@/utils/capture-mousetrap'
+import { formatKeyParts } from '@/utils/format-key'
 
 export default defineContentScript({
   matches: ['<all_urls>', 'file:///*'],
@@ -107,6 +108,7 @@ export default defineContentScript({
       e: KeyboardEvent,
       element: HTMLElement,
       combo: string,
+      sequence?: string,
     ) {
       // When link hint mode is active, block all Mousetrap bindings so the
       // hint keystroke handler gets the events instead.
@@ -114,7 +116,7 @@ export default defineContentScript({
       // Capture-phase listening runs before the extension overlays' own key handlers.
       if (element.closest?.('#__shortkeys-editurl')) return true
       if (e.key === 'Escape' && document.getElementById('__shortkeys-cheatsheet')) return true
-      return shouldStopCallback(element, combo, keys)
+      return shouldStopCallback(element, combo, keys, sequence)
     }
 
     function toggleCheatSheet() {
@@ -170,9 +172,20 @@ export default defineContentScript({
           label.textContent = k.label || actionLabels[k.action] || k.action
           const kbd = document.createElement('span')
           Object.assign(kbd.style, { flexShrink: '0' })
-          kbd.innerHTML = k.key.split('+').map((p) =>
-            `<span style="display:inline-block;padding:2px 7px;background:#475569;border-radius:5px;font-size:11px;font-family:SF Mono,Menlo,monospace;color:#f1f5f9;margin-left:3px;text-transform:capitalize">${p}</span>`
-          ).join('')
+          formatKeyParts(k.key).forEach((step, si) => {
+            if (si > 0) {
+              const sep = document.createElement('span')
+              Object.assign(sep.style, { fontSize: '11px', color: '#94a3b8', marginLeft: '5px', marginRight: '2px' })
+              sep.textContent = 'then'
+              kbd.appendChild(sep)
+            }
+            for (const p of step) {
+              const chip = document.createElement('span')
+              chip.style.cssText = 'display:inline-block;padding:2px 7px;background:#475569;border-radius:5px;font-size:11px;font-family:SF Mono,Menlo,monospace;color:#f1f5f9;margin-left:3px;text-transform:capitalize'
+              chip.textContent = p
+              kbd.appendChild(chip)
+            }
+          })
           row.appendChild(label)
           row.appendChild(kbd)
           grid.appendChild(row)

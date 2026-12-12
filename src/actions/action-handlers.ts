@@ -92,12 +92,12 @@ async function updateTabGroupCollapsed(groupId: number, collapsed: boolean): Pro
   return 'failed'
 }
 
-function showTabGroupCollapseError(result: 'saved' | 'failed', collapsed: boolean): void {
+function showTabGroupCollapseError(result: 'saved' | 'failed'): void {
   if (result === 'saved') {
     showPageToast('Chrome cannot change saved tab groups')
     return
   }
-  showPageToast(collapsed ? 'Chrome could not collapse this tab group' : 'Chrome could not expand this tab group')
+  showPageToast('Chrome could not collapse this tab group')
 }
 
 /**
@@ -368,7 +368,7 @@ const actionHandlers: Record<string, ActionHandler> = {
     if (result === 'success') {
       showPageToast('✓ Group collapsed')
     } else {
-      showTabGroupCollapseError(result, true)
+      showTabGroupCollapseError(result)
     }
     return true
   },

@@ -34,6 +34,15 @@ describe('fetchConfig', () => {
     const result = fetchConfig(dupes, 'ctrl+b')
     expect(result.action).toBe('second')
   })
+
+  it('matches stored keys case-insensitively', () => {
+    const mixed = [{ key: 'Ctrl+B', action: 'top', activeInInputs: true }]
+    expect(fetchConfig(mixed, 'ctrl+b')).toEqual(mixed[0])
+  })
+
+  it('ignores shortcuts with no key', () => {
+    expect(fetchConfig([{ action: 'top' }], 'ctrl+b')).toBe(false)
+  })
 })
 
 describe('shouldStopCallback', () => {
@@ -126,6 +135,30 @@ describe('shouldStopCallback', () => {
     it('does not stop in contentEditable elements', () => {
       const el = makeElement('DIV', { isContentEditable: true })
       expect(shouldStopCallback(el, 'ctrl+shift+l', keys)).toBe(false)
+    })
+  })
+
+  describe('multi-key sequences', () => {
+    const seqKeys = [
+      { key: 'g i', action: 'top', activeInInputs: true },
+      { key: 'g o', action: 'bottom', activeInInputs: false },
+      { key: 'i', action: 'reload', activeInInputs: false },
+    ]
+
+    it('does not stop a sequence active in inputs at any step', () => {
+      const el = makeElement('TEXTAREA')
+      expect(shouldStopCallback(el, 'g', seqKeys, 'g i')).toBe(false)
+      expect(shouldStopCallback(el, 'i', seqKeys, 'g i')).toBe(false)
+    })
+
+    it('stops a sequence not active in inputs', () => {
+      const el = makeElement('INPUT')
+      expect(shouldStopCallback(el, 'o', seqKeys, 'g o')).toBe(true)
+    })
+
+    it('uses the single key config when no sequence is given', () => {
+      const el = makeElement('INPUT')
+      expect(shouldStopCallback(el, 'i', seqKeys)).toBe(true)
     })
   })
 
@@ -244,5 +277,13 @@ describe('issue #663 regression: ctrl+shift+c should not match shift+c', () => {
     expect(fetchConfig(keys, 'shift+k')).toBe(false)
     expect(fetchConfig(keys, 'k')).toBe(false)
     expect(fetchConfig(keys, 'ctrl+shift+k')).toBeTruthy()
+  })
+})
+
+describe('issue #1350: active in inputs with uppercase stored keys', () => {
+  it('does not stop a mixed-case shortcut that is active in inputs', () => {
+    const el = { tagName: 'INPUT', classList: { contains: () => false }, getAttribute: () => null }
+    const keys = [{ key: 'Ctrl+B', action: 'top', activeInInputs: true }]
+    expect(shouldStopCallback(el, 'ctrl+b', keys)).toBe(false)
   })
 })
