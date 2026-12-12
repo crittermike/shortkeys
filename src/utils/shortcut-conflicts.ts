@@ -188,7 +188,7 @@ export function getSitePatterns(shortcut: KeySetting): string[] | null {
     : shortcut.sites
       ? shortcut.sites.split('\n')
       : []
-  const filtered = patterns.filter(Boolean)
+  const filtered = patterns.map(p => p?.trim()).filter(Boolean)
   // Has site filter but no actual patterns = applies everywhere (vacuous filter)
   if (filtered.length === 0) {
     return null

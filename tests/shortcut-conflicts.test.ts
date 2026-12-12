@@ -379,6 +379,12 @@ describe('getSitePatterns', () => {
     const result = getSitePatterns({ key: 'a', action: 'newtab', blacklist: true, sitesArray: ['*gmail.com*', '', '*github.com*'] })
     expect(result).toEqual(['*gmail.com*', '*github.com*'])
   })
+
+  it('trims patterns and drops whitespace-only lines', () => {
+    expect(getSitePatterns({ key: 'a', action: 'newtab', blacklist: true, sites: ' *gmail.com* \r\n  \n*github.com*' }))
+      .toEqual(['*gmail.com*', '*github.com*'])
+    expect(getSitePatterns({ key: 'a', action: 'newtab', blacklist: true, sitesArray: ['  ', '\t'] })).toBeNull()
+  })
 })
 
 describe('couldSiteFiltersOverlap', () => {

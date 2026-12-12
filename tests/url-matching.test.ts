@@ -143,6 +143,19 @@ describe('isAllowedSite', () => {
     expect(isAllowedSite(key, 'https://example.com')).toBe(true)
   })
 
+  it('ignores surrounding whitespace and blank lines in site patterns', () => {
+    const url = 'https://github.com/x'
+    const allow = { blacklist: 'whitelist', sites: ' *github.com* \r\n   \n\t' }
+    expect(isAllowedSite(allow, url)).toBe(true)
+    expect(isAllowedSite(allow, 'https://other.com')).toBe(false)
+    expect(isAllowedSite({ blacklist: 'whitelist', sitesArray: ['*github.com* ', '  '] }, url)).toBe(true)
+
+    const block = { blacklist: true, sites: '*github.com* \r\n \n' }
+    expect(isAllowedSite(block, url)).toBe(false)
+    expect(isAllowedSite(block, 'https://other.com')).toBe(true)
+    expect(isAllowedSite({ blacklist: true, sitesArray: ['  *github.com*'] }, url)).toBe(false)
+  })
+
   it('handles regex patterns in sitesArray', () => {
     const key = {
       blacklist: true,

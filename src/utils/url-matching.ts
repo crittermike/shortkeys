@@ -89,7 +89,8 @@ export function isAllowedSite(keySetting: KeySetting, url: string): boolean {
   let allowed = (keySetting.blacklist === true || keySetting.blacklist === 'true')
   const sites = keySetting.sitesArray ?? keySetting.sites?.split('\n')
   if (sites) {
-    sites.forEach((site) => {
+    sites.forEach((rawSite) => {
+      const site = rawSite?.trim()
       if (!site) return
       let matches = false
       try { matches = globToRegex(site).test(url) } catch { /* invalid pattern never matches */ }
