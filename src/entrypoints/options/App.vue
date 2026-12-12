@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, onMounted, onUnmounted } from 'vue'
+import { ref, nextTick, onMounted, onUnmounted } from 'vue'
 import { ACTION_CATEGORIES, getActionOptionsForSelect, getAllActionValues } from '@/utils/actions-registry'
 import SearchSelect from '@/components/SearchSelect.vue'
 import ShortcutRecorder from '@/components/ShortcutRecorder.vue'
@@ -29,6 +29,8 @@ import { IS_FIREFOX, requestFirefoxDataConsent, hasFirefoxSiteAccess, requestFir
 import { requestFirefoxUserScripts } from '@/utils/firefox-user-scripts'
 import { isFeatureEnabled } from '@/utils/feature-flags'
 import { isFilterFocusKey } from '@/utils/options-search-keys'
+import { isSaveKey } from '@/utils/options-save-key'
+import { isMacOS } from '@/utils/shortcut-conflicts'
 import { filterClearAttrs, groupCollapseAttrs } from '@/utils/options-aria'
 
 // --- Composables ---
@@ -138,6 +140,8 @@ const completeOnboarding = () => {
 }
 const slashSearch = isFeatureEnabled('options-slash-search')
 const ariaLabels = isFeatureEnabled('options-aria-labels')
+const saveKey = isFeatureEnabled('options-save-key')
+const saveKeyHint = isMacOS() ? '⌘S' : 'Ctrl+S'
 const filterInput = ref<HTMLInputElement | null>(null)
 
 function clearFilter() {
@@ -145,7 +149,23 @@ function clearFilter() {
   filterInput.value?.blur()
 }
 
+async function saveFromKeyboard() {
+  // A group rename is only applied on Enter/blur; commit it and let the dirty watcher run first.
+  if (editingGroupName.value !== null) {
+    finishRenameGroup(editingGroupName.value)
+    await nextTick()
+  }
+  // Group site rules save on blur, which Ctrl+S doesn't trigger.
+  if (expandedGroupSiteFilter.value !== null) await persistGroupSettings()
+  if (dirty.value && keys.value.length > 0 && !showOnboarding.value) saveShortcuts()
+}
+
 function handleKeydown(e: KeyboardEvent) {
+  if (saveKey && isSaveKey(e)) {
+    e.preventDefault()
+    if (!e.repeat) saveFromKeyboard()
+    return
+  }
   if (slashSearch && filterInput.value && isFilterFocusKey(e, activeTab.value === 0)) {
     e.preventDefault()
     filterInput.value.focus()
@@ -588,7 +608,7 @@ onUnmounted(() => {
 
         <Transition name="toast">
           <div v-if="keys.length > 0 && !showOnboarding && dirty" class="action-bar">
-            <button class="btn btn-primary" @click="saveShortcuts">
+            <button class="btn btn-primary" @click="saveShortcuts" :title="saveKey ? `Save shortcuts (${saveKeyHint})` : undefined">
               <i class="mdi mdi-content-save"></i> Save shortcuts
             </button>
           </div>
