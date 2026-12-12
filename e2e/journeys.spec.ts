@@ -257,6 +257,32 @@ test('the cheat sheet lists enabled shortcuts and closes with Escape or a backdr
   await expect(sheet).not.toBeAttached()
 })
 
+test('same-tab link hints open the chosen link in place and Escape cancels them (#1374)', async ({ context, server }) => {
+  await seedChrome(context, [CONTROL, { id: 'hints', key: 'f', action: 'linkhints' }])
+  const page = await openPage(context, server.url('/a'))
+  const overlay = page.locator('[data-shortkeys-hints]')
+  const pagesBefore = context.pages().length
+
+  await page.keyboard.press('f')
+  const hint = overlay.locator('[data-hint-label]')
+  await expect(hint).toHaveCount(1)
+  await page.keyboard.type((await hint.getAttribute('data-hint-label'))!)
+  await expect(page).toHaveURL(server.url('/b'))
+  expect(context.pages()).toHaveLength(pagesBefore)
+  expect(await tabUrls(context)).not.toContain(server.url('/a'))
+
+  await page.goBack()
+  await expect(page).toHaveURL(server.url('/a'))
+  await waitForBindings(page)
+  await page.keyboard.press('f')
+  await expect(overlay).toBeAttached()
+  await page.keyboard.press('Escape')
+  await expect(overlay).not.toBeAttached()
+  // The control key would be swallowed if hint mode were still capturing keys.
+  await flush(page)
+  await expect(page).toHaveURL(server.url('/a'))
+})
+
 test('shortcuts fire when the focused page element stops key events (#1063)', async ({ context, server }) => {
   await seedChrome(context, [CONTROL, { id: 'down', key: 'down', action: 'scrolldown' }])
   const page = await openPage(context, server.url('/swallow'))
