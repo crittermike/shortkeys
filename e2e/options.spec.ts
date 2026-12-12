@@ -315,4 +315,43 @@ test.describe('Options Page', () => {
     await clear.click()
     await expect(page.locator('.search-input')).toHaveValue('')
   })
+
+  test('community packs with JavaScript warn before installing', async ({ context, extensionId }) => {
+    const js = (id: string, key: string) => ({ id, key, action: 'javascript', label: `Run ${key}`, code: 'void 0' })
+    const pack = {
+      id: 'e2e-js-pack',
+      name: 'E2E JS pack',
+      icon: '🧪',
+      description: 'Pack with custom JavaScript',
+      color: '#4361ee',
+      author: 'tester',
+      shortcutCount: 2,
+      hasJavaScript: true,
+      shortcuts: [],
+      fullShortcuts: [js('a', 'ctrl+shift+1'), js('b', 'ctrl+shift+2')],
+    }
+    await context.route('https://shortkeys.app/community.json', (route) =>
+      route.fulfill({ contentType: 'application/json', body: JSON.stringify({ version: 1, updated: '', packs: [pack] }) }),
+    )
+    const page = await openOptionsPage(context, extensionId)
+    await page.locator('.tab-btn', { hasText: 'Packs' }).click()
+    const card = page.locator('.pack-card', { hasText: 'E2E JS pack' })
+    const dialog = page.locator('.warning-panel')
+
+    await card.locator('.btn-primary', { hasText: 'Add' }).click()
+    await expect(dialog.locator('.modal-title')).toHaveText('Security Warning')
+    await expect(dialog).toContainText('2 custom JavaScript shortcuts')
+    await dialog.locator('.btn', { hasText: 'Cancel' }).click()
+    await expect(dialog).toBeHidden()
+    await page.locator('.tab-btn', { hasText: 'Shortcuts' }).click()
+    await expect(page.locator('.empty-state')).toBeVisible()
+
+    await page.locator('.tab-btn', { hasText: 'Packs' }).click()
+    await card.locator('.btn-primary', { hasText: 'Add' }).click()
+    await dialog.locator('.btn', { hasText: 'Install anyway' }).click()
+    await expect(dialog).toBeHidden()
+    await page.locator('.tab-btn', { hasText: 'Shortcuts' }).click()
+    await expect(page.locator('.group-name', { hasText: 'E2E JS pack' })).toBeVisible()
+    await expect(page.locator('.shortcut-card')).toHaveCount(2)
+  })
 })
