@@ -260,3 +260,26 @@ test('imported shortcuts fire', async ({ context, extensionId, server }) => {
   await page.keyboard.press('j')
   await expect.poll(async () => (await scroll(page)).y).toBeGreaterThan(0)
 })
+
+test('a built-in pack installs as a group and its shortcuts fire', async ({ context, extensionId, server }) => {
+  const options = await openOptions(context, extensionId)
+  await options.locator('.tab-btn', { hasText: 'Packs' }).click()
+  const card = options.locator('.pack-card').filter({ has: options.locator('.pack-name').getByText('Vim Navigation', { exact: true }) })
+  await card.locator('.btn-primary', { hasText: 'Add' }).click()
+  const modal = options.locator('.modal-panel')
+  await expect(modal.locator('.modal-title')).toHaveText('Vim Navigation')
+  await modal.locator('.modal-footer .btn-primary').click()
+  await expect(modal).toHaveCount(0)
+  await expect(options.locator('.toast')).toContainText('Added "Vim Navigation"')
+
+  await options.locator('.tab-btn', { hasText: 'Shortcuts' }).click()
+  const group = options.locator('.shortcut-group').filter({ has: options.locator('.group-name').getByText('Vim Navigation', { exact: true }) })
+  await expect(group).toHaveCount(1)
+  await expect.poll(() => group.locator('.shortcut-label-title').evaluateAll((els) => els.map((el) => (el as HTMLInputElement).value)))
+    .toContain('Scroll down')
+
+  const page = await openPage(context, server.url('/scroll'))
+  await page.keyboard.press('j')
+  await expect.poll(async () => (await scroll(page)).y).toBeGreaterThan(0)
+  await flush(page)
+})
