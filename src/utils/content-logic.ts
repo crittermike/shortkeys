@@ -5,9 +5,10 @@ import type { KeySetting } from './url-matching'
  */
 export function fetchConfig(keys: KeySetting[], keyCombo: string): KeySetting | false {
   let returnKey: KeySetting | false = false
+  const combo = keyCombo.toLowerCase()
   if (keys.length > 0) {
     keys.forEach((key) => {
-      if (key.key === keyCombo) {
+      if (key.key?.toLowerCase() === combo) {
         returnKey = key
       }
     })

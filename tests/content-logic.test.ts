@@ -34,6 +34,15 @@ describe('fetchConfig', () => {
     const result = fetchConfig(dupes, 'ctrl+b')
     expect(result.action).toBe('second')
   })
+
+  it('matches stored keys case-insensitively', () => {
+    const mixed = [{ key: 'Ctrl+B', action: 'top', activeInInputs: true }]
+    expect(fetchConfig(mixed, 'ctrl+b')).toEqual(mixed[0])
+  })
+
+  it('ignores shortcuts with no key', () => {
+    expect(fetchConfig([{ action: 'top' }], 'ctrl+b')).toBe(false)
+  })
 })
 
 describe('shouldStopCallback', () => {
@@ -244,5 +253,13 @@ describe('issue #663 regression: ctrl+shift+c should not match shift+c', () => {
     expect(fetchConfig(keys, 'shift+k')).toBe(false)
     expect(fetchConfig(keys, 'k')).toBe(false)
     expect(fetchConfig(keys, 'ctrl+shift+k')).toBeTruthy()
+  })
+})
+
+describe('issue #1350: active in inputs with uppercase stored keys', () => {
+  it('does not stop a mixed-case shortcut that is active in inputs', () => {
+    const el = { tagName: 'INPUT', classList: { contains: () => false }, getAttribute: () => null }
+    const keys = [{ key: 'Ctrl+B', action: 'top', activeInInputs: true }]
+    expect(shouldStopCallback(el, 'ctrl+b', keys)).toBe(false)
   })
 })
