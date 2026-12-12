@@ -86,20 +86,14 @@ export function isAllowedSite(keySetting: KeySetting, url: string): boolean {
     return true
   }
 
-  let allowed = (keySetting.blacklist === true || keySetting.blacklist === 'true')
-  const sites = keySetting.sitesArray ?? keySetting.sites?.split('\n')
-  if (sites) {
-    sites.forEach((rawSite) => {
-      const site = rawSite?.trim()
-      if (!site) return
-      let matches = false
-      try { matches = globToRegex(site).test(url) } catch { /* invalid pattern never matches */ }
-      if (matches) {
-        allowed = !allowed
-      }
-    })
-  }
-  return allowed
+  const isBlacklist = keySetting.blacklist === true || keySetting.blacklist === 'true'
+  const sites = keySetting.sitesArray ?? keySetting.sites?.split('\n') ?? []
+  const anyMatch = sites.some((rawSite) => {
+    const site = rawSite?.trim()
+    if (!site) return false
+    try { return globToRegex(site).test(url) } catch { return false /* invalid pattern never matches */ }
+  })
+  return isBlacklist ? !anyMatch : anyMatch
 }
 
 export function isShortcutAvailable(key: KeySetting, url: string, groups: Record<string, GroupSettings>): boolean {
