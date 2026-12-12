@@ -3,6 +3,7 @@ import { globToRegex, isAllowedSite } from '../src/utils/url-matching'
 import type { KeySetting } from '../src/utils/url-matching'
 import { fetchConfig, shouldStopCallback } from '../src/utils/content-logic'
 import { getAllActionValues, isBuiltInAction, ACTION_CATEGORIES, SCROLL_ACTIONS } from '../src/utils/actions-registry'
+import { getManifestCommandActions } from './manifest-commands'
 
 /**
  * Integration tests that verify cross-module behavior and real-world scenarios.
@@ -76,28 +77,17 @@ describe('end-to-end shortcut filtering', () => {
 
 describe('action registry completeness', () => {
   it('every action in manifest commands has a registry entry or is a special action', () => {
-    // These are all the actions referenced in manifest commands
-    const manifestActions = [
-      'newtab', 'closetab', 'nexttab', 'prevtab', 'togglepin', 'togglemute',
-      'onlytab', 'closelefttabs', 'closerighttabs', 'clonetab', 'movetabtonewwindow',
-      'reopentab', 'firsttab', 'lasttab', 'lastusedtab', 'movetableft', 'movetabright',
-      'movetabtofirst', 'movetabtolast', 'newwindow', 'newprivatewindow', 'closewindow',
-      'fullscreen', 'zoomin', 'zoomout', 'zoomreset', 'back', 'forward', 'reload',
-      'hardreload', 'searchgoogle', 'copyurl', 'top', 'bottom', 'scrolldown',
-      'scrolldownmore', 'pagedown', 'scrollup', 'scrollupmore', 'pageup', 'scrollright',
-      'scrollrightmore', 'scrollleft', 'scrollleftmore', 'cleardownloads', 'viewsource',
-      'print', 'disable', 'opensettings', 'openextensions', 'openshortcuts',
-      'showlatestdownload', 'capturescreenshot', 'capturefullsizescreenshot',
-      'forcecapturefullsizescreenshot',
-    ]
+    const commands = getManifestCommandActions()
+    expect(commands.length).toBeGreaterThan(80)
+    expect(commands.map((c) => c.command)).toContain('01-newtab')
 
     const allValues = getAllActionValues()
     // Special actions handled outside the registry
     const specialActions = ['lastusedtab', 'capturescreenshot', 'capturefullsizescreenshot', 'forcecapturefullsizescreenshot']
 
-    for (const action of manifestActions) {
+    for (const { command, action } of commands) {
       if (!specialActions.includes(action)) {
-        expect(allValues, `Missing action: ${action}`).toContain(action)
+        expect(allValues, `Missing registry entry for action "${action}" (command ${command})`).toContain(action)
       }
     }
   })

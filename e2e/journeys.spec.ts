@@ -212,6 +212,27 @@ test('shortcuts are ignored while typing unless enabled for inputs', async ({ co
   await expect(page.locator('#__shortkeys-darkmode')).toBeAttached()
 })
 
+test('sequence shortcuts respect "Active in inputs" (#1358)', async ({ context, server }) => {
+  await seedChrome(context, [
+    CONTROL,
+    { id: 'seq-down', key: 'g j', action: 'scrolldown' },
+    { id: 'seq-dark', key: 'g d', action: 'toggledarkmode', activeInInputs: true },
+  ])
+  const page = await openPage(context, server.url('/form'))
+
+  await page.focus('#area')
+  await page.keyboard.press('g')
+  await page.keyboard.press('j')
+  await page.evaluate(() => (document.activeElement as HTMLElement).blur())
+  await flush(page)
+  expect((await scroll(page)).y).toBe(0)
+
+  await page.focus('#area')
+  await page.keyboard.press('g')
+  await page.keyboard.press('d')
+  await expect(page.locator('#__shortkeys-darkmode')).toBeAttached()
+})
+
 test('shortcuts fire when the focused page element stops key events (#1063)', async ({ context, server }) => {
   await seedChrome(context, [CONTROL, { id: 'down', key: 'down', action: 'scrolldown' }])
   const page = await openPage(context, server.url('/swallow'))

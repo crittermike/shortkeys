@@ -143,6 +143,19 @@ describe('isAllowedSite', () => {
     expect(isAllowedSite(key, 'https://example.com')).toBe(true)
   })
 
+  it('ignores surrounding whitespace and blank lines in site patterns', () => {
+    const url = 'https://github.com/x'
+    const allow = { blacklist: 'whitelist', sites: ' *github.com* \r\n   \n\t' }
+    expect(isAllowedSite(allow, url)).toBe(true)
+    expect(isAllowedSite(allow, 'https://other.com')).toBe(false)
+    expect(isAllowedSite({ blacklist: 'whitelist', sitesArray: ['*github.com* ', '  '] }, url)).toBe(true)
+
+    const block = { blacklist: true, sites: '*github.com* \r\n \n' }
+    expect(isAllowedSite(block, url)).toBe(false)
+    expect(isAllowedSite(block, 'https://other.com')).toBe(true)
+    expect(isAllowedSite({ blacklist: true, sitesArray: ['  *github.com*'] }, url)).toBe(false)
+  })
+
   it('handles regex patterns in sitesArray', () => {
     const key = {
       blacklist: true,
@@ -162,14 +175,16 @@ describe('isAllowedSite', () => {
     expect(isAllowedSite(whitelist, 'https://other.com/x')).toBe(false)
   })
 
-  it('multiple matching sites toggle correctly', () => {
-    // If a URL matches multiple entries, each match toggles the allowed state
-    const key = {
-      blacklist: true,
-      sitesArray: ['*example*', '*example.com*'],
-    }
-    // Starts allowed (blacklist=true), first match toggles to not allowed, second toggles back
-    expect(isAllowedSite(key, 'https://example.com')).toBe(true)
+  it('overlapping matching patterns do not cancel each other out', () => {
+    const url = 'https://mail.google.com/mail/u/0'
+    const sites = '*google.com*\n*mail.google.com*'
+    expect(isAllowedSite({ key: 'a', action: 'x', blacklist: true, sites }, url)).toBe(false)
+    expect(isAllowedSite({ key: 'a', action: 'x', blacklist: 'whitelist', sites }, url)).toBe(true)
+
+    const three = ['*example*', '*example.com*', '/example/']
+    expect(isAllowedSite({ blacklist: true, sitesArray: three } as any, 'https://example.com')).toBe(false)
+    expect(isAllowedSite({ blacklist: 'whitelist', sitesArray: three } as any, 'https://example.com')).toBe(true)
+    expect(isAllowedSite({ blacklist: 'whitelist', sitesArray: three } as any, 'https://other.com')).toBe(false)
   })
 })
 

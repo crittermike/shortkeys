@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { JSDOM } from 'jsdom'
 import { getAllActionValues } from '../src/utils/actions-registry'
+import { getManifestCommandActions } from './manifest-commands'
 
 // Mock the browser APIs and executeScript before importing action-handlers
 const mockTabsQuery = vi.fn()
@@ -584,6 +585,52 @@ describe('handleAction', () => {
       expect(mockTabsMove).toHaveBeenCalledWith(3, { index: 2 })
       expect(chrome.tabs.group).not.toHaveBeenCalled()
       expect(chrome.tabs.ungroup).not.toHaveBeenCalled()
+    })
+
+    it('moves ungrouped tab left next to a neighbor without groupId without touching groups', async () => {
+      const activeTab = { ...defaultTab, id: 3, index: 2, groupId: -1 }
+      mockTabsQuery
+        .mockResolvedValueOnce([activeTab])
+        .mockResolvedValueOnce([{ id: 1, index: 0 }, { id: 2, index: 1 }, activeTab])
+      await handleAction('movetableft')
+      expect(mockTabsMove).toHaveBeenCalledWith(3, { index: 1 })
+      expect(mockPermissionsRequest).not.toHaveBeenCalled()
+      expect(chrome.tabs.group).not.toHaveBeenCalled()
+      expect(chrome.tabs.ungroup).not.toHaveBeenCalled()
+    })
+
+    it('moves ungrouped tab right next to a neighbor without groupId without touching groups', async () => {
+      const activeTab = { ...defaultTab, id: 3, index: 1, groupId: -1 }
+      mockTabsQuery
+        .mockResolvedValueOnce([activeTab])
+        .mockResolvedValueOnce([{ id: 1, index: 0 }, activeTab, { id: 2, index: 2 }, { id: 4, index: 3 }])
+      await handleAction('movetabright')
+      expect(mockTabsMove).toHaveBeenCalledWith(3, { index: 2 })
+      expect(mockPermissionsRequest).not.toHaveBeenCalled()
+      expect(chrome.tabs.group).not.toHaveBeenCalled()
+      expect(chrome.tabs.ungroup).not.toHaveBeenCalled()
+    })
+
+    it('leaves tab group when moving left next to a neighbor without groupId', async () => {
+      const activeTab = { ...defaultTab, id: 3, index: 2, groupId: 5 }
+      mockTabsQuery
+        .mockResolvedValueOnce([activeTab])
+        .mockResolvedValueOnce([{ id: 1, index: 0 }, { id: 2, index: 1, groupId: 5 }, activeTab])
+      await handleAction('movetableft')
+      expect(mockTabsMove).toHaveBeenCalledWith(3, { index: 1 })
+      expect(chrome.tabs.group).not.toHaveBeenCalled()
+      expect(chrome.tabs.ungroup).toHaveBeenCalledWith(3)
+    })
+
+    it('leaves tab group when moving right next to a neighbor without groupId', async () => {
+      const activeTab = { ...defaultTab, id: 3, index: 1, groupId: 5 }
+      mockTabsQuery
+        .mockResolvedValueOnce([activeTab])
+        .mockResolvedValueOnce([{ id: 1, index: 0, groupId: 5 }, activeTab, { id: 2, index: 2, groupId: 5 }, { id: 4, index: 3 }])
+      await handleAction('movetabright')
+      expect(mockTabsMove).toHaveBeenCalledWith(3, { index: 2 })
+      expect(chrome.tabs.group).not.toHaveBeenCalled()
+      expect(chrome.tabs.ungroup).toHaveBeenCalledWith(3)
     })
   })
 
@@ -1972,6 +2019,15 @@ describe('handleAction', () => {
       it(`handles action: ${action}`, async () => {
         const result = await handleAction(action, { action } as any)
         expect(result).toBe(true)
+      })
+    }
+  })
+
+  describe('manifest commands', () => {
+    // background.ts runs handleAction(command.split('-')[1]) for every command in wxt.config.ts
+    for (const { command, action } of getManifestCommandActions()) {
+      it(`handles command: ${command}`, async () => {
+        expect(await handleAction(action, { action } as any), `No handler for action "${action}" (command ${command})`).toBe(true)
       })
     }
   })
