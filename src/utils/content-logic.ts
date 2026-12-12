@@ -18,14 +18,17 @@ export function fetchConfig(keys: KeySetting[], keyCombo: string): KeySetting | 
 
 /**
  * Determine whether a keyboard shortcut should be suppressed based on
- * the active element and the shortcut's configuration.
+ * the active element and the shortcut's configuration. For multi-key
+ * sequences, pass the full sequence so its own settings are used.
  */
 export function shouldStopCallback(
   element: { tagName: string; classList: { contains(cls: string): boolean }; isContentEditable?: boolean; getAttribute?: (name: string) => string | null },
   combo: string,
   keys: KeySetting[],
+  sequence?: string,
 ): boolean {
-  const keySetting = fetchConfig(keys, combo)
+  // Mousetrap passes only the current step as `combo` for sequences like "g i".
+  const keySetting = fetchConfig(keys, sequence || combo)
 
   if (element.classList && element.classList.contains('mousetrap')) {
     return true

@@ -138,6 +138,30 @@ describe('shouldStopCallback', () => {
     })
   })
 
+  describe('multi-key sequences', () => {
+    const seqKeys = [
+      { key: 'g i', action: 'top', activeInInputs: true },
+      { key: 'g o', action: 'bottom', activeInInputs: false },
+      { key: 'i', action: 'reload', activeInInputs: false },
+    ]
+
+    it('does not stop a sequence active in inputs at any step', () => {
+      const el = makeElement('TEXTAREA')
+      expect(shouldStopCallback(el, 'g', seqKeys, 'g i')).toBe(false)
+      expect(shouldStopCallback(el, 'i', seqKeys, 'g i')).toBe(false)
+    })
+
+    it('stops a sequence not active in inputs', () => {
+      const el = makeElement('INPUT')
+      expect(shouldStopCallback(el, 'o', seqKeys, 'g o')).toBe(true)
+    })
+
+    it('uses the single key config when no sequence is given', () => {
+      const el = makeElement('INPUT')
+      expect(shouldStopCallback(el, 'i', seqKeys)).toBe(true)
+    })
+  })
+
   describe('unknown combos', () => {
     it('stops in form inputs (treats as not active in inputs)', () => {
       const el = makeElement('INPUT')

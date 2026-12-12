@@ -108,6 +108,7 @@ export default defineContentScript({
       e: KeyboardEvent,
       element: HTMLElement,
       combo: string,
+      sequence?: string,
     ) {
       // When link hint mode is active, block all Mousetrap bindings so the
       // hint keystroke handler gets the events instead.
@@ -115,7 +116,7 @@ export default defineContentScript({
       // Capture-phase listening runs before the extension overlays' own key handlers.
       if (element.closest?.('#__shortkeys-editurl')) return true
       if (e.key === 'Escape' && document.getElementById('__shortkeys-cheatsheet')) return true
-      return shouldStopCallback(element, combo, keys)
+      return shouldStopCallback(element, combo, keys, sequence)
     }
 
     function toggleCheatSheet() {
