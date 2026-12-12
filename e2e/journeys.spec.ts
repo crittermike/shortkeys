@@ -307,3 +307,38 @@ test('a built-in pack installs as a group and its shortcuts fire', async ({ cont
   await expect.poll(async () => (await scroll(page)).y).toBeGreaterThan(0)
   await flush(page)
 })
+
+test('the edit-URL bar navigates to http(s) URLs and keeps typed keys from the page', async ({ context, server }) => {
+  await seedChrome(context, [
+    CONTROL,
+    { id: 'editurl', key: 'alt+e', action: 'editurl' },
+    // Active in inputs, so only the edit-URL bar's own guard keeps typed keys from firing it.
+    { id: 'down', key: 'j', action: 'scrolldown', activeInInputs: true },
+  ])
+  const page = await openPage(context, server.url('/scroll'))
+  const bar = page.locator('#__shortkeys-editurl')
+  const input = bar.locator('input')
+
+  await page.keyboard.press('Alt+KeyE')
+  await expect(input).toHaveValue(server.url('/scroll'))
+  await expect(input).toBeFocused()
+
+  await page.keyboard.type('jjj')
+  await expect(input).toHaveValue('jjj')
+
+  await input.fill('javascript://%0Adocument.title=1')
+  await input.press('Enter')
+  await expect(bar).toBeAttached()
+  expect(page.url()).toBe(server.url('/scroll'))
+
+  await input.press('Escape')
+  await expect(bar).not.toBeAttached()
+  await flush(page)
+  expect((await scroll(page)).y).toBe(0)
+  expect(page.url()).toBe(server.url('/scroll'))
+
+  await page.keyboard.press('Alt+KeyE')
+  await input.fill(server.url('/b'))
+  await input.press('Enter')
+  await expect(page).toHaveURL(server.url('/b'))
+})
