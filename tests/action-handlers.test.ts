@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { JSDOM } from 'jsdom'
 import { getAllActionValues } from '../src/utils/actions-registry'
+import { getManifestCommandActions } from './manifest-commands'
 
 // Mock the browser APIs and executeScript before importing action-handlers
 const mockTabsQuery = vi.fn()
@@ -2018,6 +2019,15 @@ describe('handleAction', () => {
       it(`handles action: ${action}`, async () => {
         const result = await handleAction(action, { action } as any)
         expect(result).toBe(true)
+      })
+    }
+  })
+
+  describe('manifest commands', () => {
+    // background.ts runs handleAction(command.split('-')[1]) for every command in wxt.config.ts
+    for (const { command, action } of getManifestCommandActions()) {
+      it(`handles command: ${command}`, async () => {
+        expect(await handleAction(action, { action } as any), `No handler for action "${action}" (command ${command})`).toBe(true)
       })
     }
   })
