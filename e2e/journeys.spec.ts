@@ -233,6 +233,30 @@ test('sequence shortcuts respect "Active in inputs" (#1358)', async ({ context, 
   await expect(page.locator('#__shortkeys-darkmode')).toBeAttached()
 })
 
+test('the cheat sheet lists enabled shortcuts and closes with Escape or a backdrop click', async ({ context, server }) => {
+  await seedChrome(context, [
+    CONTROL,
+    { id: 'sheet', key: 'alt+k', action: 'showcheatsheet' },
+    { id: 'down', key: 'j', action: 'scrolldown', label: 'Down' },
+    { id: 'off', key: 'u', action: 'scrollup', label: 'Disabled up', enabled: false },
+  ])
+  const page = await openPage(context, server.url('/scroll'))
+  const sheet = page.locator('#__shortkeys-cheatsheet')
+
+  await page.keyboard.press('Alt+KeyK')
+  await expect(sheet).toBeAttached()
+  await expect(sheet).toContainText('Down')
+  await expect(sheet).not.toContainText('Disabled up')
+
+  await page.keyboard.press('Escape')
+  await expect(sheet).not.toBeAttached()
+
+  await page.keyboard.press('Alt+KeyK')
+  await expect(sheet).toBeAttached()
+  await page.mouse.click(5, 5)
+  await expect(sheet).not.toBeAttached()
+})
+
 test('shortcuts fire when the focused page element stops key events (#1063)', async ({ context, server }) => {
   await seedChrome(context, [CONTROL, { id: 'down', key: 'down', action: 'scrolldown' }])
   const page = await openPage(context, server.url('/swallow'))
