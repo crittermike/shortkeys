@@ -233,6 +233,20 @@ test('sequence shortcuts respect "Active in inputs" (#1358)', async ({ context, 
   await expect(page.locator('#__shortkeys-darkmode')).toBeAttached()
 })
 
+test('dark mode toggles on and back off', async ({ context, server }) => {
+  await seedChrome(context, [CONTROL, { id: 'dark', key: 'alt+d', action: 'toggledarkmode' }])
+  const page = await openPage(context, server.url('/a'))
+  const htmlFilter = () => page.evaluate(() => getComputedStyle(document.documentElement).filter)
+
+  await page.keyboard.press('Alt+KeyD')
+  await expect(page.locator('#__shortkeys-darkmode')).toBeAttached()
+  await expect.poll(htmlFilter).toContain('invert')
+
+  await page.keyboard.press('Alt+KeyD')
+  await expect(page.locator('#__shortkeys-darkmode')).not.toBeAttached()
+  await expect.poll(htmlFilter).toBe('none')
+})
+
 test('the cheat sheet lists enabled shortcuts and closes with Escape or a backdrop click', async ({ context, server }) => {
   await seedChrome(context, [
     CONTROL,
