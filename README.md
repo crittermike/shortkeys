@@ -21,7 +21,7 @@
 
 ## Features
 
-- ⚡ **125+ built-in actions** across 11 categories: scrolling, tabs, navigation, video controls, search, bookmarks, windows, zooming, page tools, page scripts, and more
+- ⚡ **125+ built-in actions** across 12 categories: scrolling, tabs, navigation, video controls, search, bookmarks, windows, zooming, page tools, link hints, page scripts, and more
 - 🔍 **Command palette** - search saved shortcuts and run unassigned, zero-config actions without creating shortcuts. Quick-add opens settings when an action needs parameters.
 - 📦 **9 curated shortcut packs** - one-click install for Vim, Emacs, YouTube, Productivity, Developer, Reading, Tab Manager, Keyboard Power, and Media Control
 - ☁️ **Cloud sync** with automatic local fallback when data exceeds sync quota
