@@ -7,11 +7,20 @@
  */
 
 import { browser } from 'wxt/browser'
+import { IS_FIREFOX } from './firefox-consent'
 
 const REVIEW_KEY = '__shortkeys_review_prompt'
 
-export const REVIEW_URL =
+export const CHROME_REVIEW_URL =
   'https://chrome.google.com/webstore/detail/shortkeys-custom-keyboard/logpjaacgmcbpdkdchjiaagddngobkck/reviews'
+
+export const FIREFOX_REVIEW_URL = 'https://addons.mozilla.org/firefox/addon/shortkeys/reviews/'
+
+export function getReviewUrl(isFirefox: boolean): string {
+  return isFirefox ? FIREFOX_REVIEW_URL : CHROME_REVIEW_URL
+}
+
+export const REVIEW_URL = getReviewUrl(IS_FIREFOX)
 
 export interface ReviewPromptState {
   /** User explicitly dismissed the prompt */

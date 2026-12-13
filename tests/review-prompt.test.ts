@@ -105,3 +105,21 @@ describe('review prompt state', () => {
     })).toBe(7)
   })
 })
+
+describe('review URL', () => {
+  afterEach(() => {
+    vi.doUnmock('../src/utils/firefox-consent')
+    vi.resetModules()
+  })
+
+  it.each([
+    [true, 'https://addons.mozilla.org/firefox/addon/shortkeys/reviews/'],
+    [false, 'https://chrome.google.com/webstore/detail/shortkeys-custom-keyboard/logpjaacgmcbpdkdchjiaagddngobkck/reviews'],
+  ])('uses the store for the current browser when IS_FIREFOX is %s', async (isFirefox, expected) => {
+    vi.resetModules()
+    vi.doMock('../src/utils/firefox-consent', () => ({ IS_FIREFOX: isFirefox }))
+    const { REVIEW_URL, getReviewUrl } = await import('../src/utils/review-prompt')
+    expect(REVIEW_URL).toBe(expected)
+    expect(getReviewUrl(isFirefox)).toBe(expected)
+  })
+})
