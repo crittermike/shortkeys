@@ -323,3 +323,25 @@ describe('issue #1386: stored keys with surrounding whitespace', () => {
     expect(normalizeShortcutKey('   ')).toBe('')
   })
 })
+
+describe('issue #1390: extra spaces between sequence steps', () => {
+  it('normalizeShortcutKey collapses inner whitespace runs', () => {
+    expect(normalizeShortcutKey('G  I')).toBe('g i')
+    expect(normalizeShortcutKey('g \t i   j')).toBe('g i j')
+  })
+
+  it('fetchConfig finds a stored "g  i" for sequence "g i"', () => {
+    const keys = [{ key: 'g  i', action: 'top', activeInInputs: true }]
+    expect(fetchConfig(keys, 'g i')).toEqual(keys[0])
+  })
+
+  it('shouldStopCallback honours activeInInputs for "g  i" given sequence "g i"', () => {
+    const keys = [{ key: 'g  i', action: 'top', activeInInputs: true }]
+    const input = { tagName: 'INPUT', classList: { contains: () => false } }
+    expect(shouldStopCallback(input, 'i', keys, 'g i')).toBe(false)
+  })
+
+  it('normalizeTriggerKey collapses inner whitespace runs', () => {
+    expect(normalizeTriggerKey('G   G')).toBe('g g')
+  })
+})

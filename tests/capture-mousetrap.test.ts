@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { createCaptureMousetrap } from '../src/utils/capture-mousetrap'
-import { normalizeShortcutKey } from '../src/utils/content-logic'
+import { fetchConfig, normalizeShortcutKey } from '../src/utils/content-logic'
 
 const cancelKeydown = (e: Event) => e.preventDefault()
 
@@ -140,5 +140,32 @@ describe('issue #1386: padded shortcut keys', () => {
     press(81, { shiftKey: true })
     trap.reset()
     expect(hits).toEqual(['ctrl+k', ' alt+j', 'shift+q '])
+  })
+})
+
+describe('issue #1390: sequences with extra spaces between steps', () => {
+  it('can be triggered by the single-spaced sequence once normalized', () => {
+    const trap = createCaptureMousetrap(window, () => false)
+    const hits: string[] = []
+    trap.bind(normalizeShortcutKey('g  i'), () => { hits.push('g  i') })
+    trap.trigger(normalizeShortcutKey('g i'))
+    trap.reset()
+    expect(hits).toEqual(['g  i'])
+  })
+
+  it('passes a sequence to stopCallback that fetchConfig matches', () => {
+    const trap = createCaptureMousetrap(window, () => false)
+    const keys = [{ key: 'g  i', action: 'top', activeInInputs: true }]
+    const sequences: string[] = []
+    trap.stopCallback = (_e, _el, _combo, sequence) => {
+      if (sequence) sequences.push(sequence)
+      return false
+    }
+    trap.bind(normalizeShortcutKey(keys[0].key), () => {})
+    keypress('g')
+    keypress('i')
+    trap.reset()
+    expect(sequences.length).toBeGreaterThan(0)
+    for (const seq of sequences) expect(fetchConfig(keys, seq)).toEqual(keys[0])
   })
 })
