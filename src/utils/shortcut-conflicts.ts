@@ -162,7 +162,13 @@ export function formatBrowserConflictMessage(browserAction: string): string {
  */
 export function normalizeKey(key: string): string {
   if (!key) return ''
-  const parts = key.toLowerCase().trim().split('+')
+  const trimmed = key.toLowerCase().trim()
+  if (!trimmed) return ''
+  return trimmed.split(/\s+/).map(normalizeCombo).join(' ')
+}
+
+function normalizeCombo(combo: string): string {
+  const parts = combo.split('+')
   const aliasMap: Record<string, string> = { command: 'meta', option: 'alt', mod: 'meta' }
   const canonical = parts.map((p) => aliasMap[p] || p)
   const modifiers = ['ctrl', 'alt', 'shift', 'meta']
