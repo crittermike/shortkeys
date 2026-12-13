@@ -49,6 +49,17 @@ describe('normalizeKey', () => {
     expect(normalizeKey('')).toBe('')
   })
 
+  it('resolves mod per platform, matching Mousetrap', () => {
+    expect(normalizeKey('mod+k', true)).toBe('meta+k')
+    expect(normalizeKey('mod+k', false)).toBe('ctrl+k')
+    expect(normalizeKey('g mod+shift+k', false)).toBe('g ctrl+shift+k')
+  })
+
+  it('maps escape to esc and return to enter', () => {
+    expect(normalizeKey('escape')).toBe('esc')
+    expect(normalizeKey('shift+return')).toBe('shift+enter')
+  })
+
   it('sorts modifiers within each sequence step only', () => {
     expect(normalizeKey('g shift+ctrl+a')).toBe('g ctrl+shift+a')
     expect(normalizeKey('g ctrl+shift+a')).toBe('g ctrl+shift+a')
@@ -178,6 +189,27 @@ describe('getBrowserConflict', () => {
         expect(getBrowserConflict(alias, true)).toBe('Open developer tools')
       })
     }
+  })
+})
+
+describe('Mousetrap alias handling', () => {
+  it('flags mod+t as a browser conflict on every platform', () => {
+    expect(getBrowserConflict('mod+t', false)).toBe('Open new tab')
+    expect(getBrowserConflict('mod+t', true)).toBe('Open new tab')
+  })
+
+  it('flags escape/esc and return/enter as duplicates', () => {
+    expect(detectConflicts([{ key: 'escape' } as KeySetting, { key: 'esc' } as KeySetting]).size).toBe(2)
+    expect(detectConflicts([{ key: 'shift+return' } as KeySetting, { key: 'shift+enter' } as KeySetting], false).size).toBe(2)
+  })
+
+  it('treats mod as ctrl off Mac and meta on Mac for duplicates', () => {
+    const dup = (a: string, b: string, mac: boolean) =>
+      detectConflicts([{ key: a } as KeySetting, { key: b } as KeySetting], mac).get(0)?.some((c) => c.type === 'duplicate') ?? false
+    expect(dup('mod+k', 'ctrl+k', false)).toBe(true)
+    expect(dup('mod+k', 'meta+k', false)).toBe(false)
+    expect(dup('mod+k', 'meta+k', true)).toBe(true)
+    expect(dup('mod+k', 'ctrl+k', true)).toBe(false)
   })
 })
 
