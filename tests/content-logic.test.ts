@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { fetchConfig, normalizeTriggerKey, shouldStopCallback } from '../src/utils/content-logic'
+import { fetchConfig, normalizeShortcutKey, normalizeTriggerKey, shouldStopCallback } from '../src/utils/content-logic'
 
 describe('fetchConfig', () => {
   const keys = [
@@ -303,5 +303,23 @@ describe('normalizeTriggerKey', () => {
 
   it('lowercases multi-key sequences', () => {
     expect(normalizeTriggerKey('G G')).toBe('g g')
+  })
+})
+
+describe('issue #1386: stored keys with surrounding whitespace', () => {
+  const padded = [{ key: ' Ctrl+K ', action: 'top', activeInInputs: true }]
+
+  it('fetchConfig matches a padded stored key', () => {
+    expect(fetchConfig(padded, 'ctrl+k')).toEqual(padded[0])
+  })
+
+  it('shouldStopCallback honours activeInInputs for a padded key', () => {
+    const input = { tagName: 'INPUT', classList: { contains: () => false } }
+    expect(shouldStopCallback(input, 'ctrl+k', padded)).toBe(false)
+  })
+
+  it('normalizeShortcutKey trims and lowercases, keeping inner sequence spaces', () => {
+    expect(normalizeShortcutKey('  G I ')).toBe('g i')
+    expect(normalizeShortcutKey('   ')).toBe('')
   })
 })
