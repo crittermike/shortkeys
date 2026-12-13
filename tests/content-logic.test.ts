@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { fetchConfig, shouldStopCallback } from '../src/utils/content-logic'
+import { fetchConfig, normalizeTriggerKey, shouldStopCallback } from '../src/utils/content-logic'
 
 describe('fetchConfig', () => {
   const keys = [
@@ -285,5 +285,23 @@ describe('issue #1350: active in inputs with uppercase stored keys', () => {
     const el = { tagName: 'INPUT', classList: { contains: () => false }, getAttribute: () => null }
     const keys = [{ key: 'Ctrl+B', action: 'top', activeInInputs: true }]
     expect(shouldStopCallback(el, 'ctrl+b', keys)).toBe(false)
+  })
+})
+
+describe('normalizeTriggerKey', () => {
+  it('lowercases mixed-case targets', () => {
+    expect(normalizeTriggerKey('Ctrl+B')).toBe('ctrl+b')
+  })
+
+  it('trims surrounding whitespace', () => {
+    expect(normalizeTriggerKey(' ctrl+b ')).toBe('ctrl+b')
+  })
+
+  it('leaves already-normalized targets unchanged', () => {
+    expect(normalizeTriggerKey('ctrl+b')).toBe('ctrl+b')
+  })
+
+  it('lowercases multi-key sequences', () => {
+    expect(normalizeTriggerKey('G G')).toBe('g g')
   })
 })
