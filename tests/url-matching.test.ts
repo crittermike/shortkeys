@@ -1,4 +1,6 @@
 import { describe, it, expect } from 'vitest'
+import { readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
 import { globToRegex, isAllowedSite, isGroupAllowed, isShortcutAvailable, normalizeUrlPattern } from '../src/utils/url-matching'
 
 describe('globToRegex', () => {
@@ -370,5 +372,26 @@ describe('isShortcutAvailable', () => {
     const groups = { 'My Shortcuts': { deactivateOn: 'example.com' } }
     expect(isShortcutAvailable({ ...base }, url, groups)).toBe(false)
     expect(isShortcutAvailable({ ...base, group: 'Work' }, url, groups)).toBe(true)
+  })
+})
+
+describe('docs URL pattern examples', () => {
+  // Examples shown in the "URL Patterns" paragraph of site/src/pages/docs.astro
+  const representativeUrls: Record<string, string> = {
+    '*.google.com/*': 'https://www.google.com/search?q=shortkeys',
+    '*github.com/*/pulls': 'https://github.com/crittermike/shortkeys/pulls',
+  }
+
+  const docs = readFileSync(resolve(__dirname, '../site/src/pages/docs.astro'), 'utf8')
+  const paragraph = docs.match(/<strong>URL Patterns:<\/strong>[\s\S]*?<\/p>/)?.[0] ?? ''
+  const examples = [...paragraph.matchAll(/<code>([^<]+)<\/code>/g)].map((m) => m[1])
+
+  it('lists a representative URL for every docs example', () => {
+    expect(examples.length).toBeGreaterThan(0)
+    expect(examples.sort()).toEqual(Object.keys(representativeUrls).sort())
+  })
+
+  it.each(Object.entries(representativeUrls))('%s matches %s in an allowlist', (pattern, url) => {
+    expect(isAllowedSite({ key: 'a', action: 'x', blacklist: 'whitelist', sitesArray: [pattern] }, url)).toBe(true)
   })
 })
