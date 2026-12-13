@@ -43,7 +43,7 @@ const CODE_MAP: Record<string, string> = {
  * F20+ and NumpadEqual would save a shortcut that can never fire.
  */
 export function isRecordableCode(code: string): boolean {
-  return code in CODE_MAP || /^(Key[A-Z]|Digit\d|Numpad\d|NumpadEnter|F([1-9]|1\d))$/.test(code)
+  return Object.prototype.hasOwnProperty.call(CODE_MAP, code) || /^(Key[A-Z]|Digit\d|Numpad\d|NumpadEnter|F([1-9]|1\d))$/.test(code)
 }
 
 /**

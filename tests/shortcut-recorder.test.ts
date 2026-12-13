@@ -137,6 +137,12 @@ describe('ShortcutRecorder key capture', () => {
     }
   })
 
+  it('does not treat inherited object properties as recordable codes', () => {
+    for (const code of ['toString', 'constructor', '__proto__', 'hasOwnProperty']) {
+      expect(isRecordableCode(code), code).toBe(false)
+    }
+  })
+
   it('still records letters, digits, F1-F19, numpad digits/operators and NumpadEnter', () => {
     expect(keyToString({ ...noMods, key: 'z', code: 'KeyZ' })).toBe('z')
     expect(keyToString({ ...noMods, key: '9', code: 'Digit9' })).toBe('9')
