@@ -50,9 +50,9 @@ export function shouldStopCallback(
 
 /**
  * Normalize a stored shortcut key the way bindings are registered: trimmed,
- * with inner whitespace runs collapsed to one space (Mousetrap splits on a
- * single space, so extra spaces would add empty sequence steps), and
- * lowercased.
+ * with inner whitespace runs collapsed to one space, and lowercased.
+ * Mousetrap collapses whitespace itself when binding, so this keeps config
+ * lookups and trigger() targets consistent with the registered bindings.
  */
 export function normalizeShortcutKey(key: string): string {
   return key.trim().toLowerCase().split(/\s+/).join(' ')
