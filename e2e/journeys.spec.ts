@@ -150,6 +150,19 @@ test('a macro runs each of its steps', async ({ context, server }) => {
   await expect.poll(async () => { const s = await scroll(page); return s.x > 0 && s.y > 0 }).toBe(true)
 })
 
+test('a trigger shortcut fires the shortcut it points to', async ({ context, extensionId, server }) => {
+  const options = await openOptions(context, extensionId)
+  await addShortcut(options, { key: 'j', action: 'Scroll down' })
+  const card = await addShortcut(options, { key: 't', action: 'Trigger another shortcut' })
+  const details = await openDetails(card)
+  await details.locator('input.shortcut-input').fill('j')
+  await save(options)
+
+  const page = await openPage(context, server.url('/scroll'))
+  await page.keyboard.press('t')
+  await expect.poll(async () => (await scroll(page)).y).toBeGreaterThan(0)
+})
+
 test('per-shortcut site rules limit where a shortcut fires', async ({ context, extensionId, server }) => {
   const options = await openOptions(context, extensionId)
   const card = await addShortcut(options, { key: 'j', action: 'Scroll down' })
