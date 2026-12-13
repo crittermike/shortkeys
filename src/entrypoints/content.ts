@@ -1,5 +1,5 @@
 import Mousetrap from 'mousetrap'
-import { fetchConfig, normalizeTriggerKey, shouldStopCallback } from '@/utils/content-logic'
+import { fetchConfig, normalizeShortcutKey, normalizeTriggerKey, shouldStopCallback } from '@/utils/content-logic'
 import { ACTION_CATEGORIES } from '@/utils/actions-registry'
 import { activateLinkHints, deactivateLinkHints, isLinkHintModeActive } from '@/utils/link-hints'
 import type { KeySetting } from '@/utils/url-matching'
@@ -94,8 +94,9 @@ export default defineContentScript({
     }
 
     function activateKey(keySetting: KeySetting): void {
-      if (!keySetting.key) return
-      mousetrap.bind(keySetting.key.toLowerCase(), () => {
+      const key = keySetting.key ? normalizeShortcutKey(keySetting.key) : ''
+      if (!key) return
+      mousetrap.bind(key, () => {
         // Orphaned after an extension update or reload: leave keys to the page.
         if (!isContextValid()) return
         doAction(keySetting)

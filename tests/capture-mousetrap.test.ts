@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { createCaptureMousetrap } from '../src/utils/capture-mousetrap'
+import { normalizeShortcutKey } from '../src/utils/content-logic'
 
 const cancelKeydown = (e: Event) => e.preventDefault()
 
@@ -119,5 +120,25 @@ describe('createCaptureMousetrap', () => {
     keydown('j')
     vi.runAllTimers()
     expect(handler).not.toHaveBeenCalled()
+  })
+})
+
+describe('issue #1386: padded shortcut keys', () => {
+  it('fire once normalized before binding', () => {
+    const trap = createCaptureMousetrap(window, () => false)
+    const hits: string[] = []
+    for (const key of ['ctrl+k', ' alt+j', 'shift+q ']) {
+      trap.bind(normalizeShortcutKey(key), () => { hits.push(key) })
+    }
+    const press = (code: number, init: KeyboardEventInit) => {
+      const e = new KeyboardEvent('keydown', { bubbles: true, cancelable: true, ...init })
+      Object.defineProperty(e, 'which', { value: code })
+      document.body.dispatchEvent(e)
+    }
+    press(75, { ctrlKey: true })
+    press(74, { altKey: true })
+    press(81, { shiftKey: true })
+    trap.reset()
+    expect(hits).toEqual(['ctrl+k', ' alt+j', 'shift+q '])
   })
 })
