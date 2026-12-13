@@ -485,7 +485,7 @@ onUnmounted(() => {
                       v-model="groupSettings[group].deactivateOn"
                       @blur="persistGroupSettings()"
                       rows="2"
-                      placeholder="e.g. mail.google.com/settings*"
+                      placeholder="e.g. *mail.google.com/settings*"
                     ></textarea>
                   </div>
                 </div>

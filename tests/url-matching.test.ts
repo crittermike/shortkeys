@@ -395,3 +395,14 @@ describe('docs URL pattern examples', () => {
     expect(isAllowedSite({ key: 'a', action: 'x', blacklist: 'whitelist', sitesArray: [pattern] }, url)).toBe(true)
   })
 })
+
+describe('group "Deactivate on" placeholder', () => {
+  const app = readFileSync(resolve(__dirname, '../src/entrypoints/options/App.vue'), 'utf8')
+  const pattern = app.match(/groupSettings\[group\]\.deactivateOn"[\s\S]*?placeholder="e\.g\. ([^"]+)"/)?.[1]
+
+  it('suggests a pattern that deactivates the group on Gmail settings', () => {
+    expect(pattern).toBeDefined()
+    expect(isGroupAllowed('G', 'https://mail.google.com/settings/general', { G: { deactivateOn: pattern! } })).toBe(false)
+    expect(isGroupAllowed('G', 'https://mail.google.com/mail/u/0/#inbox', { G: { deactivateOn: pattern! } })).toBe(true)
+  })
+})
