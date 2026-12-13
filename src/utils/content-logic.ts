@@ -47,3 +47,11 @@ export function shouldStopCallback(
     return false
   }
 }
+
+/**
+ * Normalize a "Trigger another shortcut" target to match how bindings are
+ * registered (lowercased), so mixed case or stray spaces still trigger.
+ */
+export function normalizeTriggerKey(trigger: string): string {
+  return trigger.trim().toLowerCase()
+}
