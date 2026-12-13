@@ -10,6 +10,7 @@
  */
 
 import { browser } from 'wxt/browser'
+import { localDateKey } from './date-key'
 
 export interface ShortcutUsageEntry {
   count: number
@@ -20,15 +21,15 @@ export interface ShortcutUsageEntry {
 export type ShortcutUsageMap = Record<string, ShortcutUsageEntry>
 
 export interface DailyUsage {
-  date: string                        // YYYY-MM-DD
+  date: string                        // YYYY-MM-DD (local date)
   counts: Record<string, number>      // shortcutId -> count for that day
 }
 
 const MAX_DAILY_ENTRIES = 90
 
-/** Today's date as YYYY-MM-DD. */
+/** Today's local date as YYYY-MM-DD. */
 function todayKey(): string {
-  return new Date().toISOString().slice(0, 10)
+  return localDateKey()
 }
 
 /** Check if tracking is enabled. Defaults to true if unset. */
