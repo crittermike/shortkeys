@@ -34,7 +34,8 @@ describe('analytics chart buckets uses by local day', () => {
 
   afterEach(() => {
     vi.useRealTimers()
-    process.env.TZ = originalTZ
+    if (originalTZ === undefined) delete process.env.TZ
+    else process.env.TZ = originalTZ
   })
 
   it.each([
@@ -55,5 +56,25 @@ describe('analytics chart buckets uses by local day', () => {
     const bar = analytics.chartData.value.find((d) => d.total > 0)
     expect(bar).toMatchObject({ date: '2026-12-13', label: expectedLabel, total: 1 })
     expect(analytics.chartData.value.at(-1)!.label).toBe(expectedLabel)
+  })
+
+  it('keeps legacy UTC-keyed entries under their stored date without losing counts', async () => {
+    // Before this fix, a 17:00 Dec 13 use in Los Angeles was stored under the UTC date 2026-12-14.
+    // Daily totals carry no time of day, so such entries can't be migrated; they stay on their stored date.
+    process.env.TZ = 'America/Los_Angeles'
+    store.usageDaily = [
+      { date: '2026-12-13', counts: { abc: 1 } },
+      { date: '2026-12-14', counts: { abc: 2 } },
+    ]
+
+    vi.setSystemTime(new Date('2026-12-15T03:00:00Z'))
+    const analytics = useAnalytics()
+    analytics.chartPeriod.value = 7
+    analytics.daily.value = await loadDailyUsage()
+
+    const bars = analytics.chartData.value
+    expect(bars.find((d) => d.date === '2026-12-13')?.total).toBe(1)
+    expect(bars.find((d) => d.date === '2026-12-14')?.total).toBe(2)
+    expect(bars.reduce((sum, d) => sum + d.total, 0)).toBe(3)
   })
 })
