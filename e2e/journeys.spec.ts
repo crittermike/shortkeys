@@ -212,6 +212,25 @@ test('shortcuts are ignored while typing unless enabled for inputs', async ({ co
   await expect(page.locator('#__shortkeys-darkmode')).toBeAttached()
 })
 
+test('type text into field inserts at the caret of the focused input', async ({ context, extensionId, server }) => {
+  const options = await openOptions(context, extensionId)
+  const card = await addShortcut(options, { key: 'alt+i', action: 'Type text into field' })
+  const details = await openDetails(card)
+  await details.getByPlaceholder('Text to type into the focused field…').fill('hello')
+  await details.locator('.toggle-row-inline', { hasText: 'Active in form inputs' }).locator('.toggle').click()
+  await save(options)
+
+  const page = await openPage(context, server.url('/form'))
+  await page.focus('#text')
+  await page.evaluate(() => {
+    const input = document.querySelector<HTMLInputElement>('#text')!
+    input.value = 'ab'
+    input.setSelectionRange(1, 1)
+  })
+  await page.keyboard.press('Alt+KeyI')
+  await expect(page.locator('#text')).toHaveValue('ahellob')
+})
+
 test('sequence shortcuts respect "Active in inputs" (#1358)', async ({ context, server }) => {
   await seedChrome(context, [
     CONTROL,
