@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { ref } from 'vue'
 import { isFeatureEnabled } from '@/utils/feature-flags'
-import { keyToString, MODIFIER_CODES, recordingStopValue } from '@/utils/shortcut-recorder'
+import { isRecordableCode, keyToString, MODIFIER_CODES, recordingStopValue } from '@/utils/shortcut-recorder'
 
 const props = defineProps<{
   modelValue: string
@@ -52,7 +52,7 @@ function captureKey(e: KeyboardEvent) {
   e.preventDefault()
   e.stopPropagation()
 
-  if (MODIFIER_CODES.includes(e.code)) return
+  if (MODIFIER_CODES.includes(e.code) || !isRecordableCode(e.code)) return
 
   const combo = keyToString(e)
   recordedKeys.value.push(combo)
@@ -65,7 +65,7 @@ function captureKey(e: KeyboardEvent) {
 function handleInputKeydown(e: KeyboardEvent) {
   // When not recording, intercept modifier+key combos to prevent unicode insertion on Mac
   // (e.g. Alt+L produces ¬, Alt+D produces ∂)
-  if (MODIFIER_CODES.includes(e.code)) return
+  if (MODIFIER_CODES.includes(e.code) || !isRecordableCode(e.code)) return
   if (!recording.value && (e.altKey || e.ctrlKey || e.metaKey)) {
     e.preventDefault()
     const combo = keyToString(e)
