@@ -49,12 +49,13 @@ export function shouldStopCallback(
 }
 
 /**
- * Normalize a stored shortcut key the way bindings are registered: trimmed
- * (Mousetrap splits on spaces, so padding would add empty sequence steps) and
+ * Normalize a stored shortcut key the way bindings are registered: trimmed,
+ * with inner whitespace runs collapsed to one space (Mousetrap splits on a
+ * single space, so extra spaces would add empty sequence steps), and
  * lowercased.
  */
 export function normalizeShortcutKey(key: string): string {
-  return key.trim().toLowerCase()
+  return key.trim().toLowerCase().split(/\s+/).join(' ')
 }
 
 /**
