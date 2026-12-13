@@ -38,6 +38,15 @@ const CODE_MAP: Record<string, string> = {
 }
 
 /**
+ * Whether the recorder should record this physical key. Mousetrap only matches
+ * the key names it knows, so keys like Pause, ScrollLock, NumLock, ContextMenu,
+ * F20+ and NumpadEqual would save a shortcut that can never fire.
+ */
+export function isRecordableCode(code: string): boolean {
+  return code in CODE_MAP || /^(Key[A-Z]|Digit\d|Numpad\d|NumpadEnter|F([1-9]|1\d))$/.test(code)
+}
+
+/**
  * Converts a keydown into a Mousetrap combo string such as "ctrl+shift+k".
  * Uses e.code (physical key) because e.key produces unicode with Alt on Mac.
  */
