@@ -246,7 +246,7 @@ onUnmounted(() => {
           <span class="brand-text">Shortkeys</span>
         </div>
         <nav class="header-links">
-          <a href="https://chrome.google.com/webstore/detail/shortkeys-custom-keyboard/logpjaacgmcbpdkdchjiaagddngobkck/reviews" target="_blank">Review</a>
+          <a :href="REVIEW_URL" target="_blank">Review</a>
           <a href="https://www.shortkeys.app/docs/" target="_blank">Docs</a>
           <a href="https://github.com/mikecrittenden/shortkeys/issues" target="_blank">Support</a>
           <a href="https://github.com/mikecrittenden/shortkeys" target="_blank">GitHub</a>
