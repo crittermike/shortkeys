@@ -297,8 +297,11 @@ describe('normalizeTriggerKey', () => {
     expect(normalizeTriggerKey(' ctrl+b ')).toBe('ctrl+b')
   })
 
-  it('leaves normalized targets and sequences unchanged', () => {
+  it('leaves already-normalized targets unchanged', () => {
     expect(normalizeTriggerKey('ctrl+b')).toBe('ctrl+b')
+  })
+
+  it('lowercases multi-key sequences', () => {
     expect(normalizeTriggerKey('G G')).toBe('g g')
   })
 })
