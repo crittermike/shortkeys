@@ -48,6 +48,13 @@ describe('normalizeKey', () => {
   it('returns empty string for empty input', () => {
     expect(normalizeKey('')).toBe('')
   })
+
+  it('sorts modifiers within each sequence step only', () => {
+    expect(normalizeKey('g shift+ctrl+a')).toBe('g ctrl+shift+a')
+    expect(normalizeKey('g ctrl+shift+a')).toBe('g ctrl+shift+a')
+    expect(normalizeKey('shift+g ctrl+a')).toBe('shift+g ctrl+a')
+    expect(normalizeKey('  g   Shift+Ctrl+A ')).toBe('g ctrl+shift+a')
+  })
 })
 
 describe('getDefaultsForPlatform', () => {
@@ -223,6 +230,26 @@ describe('detectConflicts', () => {
     const conflicts = detectConflicts(shortcuts, false)
     expect(conflicts.has(0)).toBe(true)
     expect(conflicts.get(0)!.some((c) => c.type === 'duplicate')).toBe(true)
+  })
+
+  it('does not flag different sequences whose modifiers sit on different steps', () => {
+    const shortcuts: KeySetting[] = [
+      { key: 'g ctrl+shift+a', action: 'top' },
+      { key: 'shift+g ctrl+a', action: 'bottom' },
+    ]
+    const conflicts = detectConflicts(shortcuts, false)
+    expect(conflicts.get(0)?.some((c) => c.type === 'duplicate') ?? false).toBe(false)
+    expect(conflicts.get(1)?.some((c) => c.type === 'duplicate') ?? false).toBe(false)
+  })
+
+  it('detects duplicate sequences with different modifier order in a step', () => {
+    const shortcuts: KeySetting[] = [
+      { key: 'g shift+ctrl+a', action: 'top' },
+      { key: 'g ctrl+shift+a', action: 'bottom' },
+    ]
+    const conflicts = detectConflicts(shortcuts, false)
+    expect(conflicts.get(0)!.some((c) => c.type === 'duplicate')).toBe(true)
+    expect(conflicts.get(1)!.some((c) => c.type === 'duplicate')).toBe(true)
   })
 
   it('detects duplicates across command/meta and option/alt aliases', () => {
