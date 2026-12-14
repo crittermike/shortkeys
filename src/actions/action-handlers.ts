@@ -580,7 +580,7 @@ const actionHandlers: Record<string, ActionHandler> = {
       try {
         tabs = await browser.tabs.query(queryOption)
       } catch {
-        showPageToast('Invalid URL pattern \u2014 use e.g. *://mail.google.com/*')
+        await showPageToast('Invalid URL pattern \u2014 use e.g. *://mail.google.com/*')
         if (request.openurl) await createNewTab()
         return true
       }

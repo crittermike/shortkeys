@@ -1002,6 +1002,18 @@ describe('handleAction', () => {
       expect(mockTabsUpdate).not.toHaveBeenCalled()
     })
 
+    it('finishes the invalid-pattern toast before opening openurl', async () => {
+      const order: string[] = []
+      mockTabsQuery.mockRejectedValueOnce(new Error('Invalid url pattern'))
+      mockShowPageToast.mockImplementationOnce(async () => {
+        await Promise.resolve()
+        order.push('toast')
+      })
+      mockTabsCreate.mockImplementationOnce(async () => { order.push('create') })
+      await handleAction('gototab', { matchurl: 'mail.google.com', openurl: 'https://mail.google.com' } as any)
+      expect(order).toEqual(['toast', 'create'])
+    })
+
     it('only shows a toast for an invalid matchurl when no openurl is set', async () => {
       mockTabsQuery.mockRejectedValueOnce(new Error('Invalid url pattern'))
       await expect(handleAction('gototab', { matchurl: 'mail.google.com' } as any)).resolves.toBe(true)
