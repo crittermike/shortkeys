@@ -316,6 +316,78 @@ test.describe('Options Page', () => {
     await expect(page.locator('.search-input')).toHaveValue('')
   })
 
+  test('Ctrl+S saves shortcuts from a text field', async ({ context, extensionId }) => {
+    const page = await context.newPage()
+    await page.addInitScript(() => {
+      localStorage.setItem('shortkeys-onboarding-done', 'true')
+    })
+    await page.goto(`chrome-extension://${extensionId}/options.html`)
+    await createFirstShortcut(page)
+    await page.locator('.ss-trigger').first().click()
+    await page.locator('.ss-option', { hasText: 'New tab' }).first().click()
+    const label = page.locator('.shortcut-label-title').first()
+    await label.fill('Saved by keyboard')
+    const saveButton = page.locator('.btn-primary', { hasText: 'Save shortcuts' })
+    await expect(saveButton).toBeVisible()
+    await expect(saveButton).toHaveAttribute('title', /Save shortcuts \((Ctrl\+S|⌘S)\)/)
+
+    await label.press('ControlOrMeta+s')
+    await expect(saveButton).toBeHidden()
+
+    await page.reload()
+    await expect(page.locator('.shortcut-label-title').first()).toHaveValue('Saved by keyboard')
+  })
+
+  test('Ctrl+S commits a group rename that is still being typed', async ({ context, extensionId }) => {
+    const page = await context.newPage()
+    await page.addInitScript(() => {
+      localStorage.setItem('shortkeys-onboarding-done', 'true')
+    })
+    await page.goto(`chrome-extension://${extensionId}/options.html`)
+    await createFirstShortcut(page)
+    await page.locator('.ss-trigger').first().click()
+    await page.locator('.ss-option', { hasText: 'New tab' }).first().click()
+    await page.locator('.btn-primary', { hasText: 'Save shortcuts' }).click()
+    await expect(page.locator('.btn-primary', { hasText: 'Save shortcuts' })).toBeHidden()
+
+    await page.locator('.group-name').first().dblclick()
+    const rename = page.locator('.group-name-input')
+    await rename.fill('Renamed by keyboard')
+    await rename.press('ControlOrMeta+s')
+    await expect(page.locator('.btn-primary', { hasText: 'Save shortcuts' })).toBeHidden()
+
+    await page.reload()
+    await expect(page.locator('.group-name').first()).toHaveText('Renamed by keyboard')
+  })
+
+  test('Ctrl+S saves a group site rule that is still being typed', async ({ context, extensionId }) => {
+    const page = await context.newPage()
+    await page.addInitScript(() => {
+      localStorage.setItem('shortkeys-onboarding-done', 'true')
+    })
+    await page.goto(`chrome-extension://${extensionId}/options.html`)
+    await createFirstShortcut(page)
+    await page.locator('.ss-trigger').first().click()
+    await page.locator('.ss-option', { hasText: 'New tab' }).first().click()
+    await page.locator('.btn-primary', { hasText: 'Save shortcuts' }).click()
+    await expect(page.locator('.btn-primary', { hasText: 'Save shortcuts' })).toBeHidden()
+
+    const group = page.locator('.group-header').first()
+    await group.locator('.group-menu-wrap .btn-icon').click()
+    await group.locator('.group-menu-item', { hasText: 'Site rules' }).click()
+    const activateOn = page.locator('.group-site-panel .group-site-textarea').first()
+    await activateOn.fill('example.com')
+    await activateOn.press('ControlOrMeta+s')
+    await expect(activateOn).toBeFocused()
+    await expect.poll(() => page.evaluate(async () => {
+      const [sync, local] = await Promise.all([chrome.storage.sync.get('groupSettings'), chrome.storage.local.get('groupSettings')])
+      return String(sync.groupSettings ?? local.groupSettings ?? '')
+    })).toContain('example.com')
+
+    await page.reload()
+    await expect(page.locator('.group-site-indicator')).toBeVisible()
+  })
+
   test('toggle switches expose their name and on/off state when the flag is on', async ({ context, extensionId }) => {
     const page = await context.newPage()
     await page.addInitScript(() => {
