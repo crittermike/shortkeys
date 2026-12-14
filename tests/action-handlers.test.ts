@@ -987,6 +987,28 @@ describe('handleAction', () => {
       expect(mockTabsCreate).toHaveBeenCalledWith({ url: 'https://new.com' })
     })
 
+    it('trims whitespace around matchurl before querying', async () => {
+      mockTabsQuery.mockResolvedValueOnce([{ id: 5, windowId: 1 }])
+      await handleAction('gototab', { matchurl: ' *://mail.google.com/* ', openurl: 'https://mail.google.com' } as any)
+      expect(mockTabsQuery).toHaveBeenCalledWith({ url: '*://mail.google.com/*' })
+      expect(mockTabsUpdate).toHaveBeenCalledWith(5, { active: true })
+    })
+
+    it('shows a toast and opens openurl when matchurl is not a valid match pattern', async () => {
+      mockTabsQuery.mockRejectedValueOnce(new Error('Invalid url pattern'))
+      await expect(handleAction('gototab', { matchurl: 'mail.google.com', openurl: 'https://mail.google.com' } as any)).resolves.toBe(true)
+      expect(mockShowPageToast).toHaveBeenCalledWith('Invalid URL pattern \u2014 use e.g. *://mail.google.com/*')
+      expect(mockTabsCreate).toHaveBeenCalledWith({ url: 'https://mail.google.com' })
+      expect(mockTabsUpdate).not.toHaveBeenCalled()
+    })
+
+    it('only shows a toast for an invalid matchurl when no openurl is set', async () => {
+      mockTabsQuery.mockRejectedValueOnce(new Error('Invalid url pattern'))
+      await expect(handleAction('gototab', { matchurl: 'mail.google.com' } as any)).resolves.toBe(true)
+      expect(mockShowPageToast).toHaveBeenCalledWith('Invalid URL pattern \u2014 use e.g. *://mail.google.com/*')
+      expect(mockTabsCreate).not.toHaveBeenCalled()
+    })
+
     it('creates new tab when no matchurl', async () => {
       await handleAction('gototab', { openurl: 'https://direct.com' } as any)
       expect(mockTabsCreate).toHaveBeenCalledWith({ url: 'https://direct.com' })
