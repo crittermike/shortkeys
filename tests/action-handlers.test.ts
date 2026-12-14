@@ -1015,6 +1015,21 @@ describe('handleAction', () => {
       expect(mockShowPageToast).toHaveBeenCalledWith('✓ Bookmark removed')
     })
 
+    it('togglebookmark removes every bookmark for the active tab', async () => {
+      mockBookmarksSearch.mockResolvedValue([
+        { id: 'bm1', url: 'https://example.com' },
+        { id: 'bm2', url: 'https://example.com' },
+      ])
+
+      expect(await handleAction('togglebookmark')).toBe(true)
+
+      expect(mockBookmarksRemove).toHaveBeenCalledTimes(2)
+      expect(mockBookmarksRemove).toHaveBeenCalledWith('bm1')
+      expect(mockBookmarksRemove).toHaveBeenCalledWith('bm2')
+      expect(mockBookmarksCreate).not.toHaveBeenCalled()
+      expect(mockShowPageToast).toHaveBeenCalledWith('✓ 2 bookmarks removed')
+    })
+
     it.each([
       ['javascript:document.title%20%3D%20%22Done%22', 'document.title = "Done"'],
       [' \tJaVaScRiPt:document.title = "100%"', 'document.title = "100%"'],
