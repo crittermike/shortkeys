@@ -22,6 +22,15 @@ describe('resolveUserscriptUrl', () => {
       .toBe('https://openuserjs.org/install/user/My_Script.user.js')
   })
 
+  it('drops query string and fragment from OpenUserJS page URLs', () => {
+    expect(resolveUserscriptUrl('https://openuserjs.org/scripts/someone/My_Script?tab=source'))
+      .toBe('https://openuserjs.org/install/someone/My_Script.user.js')
+    expect(resolveUserscriptUrl('https://openuserjs.org/scripts/someone/My_Script#top'))
+      .toBe('https://openuserjs.org/install/someone/My_Script.user.js')
+    expect(resolveUserscriptUrl('https://openuserjs.org/scripts/someone?x=1'))
+      .toBe('https://openuserjs.org/scripts/someone?x=1')
+  })
+
   it('passes through direct .user.js URLs unchanged', () => {
     expect(resolveUserscriptUrl('https://example.com/script.user.js'))
       .toBe('https://example.com/script.user.js')
