@@ -1089,8 +1089,8 @@ const actionHandlers: Record<string, ActionHandler> = {
     const [tab] = await browser.tabs.query({ currentWindow: true, active: true })
     const existing = await browser.bookmarks.search({ url: tab.url! })
     if (existing.length > 0) {
-      await browser.bookmarks.remove(existing[0].id)
-      showPageToast('✓ Bookmark removed')
+      for (const bookmark of existing) await browser.bookmarks.remove(bookmark.id)
+      showPageToast(existing.length > 1 ? `✓ ${existing.length} bookmarks removed` : '✓ Bookmark removed')
     } else {
       await browser.bookmarks.create({ title: tab.title, url: tab.url })
       showPageToast('✓ Bookmarked')
