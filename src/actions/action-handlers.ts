@@ -65,7 +65,9 @@ function isSafeUrl(url: string): boolean {
 export function clipboardTextToUrl(text: string): string | null {
   const url = /^[a-z][a-z0-9+.-]*:\/\//i.test(text) ? text : `https://${text}`
   try {
-    return isSafeUrl(url) && new URL(url).protocol !== 'javascript:' ? url : null
+    const { protocol } = new URL(url)
+    const unsafe = protocol === 'javascript:' || protocol === 'data:' || protocol === 'vbscript:'
+    return unsafe ? null : url
   } catch {
     return null
   }
