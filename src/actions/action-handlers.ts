@@ -218,7 +218,8 @@ const actionHandlers: Record<string, ActionHandler> = {
 
   movetabtonewwindow: async () => {
     const [tab] = await browser.tabs.query({ currentWindow: true, active: true })
-    await browser.windows.create({ tabId: tab.id, state: 'maximized' })
+    // Chrome picks the new window's profile from `incognito`, not from tabId.
+    await browser.windows.create({ tabId: tab.id, incognito: tab.incognito, state: 'maximized' })
     return true
   },
 
