@@ -8,7 +8,7 @@ export function resolveUserscriptUrl(url: string): string {
     return `https://greasyfork.org/scripts/${greasyforkMatch[1]}/code/script.user.js`
   }
 
-  const openuserMatch = url.match(/openuserjs\.org\/scripts\/([^/]+)\/([^/]+)/)
+  const openuserMatch = url.match(/openuserjs\.org\/scripts\/([^/?#]+)\/([^/?#]+)/)
   if (openuserMatch) {
     return `https://openuserjs.org/install/${openuserMatch[1]}/${openuserMatch[2]}.user.js`
   }
