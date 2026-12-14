@@ -31,7 +31,7 @@ import { isFeatureEnabled } from '@/utils/feature-flags'
 import { isFilterFocusKey } from '@/utils/options-search-keys'
 import { isSaveKey } from '@/utils/options-save-key'
 import { isMacOS } from '@/utils/shortcut-conflicts'
-import { filterClearAttrs, groupCollapseAttrs, switchAttrs, enableSwitchLabel } from '@/utils/options-aria'
+import { filterClearAttrs, groupCollapseAttrs, switchAttrs, enableSwitchLabel, historyButtonAttrs } from '@/utils/options-aria'
 
 // --- Composables ---
 const { darkMode, initTheme, toggleTheme } = useTheme()
@@ -140,7 +140,8 @@ const completeOnboarding = () => {
 }
 const slashSearch = isFeatureEnabled('options-slash-search')
 const ariaLabels = isFeatureEnabled('options-aria-labels')
-const saveKeyHint = isMacOS() ? '⌘S' : 'Ctrl+S'
+const isMac = isMacOS()
+const saveKeyHint = isMac ? '⌘S' : 'Ctrl+S'
 const ariaSwitches = isFeatureEnabled('options-aria-switches')
 const filterInput = ref<HTMLInputElement | null>(null)
 
@@ -271,11 +272,11 @@ onUnmounted(() => {
           <a href="https://github.com/mikecrittenden/shortkeys/issues" target="_blank">Support</a>
           <a href="https://github.com/mikecrittenden/shortkeys" target="_blank">GitHub</a>
           <div class="header-divider"></div>
-          <button class="header-btn" @click="undo" :disabled="!canUndo" title="Undo (Ctrl+Z)" type="button">
-            <i class="mdi mdi-undo"></i>
+          <button class="header-btn" @click="undo" :disabled="!canUndo" v-bind="historyButtonAttrs('undo', isMac)" type="button">
+            <i class="mdi mdi-undo" aria-hidden="true"></i>
           </button>
-          <button class="header-btn" @click="redo" :disabled="!canRedo" title="Redo (Ctrl+Shift+Z)" type="button">
-            <i class="mdi mdi-redo"></i>
+          <button class="header-btn" @click="redo" :disabled="!canRedo" v-bind="historyButtonAttrs('redo', isMac)" type="button">
+            <i class="mdi mdi-redo" aria-hidden="true"></i>
           </button>
           <button class="theme-toggle" @click="toggleTheme" :title="darkMode ? 'Switch to light mode' : 'Switch to dark mode'" type="button">
             <i :class="darkMode ? 'mdi mdi-white-balance-sunny' : 'mdi mdi-moon-waning-crescent'"></i>
