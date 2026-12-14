@@ -1955,6 +1955,50 @@ describe('handleAction', () => {
       )
 
       it.each(['searchgoogle', 'searchyoutube', 'searchwikipedia', 'searchgithub'])(
+        '%s returns text selected inside a focused textarea or input',
+        async (action) => {
+          const reader = await readerFor(action)
+          const doc = dom.window.document
+          const textarea = doc.createElement('textarea')
+          textarea.value = 'hello world'
+          doc.body.appendChild(textarea)
+          textarea.focus()
+          textarea.setSelectionRange(0, 5)
+          expect(reader()).toBe('hello')
+
+          const input = doc.createElement('input')
+          input.value = 'search terms'
+          doc.body.appendChild(input)
+          input.focus()
+          input.setSelectionRange(7, 12)
+          expect(reader()).toBe('terms')
+        },
+      )
+
+      it('returns an empty string for a focused field with only a caret', async () => {
+        const reader = await readerFor('searchgoogle')
+        const doc = dom.window.document
+        const textarea = doc.createElement('textarea')
+        textarea.value = 'hello world'
+        doc.body.appendChild(textarea)
+        textarea.focus()
+        textarea.setSelectionRange(3, 3)
+        expect(reader()).toBe('')
+      })
+
+      it('does not read a selection inside a password field', async () => {
+        const reader = await readerFor('searchgoogle')
+        const doc = dom.window.document
+        const input = doc.createElement('input')
+        input.type = 'password'
+        input.value = 'secret'
+        doc.body.appendChild(input)
+        input.focus()
+        input.setSelectionRange(0, 6)
+        expect(reader()).not.toBe('secret')
+      })
+
+      it.each(['searchgoogle', 'searchyoutube', 'searchwikipedia', 'searchgithub'])(
         '%s returns an empty string with no selection',
         async (action) => {
           const reader = await readerFor(action)
