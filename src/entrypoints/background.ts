@@ -1,7 +1,7 @@
 import { v4 as uuid } from 'uuid'
 import { isShortcutAvailable, type KeySetting } from '@/utils/url-matching'
 import { isPaletteAction } from '@/utils/command-palette'
-import { handleAction } from '@/actions/action-handlers'
+import { handleAction, initFullscreenStateTracking } from '@/actions/action-handlers'
 import { showPageToast } from '@/utils/execute-script'
 import { initLastUsedTabTracking } from '@/actions/last-used-tab'
 import { loadKeys, saveKeys, migrateLocalToSync, onKeysChanged, loadGroupSettings } from '@/utils/storage'
@@ -20,6 +20,7 @@ import {
 
 export default defineBackground(() => {
   initLastUsedTabTracking()
+  initFullscreenStateTracking()
 
   function reportActionError(error: unknown): void {
     console.error('[Shortkeys] Action failed:', error)
