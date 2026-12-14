@@ -572,10 +572,20 @@ const actionHandlers: Record<string, ActionHandler> = {
   // -- Jump to tab --
   gototab: async (request) => {
     const createNewTab = () => browser.tabs.create({ url: request.openurl })
-    if (request.matchurl) {
-      const queryOption: Browser.tabs.QueryInfo = { url: request.matchurl }
+    const matchurl = request.matchurl?.trim()
+    if (matchurl) {
+      const queryOption: Browser.tabs.QueryInfo = { url: matchurl }
       if (request.currentWindow) queryOption.currentWindow = true
-      const tabs = await browser.tabs.query(queryOption)
+      let tabs: Browser.tabs.Tab[]
+      try {
+        tabs = await browser.tabs.query(queryOption)
+      } catch (err) {
+        // Chrome: "Invalid url pattern '…'"; Firefox reports similar wording. Anything else is a real failure.
+        if (!/invalid (url|match) pattern/i.test(String((err as Error)?.message ?? err))) throw err
+        await showPageToast('Invalid URL pattern \u2014 use e.g. *://mail.google.com/*')
+        if (request.openurl) await createNewTab()
+        return true
+      }
       if (tabs.length > 0) {
         await browser.tabs.update(tabs[0].id!, { active: true })
         await browser.windows.update(tabs[0].windowId!, { focused: true })
