@@ -57,6 +57,20 @@ function isSafeUrl(url: string): boolean {
   return protocol !== 'data:' && protocol !== 'vbscript:'
 }
 
+/**
+ * Turn clipboard text into a URL to open: keep text that already has a scheme
+ * followed by `//` (any case), otherwise prepend https://. Returns null when the
+ * result is unparseable or uses an unsafe scheme.
+ */
+export function clipboardTextToUrl(text: string): string | null {
+  const url = /^[a-z][a-z0-9+.-]*:\/\//i.test(text) ? text : `https://${text}`
+  try {
+    return isSafeUrl(url) && new URL(url).protocol !== 'javascript:' ? url : null
+  } catch {
+    return null
+  }
+}
+
 function copyToClipboard(text: string): void {
   executeScript(
     (text: string) => {
@@ -463,8 +477,9 @@ const actionHandlers: Record<string, ActionHandler> = {
     const results = await executeScript(() => navigator.clipboard.readText())
     const url = results?.[0]?.result?.trim()
     if (url) {
-      const fullUrl = url.match(/^https?:\/\//) ? url : `https://${url}`
-      await browser.tabs.update(undefined as any, { url: fullUrl })
+      const fullUrl = clipboardTextToUrl(url)
+      if (fullUrl) await browser.tabs.update(undefined as any, { url: fullUrl })
+      else showPageToast('Clipboard text is not a URL that can be opened')
     }
     return true
   },
@@ -478,8 +493,9 @@ const actionHandlers: Record<string, ActionHandler> = {
     const results = await executeScript(() => navigator.clipboard.readText())
     const url = results?.[0]?.result?.trim()
     if (url) {
-      const fullUrl = url.match(/^https?:\/\//) ? url : `https://${url}`
-      await browser.tabs.create({ url: fullUrl })
+      const fullUrl = clipboardTextToUrl(url)
+      if (fullUrl) await browser.tabs.create({ url: fullUrl })
+      else showPageToast('Clipboard text is not a URL that can be opened')
     }
     return true
   },
