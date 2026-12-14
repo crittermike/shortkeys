@@ -290,7 +290,7 @@ describe('handleAction', () => {
   })
 
   describe('tab cleanup (#1178)', () => {
-    type TestTab = { id: number; index: number; pinned: boolean; active: boolean; url?: string; title?: string }
+    type TestTab = { id: number; index: number; pinned: boolean; active: boolean; url?: string; title?: string; groupId?: number }
     const useWindowTabs = (tabs: TestTab[]) => {
       mockTabsQuery.mockImplementation(async (filter: Record<string, unknown>) =>
         tabs.filter((t) => (['pinned', 'active'] as const).every((k) => filter[k] === undefined || t[k] === filter[k])),
@@ -399,6 +399,39 @@ describe('handleAction', () => {
         [2, { index: 1 }],
         [4, { index: 2 }],
         [3, { index: 3 }],
+      ])
+    })
+
+    it('sorttabs sorts within each tab group run without moving tabs across groups', async () => {
+      useWindowTabs([
+        { id: 1, index: 0, pinned: false, active: true, title: 'B', groupId: 7 },
+        { id: 2, index: 1, pinned: false, active: false, title: 'A', groupId: 7 },
+        { id: 3, index: 2, pinned: false, active: false, title: 'D', groupId: -1 },
+        { id: 4, index: 3, pinned: false, active: false, title: 'C' },
+      ])
+      await handleAction('sorttabs')
+      expect(mockTabsMove.mock.calls).toEqual([
+        [2, { index: 0 }],
+        [1, { index: 1 }],
+        [4, { index: 2 }],
+        [3, { index: 3 }],
+      ])
+    })
+
+    it('sorttabs keeps group runs in place after pinned tabs', async () => {
+      useWindowTabs([
+        { id: 1, index: 0, pinned: true, active: false, title: 'Pinned' },
+        { id: 2, index: 1, pinned: false, active: false, title: 'Zulu' },
+        { id: 3, index: 2, pinned: false, active: true, title: 'Yankee', groupId: 4 },
+        { id: 4, index: 3, pinned: false, active: false, title: 'Xray', groupId: 4 },
+        { id: 5, index: 4, pinned: false, active: false, title: 'Alpha' },
+      ])
+      await handleAction('sorttabs')
+      expect(mockTabsMove.mock.calls).toEqual([
+        [2, { index: 1 }],
+        [4, { index: 2 }],
+        [3, { index: 3 }],
+        [5, { index: 4 }],
       ])
     })
   })
