@@ -19,6 +19,7 @@ describe('isSaveKey', () => {
     expect(press({ key: 'd', code: 'KeyD' })).toBe(false)
     expect(press({ shiftKey: true })).toBe(false)
     expect(press({ altKey: true })).toBe(false)
+    expect(press({ metaKey: true })).toBe(false)
   })
 
   it('matches the physical S key on non-Latin layouts but not on Latin remaps like Dvorak', () => {
