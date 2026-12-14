@@ -579,7 +579,9 @@ const actionHandlers: Record<string, ActionHandler> = {
       let tabs: Browser.tabs.Tab[]
       try {
         tabs = await browser.tabs.query(queryOption)
-      } catch {
+      } catch (err) {
+        // Chrome: "Invalid url pattern '…'"; Firefox reports similar wording. Anything else is a real failure.
+        if (!/invalid (url|match) pattern/i.test(String((err as Error)?.message ?? err))) throw err
         await showPageToast('Invalid URL pattern \u2014 use e.g. *://mail.google.com/*')
         if (request.openurl) await createNewTab()
         return true

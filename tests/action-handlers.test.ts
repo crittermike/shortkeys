@@ -1021,6 +1021,13 @@ describe('handleAction', () => {
       expect(mockTabsCreate).not.toHaveBeenCalled()
     })
 
+    it('rethrows tab query failures that are not about the match pattern', async () => {
+      mockTabsQuery.mockRejectedValueOnce(new Error('Extension context invalidated.'))
+      await expect(handleAction('gototab', { matchurl: '*://mail.google.com/*', openurl: 'https://mail.google.com' } as any)).rejects.toThrow('Extension context invalidated.')
+      expect(mockShowPageToast).not.toHaveBeenCalled()
+      expect(mockTabsCreate).not.toHaveBeenCalled()
+    })
+
     it('creates new tab when no matchurl', async () => {
       await handleAction('gototab', { openurl: 'https://direct.com' } as any)
       expect(mockTabsCreate).toHaveBeenCalledWith({ url: 'https://direct.com' })
