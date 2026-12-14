@@ -1612,6 +1612,29 @@ describe('handleAction', () => {
           expectOpened('http://x.test/a')
         })
 
+        it.each([
+          ['HTTPS://example.com/a', 'HTTPS://example.com/a'],
+          ['Http://example.com', 'Http://example.com'],
+          ['ftp://ftp.example.com/f', 'ftp://ftp.example.com/f'],
+          ['file:///home/me/a.html', 'file:///home/me/a.html'],
+          ['example.com', 'https://example.com'],
+          ['localhost:3000/x', 'https://localhost:3000/x'],
+        ])('opens %s as %s (#1422)', async (text, expected) => {
+          vi.mocked(executeScript).mockResolvedValueOnce([{ result: text }] as any)
+          await handleAction(action)
+          expectOpened(expected)
+        })
+
+        it.each(['javascript://%0aalert(1)', 'data://text/html,x', 'vbscript://x', 'not a url'])(
+          'refuses to open %s (#1422)',
+          async (text) => {
+            vi.mocked(executeScript).mockResolvedValueOnce([{ result: text }] as any)
+            await handleAction(action)
+            expect(opener).not.toHaveBeenCalled()
+            expect(mockShowPageToast).toHaveBeenCalledWith('Clipboard text is not a URL that can be opened')
+          },
+        )
+
         it('opens nothing when the clipboard is empty', async () => {
           vi.mocked(executeScript).mockResolvedValueOnce([{ result: '   ' }] as any)
           await handleAction(action)
