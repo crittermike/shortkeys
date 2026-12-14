@@ -334,6 +334,20 @@ describe('handleAction', () => {
       expect(mockShowPageToast).toHaveBeenCalledWith('✓ Closed 2 duplicate tabs')
     })
 
+    it('closeduplicatetabs keeps the active tab when it is a later copy', async () => {
+      useWindowTabs([
+        { id: 1, index: 0, pinned: false, active: false, url: 'https://a.test' },
+        { id: 2, index: 1, pinned: false, active: true, url: 'https://a.test' },
+        { id: 3, index: 2, pinned: false, active: false, url: 'https://a.test' },
+        { id: 4, index: 3, pinned: false, active: false, url: 'https://b.test' },
+        { id: 5, index: 4, pinned: false, active: false, url: 'https://b.test' },
+      ])
+      await handleAction('closeduplicatetabs')
+      expect(mockTabsRemove).toHaveBeenCalledWith([1, 3, 5])
+      expect(mockTabsRemove).toHaveBeenCalledTimes(1)
+      expect(mockShowPageToast).toHaveBeenCalledWith('✓ Closed 3 duplicate tabs')
+    })
+
     it('closeduplicatetabs uses the singular toast for one duplicate', async () => {
       useWindowTabs([
         { id: 1, index: 0, pinned: false, active: true, url: 'https://a.test' },
