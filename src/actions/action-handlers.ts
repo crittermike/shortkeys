@@ -129,6 +129,23 @@ async function selectTab(direction: string): Promise<void> {
   }
 }
 
+/**
+ * Injected into the page: returns the selected text, including a selection inside a text
+ * input or textarea, which window.getSelection() does not report. Must stay self-contained.
+ */
+function readSelectedText(): string {
+  const el = window.document.activeElement as HTMLInputElement | HTMLTextAreaElement | null
+  if (el && (el.tagName === 'TEXTAREA' || (el.tagName === 'INPUT' && (el as HTMLInputElement).type !== 'password'))) {
+    try {
+      const { selectionStart: start, selectionEnd: end, value } = el
+      if (start != null && end != null && start !== end) return value.slice(start, end)
+    } catch {
+      // Input types without a text selection (e.g. number) throw on selectionStart
+    }
+  }
+  return window.getSelection()?.toString() ?? ''
+}
+
 /** Check if a URL is safe to navigate to (block data: and vbscript: schemes). */
 function isSafeUrl(url: string): boolean {
   const { protocol } = new URL(url)
@@ -598,7 +615,7 @@ const actionHandlers: Record<string, ActionHandler> = {
   },
 
   searchgoogle: async () => {
-    const results = await executeScript(() => window.getSelection()?.toString())
+    const results = await executeScript(readSelectedText)
     const selection = results?.[0]?.result
     if (selection) {
       const query = encodeURIComponent(selection)
@@ -1186,7 +1203,7 @@ const actionHandlers: Record<string, ActionHandler> = {
 
   // -- Search providers --
   searchyoutube: async () => {
-    const results = await executeScript(() => window.getSelection()?.toString())
+    const results = await executeScript(readSelectedText)
     const selection = results?.[0]?.result
     if (selection) {
       const [tab] = await browser.tabs.query({ currentWindow: true, active: true })
@@ -1195,7 +1212,7 @@ const actionHandlers: Record<string, ActionHandler> = {
     return true
   },
   searchwikipedia: async () => {
-    const results = await executeScript(() => window.getSelection()?.toString())
+    const results = await executeScript(readSelectedText)
     const selection = results?.[0]?.result
     if (selection) {
       const [tab] = await browser.tabs.query({ currentWindow: true, active: true })
@@ -1204,7 +1221,7 @@ const actionHandlers: Record<string, ActionHandler> = {
     return true
   },
   searchgithub: async () => {
-    const results = await executeScript(() => window.getSelection()?.toString())
+    const results = await executeScript(readSelectedText)
     const selection = results?.[0]?.result
     if (selection) {
       const [tab] = await browser.tabs.query({ currentWindow: true, active: true })
