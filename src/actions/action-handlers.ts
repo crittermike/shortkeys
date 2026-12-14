@@ -104,6 +104,14 @@ function showTabGroupCollapseError(result: 'saved' | 'failed'): void {
  * Map of action name → handler function.
  * Each handler receives the full request object and returns true if handled.
  */
+// Browsers reject zoom factors outside their range: Chrome 0.25-5, Firefox 0.3-5.
+const ZOOM_MAX = 5
+
+export function getNextZoom(current: number, step: number, min = IS_FIREFOX ? 0.3 : 0.25): number {
+  const next = Math.round((current + step) * 100) / 100
+  return Math.min(ZOOM_MAX, Math.max(min, next))
+}
+
 const actionHandlers: Record<string, ActionHandler> = {
   // -- Downloads --
   cleardownloads: async () => {
@@ -639,14 +647,16 @@ const actionHandlers: Record<string, ActionHandler> = {
   zoomin: async () => {
     const [tab] = await browser.tabs.query({ currentWindow: true, active: true })
     const zoom = await browser.tabs.getZoom(tab.id!)
-    await browser.tabs.setZoom(tab.id!, zoom + 0.1)
+    const next = getNextZoom(zoom, 0.1)
+    if (next !== zoom) await browser.tabs.setZoom(tab.id!, next)
     return true
   },
 
   zoomout: async () => {
     const [tab] = await browser.tabs.query({ currentWindow: true, active: true })
     const zoom = await browser.tabs.getZoom(tab.id!)
-    await browser.tabs.setZoom(tab.id!, zoom - 0.1)
+    const next = getNextZoom(zoom, -0.1)
+    if (next !== zoom) await browser.tabs.setZoom(tab.id!, next)
     return true
   },
 

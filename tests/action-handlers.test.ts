@@ -101,7 +101,7 @@ globalThis.chrome = {
 }
 
 // Now import the module under test
-const { handleAction } = await import('../src/actions/action-handlers')
+const { handleAction, getNextZoom } = await import('../src/actions/action-handlers')
 const { executeScript, showPageToast } = await import('../src/utils/execute-script')
 const { executeFirefoxUserScript, getFirefoxScriptCode } = await import('../src/utils/firefox-user-scripts')
 const mockShowPageToast = vi.mocked(showPageToast)
@@ -686,6 +686,35 @@ describe('handleAction', () => {
     it('zooms out', async () => {
       await handleAction('zoomout')
       expect(mockTabsSetZoom).toHaveBeenCalledWith(1, 0.9)
+    })
+
+    it('clamps zoom out to the browser minimum', async () => {
+      mockTabsGetZoom.mockResolvedValueOnce(0.3)
+      await handleAction('zoomout')
+      expect(mockTabsSetZoom).toHaveBeenCalledWith(1, 0.25)
+    })
+
+    it('does nothing when zooming out at the minimum', async () => {
+      mockTabsGetZoom.mockResolvedValueOnce(0.25)
+      await expect(handleAction('zoomout')).resolves.toBe(true)
+      expect(mockTabsSetZoom).not.toHaveBeenCalled()
+    })
+
+    it('does nothing when zooming in at the maximum', async () => {
+      mockTabsGetZoom.mockResolvedValueOnce(5)
+      await expect(handleAction('zoomin')).resolves.toBe(true)
+      expect(mockTabsSetZoom).not.toHaveBeenCalled()
+    })
+
+    it('rounds away floating-point drift', async () => {
+      mockTabsGetZoom.mockResolvedValueOnce(0.8)
+      await handleAction('zoomout')
+      expect(mockTabsSetZoom).toHaveBeenCalledWith(1, 0.7)
+    })
+
+    it('uses the Firefox minimum when given', () => {
+      expect(getNextZoom(0.35, -0.1, 0.3)).toBe(0.3)
+      expect(getNextZoom(0.3, -0.1, 0.3)).toBe(0.3)
     })
 
     it('resets zoom', async () => {
