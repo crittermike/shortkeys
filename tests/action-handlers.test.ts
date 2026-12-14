@@ -494,6 +494,23 @@ describe('handleAction', () => {
       expect(mockTabsDiscard).not.toHaveBeenCalled()
     })
 
+    it('discardtab shows a toast instead of discarding the only tab in the window', async () => {
+      mockTabsQuery.mockResolvedValue([defaultTab])
+      expect(await handleAction('discardtab')).toBe(true)
+      expect(mockTabsDiscard).not.toHaveBeenCalled()
+      expect(mockTabsUpdate).not.toHaveBeenCalled()
+      expect(mockShowPageToast).toHaveBeenCalledWith("Can't suspend the only tab in the window")
+    })
+
+    it('discardtab switches to the next tab and discards the original when there are other tabs', async () => {
+      const otherTab = { ...defaultTab, id: 2, index: 3, active: false }
+      mockTabsQuery.mockImplementation(async (q: { active?: boolean }) => (q.active ? [defaultTab] : [defaultTab, otherTab]))
+      expect(await handleAction('discardtab')).toBe(true)
+      expect(mockTabsUpdate).toHaveBeenCalledWith(2, { active: true })
+      expect(mockTabsDiscard).toHaveBeenCalledWith(defaultTab.id)
+      expect(mockShowPageToast).not.toHaveBeenCalled()
+    })
+
     it('moves tab to last position', async () => {
       await handleAction('movetabtolast')
       expect(mockTabsMove).toHaveBeenCalledWith(1, { index: -1 })
