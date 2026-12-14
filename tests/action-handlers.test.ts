@@ -719,10 +719,46 @@ describe('handleAction', () => {
       expect(mockWindowsUpdate).toHaveBeenCalledWith(1, { state: 'fullscreen' })
     })
 
-    it('exits fullscreen when already fullscreen', async () => {
-      mockWindowsGetCurrent.mockResolvedValue({ id: 1, state: 'fullscreen' })
+    it('exits fullscreen to maximized when no prior state was recorded', async () => {
+      mockWindowsGetCurrent.mockResolvedValue({ id: 6, state: 'fullscreen' })
       await handleAction('fullscreen')
-      expect(mockWindowsUpdate).toHaveBeenCalledWith(1, { state: 'normal' })
+      expect(mockWindowsUpdate).toHaveBeenCalledWith(6, { state: 'maximized' })
+    })
+
+    it('restores maximized after a maximized window leaves fullscreen', async () => {
+      mockWindowsGetCurrent.mockResolvedValue({ id: 7, state: 'maximized' })
+      await handleAction('fullscreen')
+      expect(mockWindowsUpdate).toHaveBeenLastCalledWith(7, { state: 'fullscreen' })
+      mockWindowsGetCurrent.mockResolvedValue({ id: 7, state: 'fullscreen' })
+      await handleAction('fullscreen')
+      expect(mockWindowsUpdate).toHaveBeenLastCalledWith(7, { state: 'maximized' })
+    })
+
+    it('restores normal after a normal window leaves fullscreen, then forgets it', async () => {
+      mockWindowsGetCurrent.mockResolvedValue({ id: 8, state: 'normal' })
+      await handleAction('fullscreen')
+      mockWindowsGetCurrent.mockResolvedValue({ id: 8, state: 'fullscreen' })
+      await handleAction('fullscreen')
+      expect(mockWindowsUpdate).toHaveBeenLastCalledWith(8, { state: 'normal' })
+      await handleAction('fullscreen')
+      expect(mockWindowsUpdate).toHaveBeenLastCalledWith(8, { state: 'maximized' })
+    })
+
+    it('restores the prior state from session storage after a worker restart', async () => {
+      const session = {
+        get: vi.fn().mockResolvedValue({ 'preFullscreenState:9': 'normal' }),
+        set: vi.fn(),
+        remove: vi.fn(),
+      }
+      ;(globalThis as any).browser.storage = { session }
+      try {
+        mockWindowsGetCurrent.mockResolvedValue({ id: 9, state: 'fullscreen' })
+        await handleAction('fullscreen')
+        expect(mockWindowsUpdate).toHaveBeenLastCalledWith(9, { state: 'normal' })
+        expect(session.remove).toHaveBeenCalledWith('preFullscreenState:9')
+      } finally {
+        delete (globalThis as any).browser.storage
+      }
     })
   })
 

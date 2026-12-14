@@ -16,6 +16,37 @@ const CONTENT_SCRIPT_ACTIONS = ['javascript', 'showcheatsheet', 'toggledarkmode'
 /** Maximum number of steps allowed in a macro. */
 const MAX_MACRO_STEPS = 10
 
+type RestorableWindowState = 'normal' | 'maximized'
+
+/** Window state before entering fullscreen, keyed by window id (mirrored to storage.session to survive worker restarts). */
+const preFullscreenStates = new Map<number, RestorableWindowState>()
+const PRE_FULLSCREEN_KEY_PREFIX = 'preFullscreenState:'
+
+function sessionStorageArea() {
+  return (browser as any).storage?.session as Browser.storage.StorageArea | undefined
+}
+
+async function rememberPreFullscreenState(windowId: number, state: string | undefined): Promise<void> {
+  if (state !== 'normal' && state !== 'maximized') return
+  preFullscreenStates.set(windowId, state)
+  try {
+    await sessionStorageArea()?.set({ [PRE_FULLSCREEN_KEY_PREFIX + windowId]: state })
+  } catch {}
+}
+
+/** Returns the state to restore when leaving fullscreen, defaulting to maximized, and clears the record. */
+async function takePreFullscreenState(windowId: number): Promise<RestorableWindowState> {
+  const key = PRE_FULLSCREEN_KEY_PREFIX + windowId
+  let state: string | undefined = preFullscreenStates.get(windowId)
+  preFullscreenStates.delete(windowId)
+  const session = sessionStorageArea()
+  try {
+    if (!state && session) state = (await session.get(key))?.[key] as string | undefined
+    await session?.remove(key)
+  } catch {}
+  return state === 'normal' ? 'normal' : 'maximized'
+}
+
 /** Select a tab by direction or index. */
 async function selectTab(direction: string): Promise<void> {
   const tabs = await browser.tabs.query({ currentWindow: true })
@@ -671,8 +702,14 @@ const actionHandlers: Record<string, ActionHandler> = {
 
   fullscreen: async () => {
     const win = await browser.windows.getCurrent()
-    const state = win.state === 'fullscreen' ? 'normal' : 'fullscreen'
-    await browser.windows.update(win.id!, { state })
+    const id = win.id!
+    if (win.state === 'fullscreen') {
+      const prior = await takePreFullscreenState(id)
+      await browser.windows.update(id, { state: prior })
+    } else {
+      await rememberPreFullscreenState(id, win.state)
+      await browser.windows.update(id, { state: 'fullscreen' })
+    }
     return true
   },
 
