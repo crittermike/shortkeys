@@ -165,7 +165,7 @@ describe('trackUsage', () => {
   })
 
   it('increments daily count for same day', async () => {
-    // Late evening UTC: a different calendar day than UTC in many time zones
+    // Early morning UTC: still the previous calendar day west of UTC
     vi.setSystemTime(new Date('2026-03-10T02:00:00Z'))
     const today = localDateKey()
     const existingDaily = [
