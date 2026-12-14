@@ -1647,9 +1647,10 @@ describe('handleAction', () => {
       expect(mockWindowsCreate).toHaveBeenCalledWith({ incognito: true, state: 'maximized' })
     })
 
-    it('move tab to new window opens maximized', async () => {
+    it('move tab to new window moves the existing tab into a maximized window', async () => {
       await handleAction('movetabtonewwindow')
-      expect(mockWindowsCreate).toHaveBeenCalledWith({ url: 'https://example.com', state: 'maximized' })
+      expect(mockWindowsCreate).toHaveBeenCalledWith({ tabId: 1, state: 'maximized' })
+      expect(mockTabsRemove).not.toHaveBeenCalled()
     })
 
     it('open incognito opens maximized', async () => {

@@ -218,8 +218,7 @@ const actionHandlers: Record<string, ActionHandler> = {
 
   movetabtonewwindow: async () => {
     const [tab] = await browser.tabs.query({ currentWindow: true, active: true })
-    await browser.windows.create({ url: tab.url, state: 'maximized' })
-    await browser.tabs.remove(tab.id!)
+    await browser.windows.create({ tabId: tab.id, state: 'maximized' })
     return true
   },
 
