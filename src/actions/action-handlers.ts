@@ -712,7 +712,7 @@ const actionHandlers: Record<string, ActionHandler> = {
     const match = tab.url.match(/^(.*?(\D|^))(\d+)(\D*)$/)
     if (!match) { showPageToast('No number found in URL'); return true }
     const [, prefix, , numStr, suffix] = match
-    const incremented = String(parseInt(numStr, 10) + 1).padStart(numStr.length, '0')
+    const incremented = String(BigInt(numStr) + 1n).padStart(numStr.length, '0')
     await browser.tabs.update(tab.id!, { url: prefix + incremented + suffix })
     return true
   },
@@ -723,7 +723,8 @@ const actionHandlers: Record<string, ActionHandler> = {
     const match = tab.url.match(/^(.*?(\D|^))(\d+)(\D*)$/)
     if (!match) { showPageToast('No number found in URL'); return true }
     const [, prefix, , numStr, suffix] = match
-    const decremented = String(Math.max(0, parseInt(numStr, 10) - 1)).padStart(numStr.length, '0')
+    const num = BigInt(numStr)
+    const decremented = String(num > 0n ? num - 1n : 0n).padStart(numStr.length, '0')
     await browser.tabs.update(tab.id!, { url: prefix + decremented + suffix })
     return true
   },

@@ -1964,6 +1964,18 @@ describe('handleAction', () => {
       expect(mockTabsUpdate).toHaveBeenCalledWith(1, { url: 'https://example.com/page/0' })
     })
 
+    it('urlinc increments numbers beyond MAX_SAFE_INTEGER exactly', async () => {
+      mockTabsQuery.mockResolvedValue([{ ...defaultTab, url: 'https://x.com/user/status/1734567890123456789' }])
+      await handleAction('urlinc')
+      expect(mockTabsUpdate).toHaveBeenCalledWith(1, { url: 'https://x.com/user/status/1734567890123456790' })
+    })
+
+    it('urldec decrements numbers beyond MAX_SAFE_INTEGER exactly', async () => {
+      mockTabsQuery.mockResolvedValue([{ ...defaultTab, url: 'https://x.com/user/status/1734567890123456789' }])
+      await handleAction('urldec')
+      expect(mockTabsUpdate).toHaveBeenCalledWith(1, { url: 'https://x.com/user/status/1734567890123456788' })
+    })
+
     it('urlinc shows toast when no number in URL', async () => {
       mockTabsQuery.mockResolvedValue([{ ...defaultTab, url: 'https://example.com/' }])
       await handleAction('urlinc')
