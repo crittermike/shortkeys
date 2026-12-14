@@ -100,10 +100,6 @@ function showTabGroupCollapseError(result: 'saved' | 'failed'): void {
   showPageToast('Chrome could not collapse this tab group')
 }
 
-/**
- * Map of action name → handler function.
- * Each handler receives the full request object and returns true if handled.
- */
 // Browsers reject zoom factors outside their range: Chrome 0.25-5, Firefox 0.3-5.
 const ZOOM_MAX = 5
 
@@ -112,6 +108,10 @@ export function getNextZoom(current: number, step: number, min = IS_FIREFOX ? 0.
   return Math.min(ZOOM_MAX, Math.max(min, next))
 }
 
+/**
+ * Map of action name → handler function.
+ * Each handler receives the full request object and returns true if handled.
+ */
 const actionHandlers: Record<string, ActionHandler> = {
   // -- Downloads --
   cleardownloads: async () => {
