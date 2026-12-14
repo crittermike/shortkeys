@@ -1,4 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { localDateKey } from '../src/utils/date-key'
 
 const mockLocalGet = vi.fn()
 const mockLocalSet = vi.fn()
@@ -164,7 +165,9 @@ describe('trackUsage', () => {
   })
 
   it('increments daily count for same day', async () => {
-    const today = new Date().toISOString().slice(0, 10)
+    // Early morning UTC: still the previous calendar day west of UTC
+    vi.setSystemTime(new Date('2026-03-10T02:00:00Z'))
+    const today = localDateKey()
     const existingDaily = [
       { date: today, counts: { 'abc-123': 2 } },
     ]
@@ -178,6 +181,9 @@ describe('trackUsage', () => {
     const setCall = mockLocalSet.mock.calls[0][0]
     const todayEntry = setCall.usageDaily.find((d: any) => d.date === today)
     expect(todayEntry.counts['abc-123']).toBe(3)
+    expect(setCall.usageDaily).toHaveLength(1)
+
+    vi.useRealTimers()
   })
 
   it('prunes daily entries beyond 90 days', async () => {
@@ -185,7 +191,7 @@ describe('trackUsage', () => {
     const entries = Array.from({ length: 95 }, (_, i) => {
       const d = new Date()
       d.setDate(d.getDate() - (94 - i))
-      return { date: d.toISOString().slice(0, 10), counts: { 'abc': 1 } }
+      return { date: localDateKey(d), counts: { 'abc': 1 } }
     })
 
     mockLocalGet.mockResolvedValueOnce({}) // isTrackingEnabled

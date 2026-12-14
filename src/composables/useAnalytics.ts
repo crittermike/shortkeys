@@ -12,6 +12,7 @@ import {
   type DailyUsage,
 } from '@/utils/usage-tracking'
 import { useToast } from './useToast'
+import { localDateKey } from '@/utils/date-key'
 
 // Module-level state (singleton — shared across consumers)
 const usage = ref<ShortcutUsageMap>({})
@@ -94,7 +95,7 @@ export function useAnalytics() {
     for (let i = days - 1; i >= 0; i--) {
       const d = new Date(today)
       d.setDate(d.getDate() - i)
-      const dateStr = d.toISOString().slice(0, 10)
+      const dateStr = localDateKey(d)
       const dayEntry = daily.value.find((e) => e.date === dateStr)
       const total = dayEntry ? Object.values(dayEntry.counts).reduce((s, c) => s + c, 0) : 0
       const label = d.toLocaleDateString(undefined, { month: 'short', day: 'numeric' })
