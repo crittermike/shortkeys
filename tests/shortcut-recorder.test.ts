@@ -1,4 +1,7 @@
-import { describe, it, expect } from 'vitest'
+// @vitest-environment jsdom
+import { describe, it, expect, vi } from 'vitest'
+import Mousetrap from 'mousetrap'
+import { isRecordableCode, keyToString as recorderKeyToString, MODIFIER_CODES } from '../src/utils/shortcut-recorder'
 
 /**
  * Tests for the ShortcutRecorder key capture logic.
@@ -15,47 +18,10 @@ interface MockKeyEvent {
   code: string
 }
 
+// Mirrors captureKey in ShortcutRecorder.vue: modifiers alone and keys Mousetrap can't match record nothing
 function keyToString(e: MockKeyEvent): string | null {
-  const modifierCodes = ['ShiftLeft', 'ShiftRight', 'ControlLeft', 'ControlRight', 'AltLeft', 'AltRight', 'MetaLeft', 'MetaRight', 'OSLeft', 'OSRight']
-  if (modifierCodes.includes(e.code)) return null
-
-  const parts: string[] = []
-  if (e.metaKey) parts.push('meta')
-  if (e.ctrlKey) parts.push('ctrl')
-  if (e.altKey) parts.push('alt')
-  if (e.shiftKey) parts.push('shift')
-
-  const codeMap: Record<string, string> = {
-    'Space': 'space', 'ArrowUp': 'up', 'ArrowDown': 'down',
-    'ArrowLeft': 'left', 'ArrowRight': 'right', 'Escape': 'escape',
-    'Enter': 'enter', 'Backspace': 'backspace', 'Delete': 'del',
-    'Tab': 'tab', 'Home': 'home', 'End': 'end',
-    'PageUp': 'pageup', 'PageDown': 'pagedown', 'Insert': 'ins',
-    'CapsLock': 'capslock', 'Minus': '-', 'Equal': '=',
-    'BracketLeft': '[', 'BracketRight': ']', 'Backslash': '\\',
-    'Semicolon': ';', 'Quote': "'", 'Comma': ',',
-    'Period': '.', 'Slash': '/', 'Backquote': '`',
-  }
-
-  let key: string
-  const code = e.code
-  if (codeMap[code]) {
-    key = codeMap[code]
-  } else if (code.startsWith('Key')) {
-    key = code.slice(3).toLowerCase()
-  } else if (code.startsWith('Digit')) {
-    key = code.slice(5)
-  } else if (code.startsWith('Numpad')) {
-    key = code.slice(6).toLowerCase()
-  } else if (code.startsWith('F') && /^F\d+$/.test(code)) {
-    key = code.toLowerCase()
-  } else {
-    // Fallback: derive from e.code to avoid unicode chars (e.g. Alt on Mac)
-    key = e.code.toLowerCase()
-  }
-
-  parts.push(key)
-  return parts.join('+')
+  if (MODIFIER_CODES.includes(e.code) || !isRecordableCode(e.code)) return null
+  return recorderKeyToString(e)
 }
 
 /** Simulate recording a sequence of keys */
@@ -147,9 +113,45 @@ describe('ShortcutRecorder key capture', () => {
     expect(keyToString({ ...noMods, ctrlKey: true, key: '1', code: 'Digit1' })).toBe('ctrl+1')
   })
 
+  it('records numpad operators as names Mousetrap matches', () => {
+    expect(keyToString({ ...noMods, ctrlKey: true, key: '+', code: 'NumpadAdd' })).toBe('ctrl+plus')
+    expect(keyToString({ ...noMods, key: '-', code: 'NumpadSubtract' })).toBe('-')
+    expect(keyToString({ ...noMods, key: '*', code: 'NumpadMultiply' })).toBe('*')
+    expect(keyToString({ ...noMods, key: '/', code: 'NumpadDivide' })).toBe('/')
+    expect(keyToString({ ...noMods, key: '.', code: 'NumpadDecimal' })).toBe('.')
+  })
+
+  it('still records numpad digits as the digit', () => {
+    expect(keyToString({ ...noMods, key: '5', code: 'Numpad5' })).toBe('5')
+    expect(keyToString({ ...noMods, ctrlKey: true, key: '0', code: 'Numpad0' })).toBe('ctrl+0')
+  })
+
   it('fallback uses e.code not e.key for unknown codes', () => {
-    // Some exotic key codes that don't match any pattern should use e.code
-    expect(keyToString({ ...noMods, key: 'Unidentified', code: 'IntlBackslash' })).toBe('intlbackslash')
+    expect(recorderKeyToString({ ...noMods, key: 'Unidentified', code: 'IntlBackslash' })).toBe('intlbackslash')
+  })
+
+  it('ignores keys Mousetrap can never match', () => {
+    for (const code of ['Pause', 'ScrollLock', 'NumLock', 'ContextMenu', 'F20', 'F24', 'NumpadEqual', 'IntlBackslash', 'PrintScreen']) {
+      expect(keyToString({ ...noMods, key: code, code }), code).toBeNull()
+      expect(keyToString({ ...noMods, ctrlKey: true, key: code, code }), `ctrl+${code}`).toBeNull()
+    }
+  })
+
+  it('does not treat inherited object properties as recordable codes', () => {
+    for (const code of ['toString', 'constructor', '__proto__', 'hasOwnProperty']) {
+      expect(isRecordableCode(code), code).toBe(false)
+    }
+  })
+
+  it('still records letters, digits, F1-F19, numpad digits/operators and NumpadEnter', () => {
+    expect(keyToString({ ...noMods, key: 'z', code: 'KeyZ' })).toBe('z')
+    expect(keyToString({ ...noMods, key: '9', code: 'Digit9' })).toBe('9')
+    for (let n = 1; n <= 19; n++) {
+      expect(keyToString({ ...noMods, key: `F${n}`, code: `F${n}` })).toBe(`f${n}`)
+    }
+    expect(keyToString({ ...noMods, key: '7', code: 'Numpad7' })).toBe('7')
+    expect(keyToString({ ...noMods, key: '+', code: 'NumpadAdd' })).toBe('plus')
+    expect(keyToString({ ...noMods, key: 'Enter', code: 'NumpadEnter' })).toBe('enter')
   })
 
   it('ignores right-side modifier keys', () => {
@@ -193,10 +195,66 @@ describe('ShortcutRecorder sequence recording', () => {
     ])).toBe('ctrl+a x')
   })
 
+  it('skips unmatchable keys in sequence', () => {
+    expect(recordSequence([
+      { ...noMods, key: 'Pause', code: 'Pause' },
+      { ...noMods, key: 'g', code: 'KeyG' },
+    ])).toBe('g')
+  })
+
   it('skips standalone modifiers in sequence', () => {
     expect(recordSequence([
       { ...noMods, ctrlKey: true, key: 'Control', code: 'ControlLeft' },
       { ...noMods, key: 'j', code: 'KeyJ' },
     ])).toBe('j')
+  })
+})
+
+describe('ShortcutRecorder numpad operators fire in Mousetrap', () => {
+  // [code, keydown keyCode, character the browser's keypress carries, modifiers]
+  const cases: Array<[string, number, string, KeyboardEventInit]> = [
+    ['NumpadAdd', 107, '+', { ctrlKey: true }],
+    ['NumpadSubtract', 109, '-', {}],
+    ['NumpadMultiply', 106, '*', {}],
+    ['NumpadDivide', 111, '/', {}],
+    ['NumpadDecimal', 110, '.', {}],
+  ]
+
+  // jsdom leaves the legacy key codes at 0; Mousetrap reads them.
+  function dispatch(type: string, code: string, which: number, mods: KeyboardEventInit) {
+    const e = new KeyboardEvent(type, { code, bubbles: true, cancelable: true, ...mods })
+    Object.defineProperty(e, 'which', { value: which })
+    Object.defineProperty(e, 'keyCode', { value: which })
+    document.body.dispatchEvent(e)
+  }
+
+  it.each(cases)('%s', (code, keyCode, char, mods) => {
+    const combo = recorderKeyToString({ ...noMods, ...mods, code })
+    const handler = vi.fn()
+    Mousetrap.bind(combo, handler)
+    dispatch('keydown', code, keyCode, mods)
+    if (!mods.ctrlKey) dispatch('keypress', code, char.charCodeAt(0), mods)
+    Mousetrap.reset()
+    expect(handler).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('ShortcutRecorder recordable non-character keys fire in Mousetrap', () => {
+  // [code, keyCode]
+  const cases: Array<[string, number]> = [
+    ['F1', 112], ['F19', 130], ['NumpadEnter', 13],
+    ['Insert', 45], ['Delete', 46], ['CapsLock', 20], ['Escape', 27],
+  ]
+
+  it.each(cases)('%s', (code, keyCode) => {
+    expect(isRecordableCode(code)).toBe(true)
+    const handler = vi.fn()
+    Mousetrap.bind(recorderKeyToString({ ...noMods, code }), handler)
+    const e = new KeyboardEvent('keydown', { code, bubbles: true, cancelable: true })
+    Object.defineProperty(e, 'which', { value: keyCode })
+    Object.defineProperty(e, 'keyCode', { value: keyCode })
+    document.body.dispatchEvent(e)
+    Mousetrap.reset()
+    expect(handler).toHaveBeenCalledTimes(1)
   })
 })

@@ -16,6 +16,84 @@ const CONTENT_SCRIPT_ACTIONS = ['javascript', 'showcheatsheet', 'toggledarkmode'
 /** Maximum number of steps allowed in a macro. */
 const MAX_MACRO_STEPS = 10
 
+type RestorableWindowState = 'normal' | 'maximized'
+
+/** Window state before entering fullscreen, keyed by window id (mirrored to storage.session to survive worker restarts). */
+const preFullscreenStates = new Map<number, RestorableWindowState>()
+const PRE_FULLSCREEN_KEY_PREFIX = 'preFullscreenState:'
+
+function sessionStorageArea() {
+  return (browser as any).storage?.session as Browser.storage.StorageArea | undefined
+}
+
+async function rememberPreFullscreenState(windowId: number, state: string | undefined): Promise<void> {
+  if (state !== 'normal' && state !== 'maximized') return
+  preFullscreenStates.set(windowId, state)
+  try {
+    await sessionStorageArea()?.set({ [PRE_FULLSCREEN_KEY_PREFIX + windowId]: state })
+  } catch {}
+}
+
+/** Returns the state to restore when leaving fullscreen, defaulting to maximized. */
+async function readPreFullscreenState(windowId: number): Promise<RestorableWindowState> {
+  const key = PRE_FULLSCREEN_KEY_PREFIX + windowId
+  let state: string | undefined = preFullscreenStates.get(windowId)
+  try {
+    if (!state) state = (await sessionStorageArea()?.get(key))?.[key] as string | undefined
+  } catch {}
+  return state === 'normal' ? 'normal' : 'maximized'
+}
+
+async function forgetPreFullscreenState(windowId: number): Promise<void> {
+  preFullscreenStates.delete(windowId)
+  try {
+    await sessionStorageArea()?.remove(PRE_FULLSCREEN_KEY_PREFIX + windowId)
+  } catch {}
+}
+
+let fullscreenQueue: Promise<unknown> = Promise.resolve()
+
+/** Serialize fullscreen work so overlapping presses and events each see the state left by the previous one. */
+function enqueueFullscreen<T>(task: () => Promise<T>): Promise<T> {
+  const run = fullscreenQueue.then(task)
+  fullscreenQueue = run.catch(() => {})
+  return run
+}
+
+async function toggleFullscreen(): Promise<void> {
+  const win = await browser.windows.getCurrent()
+  const id = win.id!
+  if (win.state === 'fullscreen') {
+    const prior = await readPreFullscreenState(id)
+    await browser.windows.update(id, { state: prior })
+    await forgetPreFullscreenState(id)
+  } else {
+    await rememberPreFullscreenState(id, win.state)
+    await browser.windows.update(id, { state: 'fullscreen' })
+  }
+}
+
+/**
+ * Drop a window's saved pre-fullscreen state when it leaves fullscreen some other way
+ * (F11, browser UI) or closes, so a later toggle doesn't restore a stale state.
+ * windows.onBoundsChanged is Chromium-only; elsewhere the record is only cleared by the toggle itself.
+ */
+export function initFullscreenStateTracking(): void {
+  const windows = browser.windows as any
+  windows.onBoundsChanged?.addListener((win: Browser.windows.Window) => {
+    if (win.id === undefined || win.state === 'fullscreen') return
+    const id = win.id
+    void enqueueFullscreen(async () => {
+      if (!preFullscreenStates.has(id) && !sessionStorageArea()) return
+      const current = await browser.windows.get(id).catch(() => undefined)
+      if (current && current.state !== 'fullscreen') await forgetPreFullscreenState(id)
+    })
+  })
+  windows.onRemoved?.addListener((id: number) => {
+    void enqueueFullscreen(() => forgetPreFullscreenState(id))
+  })
+}
+
 /** Select a tab by direction or index. */
 async function selectTab(direction: string): Promise<void> {
   const tabs = await browser.tabs.query({ currentWindow: true })
@@ -55,6 +133,22 @@ async function selectTab(direction: string): Promise<void> {
 function isSafeUrl(url: string): boolean {
   const { protocol } = new URL(url)
   return protocol !== 'data:' && protocol !== 'vbscript:'
+}
+
+/**
+ * Turn clipboard text into a URL to open: keep text that already has a scheme
+ * followed by `//` (any case), otherwise prepend https://. Returns null when the
+ * result is unparseable or uses an unsafe scheme.
+ */
+export function clipboardTextToUrl(text: string): string | null {
+  const url = /^[a-z][a-z0-9+.-]*:\/\//i.test(text) ? text : `https://${text}`
+  try {
+    const { protocol } = new URL(url)
+    const unsafe = protocol === 'javascript:' || protocol === 'data:' || protocol === 'vbscript:'
+    return unsafe ? null : url
+  } catch {
+    return null
+  }
 }
 
 function copyToClipboard(text: string): void {
@@ -98,6 +192,14 @@ function showTabGroupCollapseError(result: 'saved' | 'failed'): void {
     return
   }
   showPageToast('Chrome could not collapse this tab group')
+}
+
+// Browsers reject zoom factors outside their range: Chrome 0.25-5, Firefox 0.3-5.
+const ZOOM_MAX = 5
+
+export function getNextZoom(current: number, step: number, min = IS_FIREFOX ? 0.3 : 0.25): number {
+  const next = Math.round((current + step) * 100) / 100
+  return Math.min(ZOOM_MAX, Math.max(min, next))
 }
 
 /**
@@ -210,8 +312,8 @@ const actionHandlers: Record<string, ActionHandler> = {
 
   movetabtonewwindow: async () => {
     const [tab] = await browser.tabs.query({ currentWindow: true, active: true })
-    await browser.windows.create({ url: tab.url, state: 'maximized' })
-    await browser.tabs.remove(tab.id!)
+    // Chrome picks the new window's profile from `incognito`, not from tabId.
+    await browser.windows.create({ tabId: tab.id, incognito: tab.incognito, state: 'maximized' })
     return true
   },
 
@@ -239,15 +341,15 @@ const actionHandlers: Record<string, ActionHandler> = {
 
   closeduplicatetabs: async () => {
     const tabs = await browser.tabs.query({ currentWindow: true })
-    const seen = new Set<string>()
-    const toClose: number[] = []
+    // Keep the active tab when it is one of the copies, otherwise the first copy.
+    const keep = new Map<string, number>()
     for (const tab of tabs) {
-      if (tab.url && seen.has(tab.url)) {
-        toClose.push(tab.id!)
-      } else if (tab.url) {
-        seen.add(tab.url)
-      }
+      if (!tab.url) continue
+      if (!keep.has(tab.url) || tab.active) keep.set(tab.url, tab.id!)
     }
+    const toClose = tabs
+      .filter((tab) => tab.url && keep.get(tab.url) !== tab.id)
+      .map((tab) => tab.id!)
     if (toClose.length > 0) await browser.tabs.remove(toClose)
     showPageToast(toClose.length > 0 ? `✓ Closed ${toClose.length} duplicate tab${toClose.length > 1 ? 's' : ''}` : '✓ No duplicates found')
     return true
@@ -257,9 +359,19 @@ const actionHandlers: Record<string, ActionHandler> = {
     const tabs = await browser.tabs.query({ currentWindow: true })
     const pinned = tabs.filter((t) => t.pinned)
     const unpinned = tabs.filter((t) => !t.pinned)
-    unpinned.sort((a, b) => (a.title || '').localeCompare(b.title || ''))
-    for (let i = 0; i < unpinned.length; i++) {
-      await browser.tabs.move(unpinned[i].id!, { index: pinned.length + i })
+    // Sort within each contiguous run of tabs sharing a groupId, so moves never
+    // pull a tab out of its tab group or drop an ungrouped tab into one.
+    const groupOf = (t: (typeof tabs)[number]) => (t as { groupId?: number }).groupId ?? -1
+    let start = 0
+    while (start < unpinned.length) {
+      let end = start + 1
+      while (end < unpinned.length && groupOf(unpinned[end]) === groupOf(unpinned[start])) end++
+      const run = unpinned.slice(start, end)
+      run.sort((a, b) => (a.title || '').localeCompare(b.title || ''))
+      for (let i = 0; i < run.length; i++) {
+        await browser.tabs.move(run[i].id!, { index: pinned.length + start + i })
+      }
+      start = end
     }
     showPageToast(`✓ Sorted ${unpinned.length} tabs`)
     return true
@@ -268,6 +380,11 @@ const actionHandlers: Record<string, ActionHandler> = {
   discardtab: async () => {
     const [tab] = await browser.tabs.query({ currentWindow: true, active: true })
     if (tab.id) {
+      const windowTabs = await browser.tabs.query({ currentWindow: true })
+      if (windowTabs.length <= 1) {
+        showPageToast("Can't suspend the only tab in the window")
+        return true
+      }
       // Switch to next tab first, then discard (can't discard active tab)
       await selectTab('next')
       await browser.tabs.discard(tab.id)
@@ -450,8 +567,9 @@ const actionHandlers: Record<string, ActionHandler> = {
     const results = await executeScript(() => navigator.clipboard.readText())
     const url = results?.[0]?.result?.trim()
     if (url) {
-      const fullUrl = url.match(/^https?:\/\//) ? url : `https://${url}`
-      await browser.tabs.update(undefined as any, { url: fullUrl })
+      const fullUrl = clipboardTextToUrl(url)
+      if (fullUrl) await browser.tabs.update(undefined as any, { url: fullUrl })
+      else showPageToast('Clipboard text is not a URL that can be opened')
     }
     return true
   },
@@ -465,8 +583,9 @@ const actionHandlers: Record<string, ActionHandler> = {
     const results = await executeScript(() => navigator.clipboard.readText())
     const url = results?.[0]?.result?.trim()
     if (url) {
-      const fullUrl = url.match(/^https?:\/\//) ? url : `https://${url}`
-      await browser.tabs.create({ url: fullUrl })
+      const fullUrl = clipboardTextToUrl(url)
+      if (fullUrl) await browser.tabs.create({ url: fullUrl })
+      else showPageToast('Clipboard text is not a URL that can be opened')
     }
     return true
   },
@@ -572,10 +691,20 @@ const actionHandlers: Record<string, ActionHandler> = {
   // -- Jump to tab --
   gototab: async (request) => {
     const createNewTab = () => browser.tabs.create({ url: request.openurl })
-    if (request.matchurl) {
-      const queryOption: Browser.tabs.QueryInfo = { url: request.matchurl }
+    const matchurl = request.matchurl?.trim()
+    if (matchurl) {
+      const queryOption: Browser.tabs.QueryInfo = { url: matchurl }
       if (request.currentWindow) queryOption.currentWindow = true
-      const tabs = await browser.tabs.query(queryOption)
+      let tabs: Browser.tabs.Tab[]
+      try {
+        tabs = await browser.tabs.query(queryOption)
+      } catch (err) {
+        // Chrome: "Invalid url pattern '…'"; Firefox reports similar wording. Anything else is a real failure.
+        if (!/invalid (url|match) pattern/i.test(String((err as Error)?.message ?? err))) throw err
+        await showPageToast('Invalid URL pattern \u2014 use e.g. *://mail.google.com/*')
+        if (request.openurl) await createNewTab()
+        return true
+      }
       if (tabs.length > 0) {
         await browser.tabs.update(tabs[0].id!, { active: true })
         await browser.windows.update(tabs[0].windowId!, { focused: true })
@@ -619,9 +748,7 @@ const actionHandlers: Record<string, ActionHandler> = {
   },
 
   fullscreen: async () => {
-    const win = await browser.windows.getCurrent()
-    const state = win.state === 'fullscreen' ? 'normal' : 'fullscreen'
-    await browser.windows.update(win.id!, { state })
+    await enqueueFullscreen(toggleFullscreen)
     return true
   },
 
@@ -629,14 +756,16 @@ const actionHandlers: Record<string, ActionHandler> = {
   zoomin: async () => {
     const [tab] = await browser.tabs.query({ currentWindow: true, active: true })
     const zoom = await browser.tabs.getZoom(tab.id!)
-    await browser.tabs.setZoom(tab.id!, zoom + 0.1)
+    const next = getNextZoom(zoom, 0.1)
+    if (next !== zoom) await browser.tabs.setZoom(tab.id!, next)
     return true
   },
 
   zoomout: async () => {
     const [tab] = await browser.tabs.query({ currentWindow: true, active: true })
     const zoom = await browser.tabs.getZoom(tab.id!)
-    await browser.tabs.setZoom(tab.id!, zoom - 0.1)
+    const next = getNextZoom(zoom, -0.1)
+    if (next !== zoom) await browser.tabs.setZoom(tab.id!, next)
     return true
   },
 
@@ -702,7 +831,7 @@ const actionHandlers: Record<string, ActionHandler> = {
     const match = tab.url.match(/^(.*?(\D|^))(\d+)(\D*)$/)
     if (!match) { showPageToast('No number found in URL'); return true }
     const [, prefix, , numStr, suffix] = match
-    const incremented = String(parseInt(numStr, 10) + 1).padStart(numStr.length, '0')
+    const incremented = String(BigInt(numStr) + 1n).padStart(numStr.length, '0')
     await browser.tabs.update(tab.id!, { url: prefix + incremented + suffix })
     return true
   },
@@ -713,7 +842,8 @@ const actionHandlers: Record<string, ActionHandler> = {
     const match = tab.url.match(/^(.*?(\D|^))(\d+)(\D*)$/)
     if (!match) { showPageToast('No number found in URL'); return true }
     const [, prefix, , numStr, suffix] = match
-    const decremented = String(Math.max(0, parseInt(numStr, 10) - 1)).padStart(numStr.length, '0')
+    const num = BigInt(numStr)
+    const decremented = String(num > 0n ? num - 1n : 0n).padStart(numStr.length, '0')
     await browser.tabs.update(tab.id!, { url: prefix + decremented + suffix })
     return true
   },
@@ -959,8 +1089,8 @@ const actionHandlers: Record<string, ActionHandler> = {
     const [tab] = await browser.tabs.query({ currentWindow: true, active: true })
     const existing = await browser.bookmarks.search({ url: tab.url! })
     if (existing.length > 0) {
-      await browser.bookmarks.remove(existing[0].id)
-      showPageToast('✓ Bookmark removed')
+      for (const bookmark of existing) await browser.bookmarks.remove(bookmark.id)
+      showPageToast(existing.length > 1 ? `✓ ${existing.length} bookmarks removed` : '✓ Bookmark removed')
     } else {
       await browser.bookmarks.create({ title: tab.title, url: tab.url })
       showPageToast('✓ Bookmarked')

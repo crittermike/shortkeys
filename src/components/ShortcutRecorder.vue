@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { ref } from 'vue'
 import { isFeatureEnabled } from '@/utils/feature-flags'
-import { recordingStopValue } from '@/utils/shortcut-recorder'
+import { isRecordableCode, keyToString, MODIFIER_CODES, recordingStopValue } from '@/utils/shortcut-recorder'
 
 const props = defineProps<{
   modelValue: string
@@ -48,52 +48,11 @@ function resetAutoStop() {
   autoStopTimer = setTimeout(() => stopRecording(), recordedKeys.value.length > 0 ? 3000 : 10000)
 }
 
-function keyToString(e: KeyboardEvent): string {
-  const parts: string[] = []
-  if (e.metaKey) parts.push('meta')
-  if (e.ctrlKey) parts.push('ctrl')
-  if (e.altKey) parts.push('alt')
-  if (e.shiftKey) parts.push('shift')
-
-  const codeMap: Record<string, string> = {
-    'Space': 'space', 'ArrowUp': 'up', 'ArrowDown': 'down',
-    'ArrowLeft': 'left', 'ArrowRight': 'right', 'Escape': 'escape',
-    'Enter': 'enter', 'Backspace': 'backspace', 'Delete': 'del',
-    'Tab': 'tab', 'Home': 'home', 'End': 'end',
-    'PageUp': 'pageup', 'PageDown': 'pagedown', 'Insert': 'ins',
-    'CapsLock': 'capslock', 'Minus': '-', 'Equal': '=',
-    'BracketLeft': '[', 'BracketRight': ']', 'Backslash': '\\',
-    'Semicolon': ';', 'Quote': "'", 'Comma': ',',
-    'Period': '.', 'Slash': '/', 'Backquote': '`',
-  }
-
-  let key: string
-  const code = e.code
-  if (codeMap[code]) {
-    key = codeMap[code]
-  } else if (code.startsWith('Key')) {
-    key = code.slice(3).toLowerCase()
-  } else if (code.startsWith('Digit')) {
-    key = code.slice(5)
-  } else if (code.startsWith('Numpad')) {
-    key = code.slice(6).toLowerCase()
-  } else if (code.startsWith('F') && /^F\d+$/.test(code)) {
-    key = code.toLowerCase()
-  } else {
-    // Fallback: derive from e.code to avoid unicode chars (e.g. Alt on Mac)
-    key = e.code.toLowerCase()
-  }
-
-  parts.push(key)
-  return parts.join('+')
-}
-
 function captureKey(e: KeyboardEvent) {
   e.preventDefault()
   e.stopPropagation()
 
-  const modifierCodes = ['ShiftLeft', 'ShiftRight', 'ControlLeft', 'ControlRight', 'AltLeft', 'AltRight', 'MetaLeft', 'MetaRight', 'OSLeft', 'OSRight']
-  if (modifierCodes.includes(e.code)) return
+  if (MODIFIER_CODES.includes(e.code) || !isRecordableCode(e.code)) return
 
   const combo = keyToString(e)
   recordedKeys.value.push(combo)
@@ -106,8 +65,7 @@ function captureKey(e: KeyboardEvent) {
 function handleInputKeydown(e: KeyboardEvent) {
   // When not recording, intercept modifier+key combos to prevent unicode insertion on Mac
   // (e.g. Alt+L produces ¬, Alt+D produces ∂)
-  const modifierCodes = ['ShiftLeft', 'ShiftRight', 'ControlLeft', 'ControlRight', 'AltLeft', 'AltRight', 'MetaLeft', 'MetaRight', 'OSLeft', 'OSRight']
-  if (modifierCodes.includes(e.code)) return
+  if (MODIFIER_CODES.includes(e.code) || !isRecordableCode(e.code)) return
   if (!recording.value && (e.altKey || e.ctrlKey || e.metaKey)) {
     e.preventDefault()
     const combo = keyToString(e)

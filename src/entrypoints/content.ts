@@ -1,5 +1,5 @@
 import Mousetrap from 'mousetrap'
-import { fetchConfig, shouldStopCallback } from '@/utils/content-logic'
+import { fetchConfig, normalizeShortcutKey, normalizeTriggerKey, shouldStopCallback } from '@/utils/content-logic'
 import { ACTION_CATEGORIES } from '@/utils/actions-registry'
 import { activateLinkHints, deactivateLinkHints, isLinkHintModeActive } from '@/utils/link-hints'
 import type { KeySetting } from '@/utils/url-matching'
@@ -42,7 +42,7 @@ export default defineContentScript({
       }
 
       if (action === 'trigger' && keySetting.trigger) {
-        mousetrap.trigger(keySetting.trigger)
+        mousetrap.trigger(normalizeTriggerKey(keySetting.trigger))
         trackContentAction(keySetting)
         return
       }
@@ -94,8 +94,9 @@ export default defineContentScript({
     }
 
     function activateKey(keySetting: KeySetting): void {
-      if (!keySetting.key) return
-      mousetrap.bind(keySetting.key.toLowerCase(), () => {
+      const key = keySetting.key ? normalizeShortcutKey(keySetting.key) : ''
+      if (!key) return
+      mousetrap.bind(key, () => {
         // Orphaned after an extension update or reload: leave keys to the page.
         if (!isContextValid()) return
         doAction(keySetting)
@@ -306,7 +307,7 @@ export default defineContentScript({
       } else if (message.action === 'editurl') {
         showEditUrlBar()
       } else if (message.action === 'trigger' && message.trigger) {
-        mousetrap.trigger(message.trigger)
+        mousetrap.trigger(normalizeTriggerKey(message.trigger))
       } else if (message.action === 'javascript') {
         document.dispatchEvent(new CustomEvent('shortkeys_js_run', { detail: message.id }))
       }

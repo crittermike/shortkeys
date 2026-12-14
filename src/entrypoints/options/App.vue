@@ -31,7 +31,7 @@ import { isFeatureEnabled } from '@/utils/feature-flags'
 import { isFilterFocusKey } from '@/utils/options-search-keys'
 import { isSaveKey } from '@/utils/options-save-key'
 import { isMacOS } from '@/utils/shortcut-conflicts'
-import { filterClearAttrs, groupCollapseAttrs } from '@/utils/options-aria'
+import { filterClearAttrs, groupCollapseAttrs, switchAttrs, enableSwitchLabel } from '@/utils/options-aria'
 
 // --- Composables ---
 const { darkMode, initTheme, toggleTheme } = useTheme()
@@ -140,8 +140,8 @@ const completeOnboarding = () => {
 }
 const slashSearch = isFeatureEnabled('options-slash-search')
 const ariaLabels = isFeatureEnabled('options-aria-labels')
-const saveKey = isFeatureEnabled('options-save-key')
 const saveKeyHint = isMacOS() ? '⌘S' : 'Ctrl+S'
+const ariaSwitches = isFeatureEnabled('options-aria-switches')
 const filterInput = ref<HTMLInputElement | null>(null)
 
 function clearFilter() {
@@ -161,7 +161,7 @@ async function saveFromKeyboard() {
 }
 
 function handleKeydown(e: KeyboardEvent) {
-  if (saveKey && isSaveKey(e)) {
+  if (isSaveKey(e)) {
     e.preventDefault()
     if (!e.repeat) saveFromKeyboard()
     return
@@ -266,7 +266,7 @@ onUnmounted(() => {
           <span class="brand-text">Shortkeys</span>
         </div>
         <nav class="header-links">
-          <a href="https://chrome.google.com/webstore/detail/shortkeys-custom-keyboard/logpjaacgmcbpdkdchjiaagddngobkck/reviews" target="_blank">Review</a>
+          <a :href="REVIEW_URL" target="_blank">Review</a>
           <a href="https://www.shortkeys.app/docs/" target="_blank">Docs</a>
           <a href="https://github.com/mikecrittenden/shortkeys/issues" target="_blank">Support</a>
           <a href="https://github.com/mikecrittenden/shortkeys" target="_blank">GitHub</a>
@@ -505,7 +505,7 @@ onUnmounted(() => {
                       v-model="groupSettings[group].deactivateOn"
                       @blur="persistGroupSettings()"
                       rows="2"
-                      placeholder="e.g. mail.google.com/settings*"
+                      placeholder="e.g. *mail.google.com/settings*"
                     ></textarea>
                   </div>
                 </div>
@@ -542,6 +542,7 @@ onUnmounted(() => {
                     @click="toggleEnabled(keys[index])"
                     type="button"
                     :title="keys[index].enabled !== false ? 'Enabled — click to disable' : 'Disabled — click to enable'"
+                    v-bind="switchAttrs(ariaSwitches, enableSwitchLabel(keys[index].label, keys[index].key), keys[index].enabled !== false)"
                   >
                     <span class="toggle-knob"></span>
                   </button>
@@ -608,7 +609,7 @@ onUnmounted(() => {
 
         <Transition name="toast">
           <div v-if="keys.length > 0 && !showOnboarding && dirty" class="action-bar">
-            <button class="btn btn-primary" @click="saveShortcuts" :title="saveKey ? `Save shortcuts (${saveKeyHint})` : undefined">
+            <button class="btn btn-primary" @click="saveShortcuts" :title="`Save shortcuts (${saveKeyHint})`">
               <i class="mdi mdi-content-save"></i> Save shortcuts
             </button>
           </div>

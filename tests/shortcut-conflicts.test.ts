@@ -48,6 +48,24 @@ describe('normalizeKey', () => {
   it('returns empty string for empty input', () => {
     expect(normalizeKey('')).toBe('')
   })
+
+  it('resolves mod per platform, matching Mousetrap', () => {
+    expect(normalizeKey('mod+k', true)).toBe('meta+k')
+    expect(normalizeKey('mod+k', false)).toBe('ctrl+k')
+    expect(normalizeKey('g mod+shift+k', false)).toBe('g ctrl+shift+k')
+  })
+
+  it('maps escape to esc and return to enter', () => {
+    expect(normalizeKey('escape')).toBe('esc')
+    expect(normalizeKey('shift+return')).toBe('shift+enter')
+  })
+
+  it('sorts modifiers within each sequence step only', () => {
+    expect(normalizeKey('g shift+ctrl+a')).toBe('g ctrl+shift+a')
+    expect(normalizeKey('g ctrl+shift+a')).toBe('g ctrl+shift+a')
+    expect(normalizeKey('shift+g ctrl+a')).toBe('shift+g ctrl+a')
+    expect(normalizeKey('  g   Shift+Ctrl+A ')).toBe('g ctrl+shift+a')
+  })
 })
 
 describe('getDefaultsForPlatform', () => {
@@ -174,6 +192,27 @@ describe('getBrowserConflict', () => {
   })
 })
 
+describe('Mousetrap alias handling', () => {
+  it('flags mod+t as a browser conflict on every platform', () => {
+    expect(getBrowserConflict('mod+t', false)).toBe('Open new tab')
+    expect(getBrowserConflict('mod+t', true)).toBe('Open new tab')
+  })
+
+  it('flags escape/esc and return/enter as duplicates', () => {
+    expect(detectConflicts([{ key: 'escape' } as KeySetting, { key: 'esc' } as KeySetting]).size).toBe(2)
+    expect(detectConflicts([{ key: 'shift+return' } as KeySetting, { key: 'shift+enter' } as KeySetting], false).size).toBe(2)
+  })
+
+  it('treats mod as ctrl off Mac and meta on Mac for duplicates', () => {
+    const dup = (a: string, b: string, mac: boolean) =>
+      detectConflicts([{ key: a } as KeySetting, { key: b } as KeySetting], mac).get(0)?.some((c) => c.type === 'duplicate') ?? false
+    expect(dup('mod+k', 'ctrl+k', false)).toBe(true)
+    expect(dup('mod+k', 'meta+k', false)).toBe(false)
+    expect(dup('mod+k', 'meta+k', true)).toBe(true)
+    expect(dup('mod+k', 'ctrl+k', true)).toBe(false)
+  })
+})
+
 describe('detectConflicts', () => {
   it('detects browser conflicts on Windows', () => {
     const shortcuts: KeySetting[] = [
@@ -223,6 +262,26 @@ describe('detectConflicts', () => {
     const conflicts = detectConflicts(shortcuts, false)
     expect(conflicts.has(0)).toBe(true)
     expect(conflicts.get(0)!.some((c) => c.type === 'duplicate')).toBe(true)
+  })
+
+  it('does not flag different sequences whose modifiers sit on different steps', () => {
+    const shortcuts: KeySetting[] = [
+      { key: 'g ctrl+shift+a', action: 'top' },
+      { key: 'shift+g ctrl+a', action: 'bottom' },
+    ]
+    const conflicts = detectConflicts(shortcuts, false)
+    expect(conflicts.get(0)?.some((c) => c.type === 'duplicate') ?? false).toBe(false)
+    expect(conflicts.get(1)?.some((c) => c.type === 'duplicate') ?? false).toBe(false)
+  })
+
+  it('detects duplicate sequences with different modifier order in a step', () => {
+    const shortcuts: KeySetting[] = [
+      { key: 'g shift+ctrl+a', action: 'top' },
+      { key: 'g ctrl+shift+a', action: 'bottom' },
+    ]
+    const conflicts = detectConflicts(shortcuts, false)
+    expect(conflicts.get(0)!.some((c) => c.type === 'duplicate')).toBe(true)
+    expect(conflicts.get(1)!.some((c) => c.type === 'duplicate')).toBe(true)
   })
 
   it('detects duplicates across command/meta and option/alt aliases', () => {

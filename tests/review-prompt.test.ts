@@ -104,4 +104,46 @@ describe('review prompt state', () => {
       installDate: '2026-01-01',
     })).toBe(7)
   })
+
+  describe('outside UTC', () => {
+    const originalTZ = process.env.TZ
+
+    afterEach(() => {
+      if (originalTZ === undefined) delete process.env.TZ
+      else process.env.TZ = originalTZ
+    })
+
+    it.each([
+      ['west of UTC in the evening', 'America/Los_Angeles', '2026-12-14T02:00:00Z', '2026-12-13'],
+      ['east of UTC in the morning', 'Australia/Sydney', '2026-12-13T21:00:00Z', '2026-12-14'],
+    ])('stores the local install date and counts 0 days right after install %s', async (_name, tz, now, localDate) => {
+      process.env.TZ = tz
+      vi.useFakeTimers()
+      vi.setSystemTime(new Date(now))
+
+      await initReviewPromptState()
+      const state = await loadReviewPromptState()
+
+      expect(state.installDate).toBe(localDate)
+      expect(daysSinceInstall(state)).toBe(0)
+    })
+  })
+})
+
+describe('review URL', () => {
+  afterEach(() => {
+    vi.doUnmock('../src/utils/firefox-consent')
+    vi.resetModules()
+  })
+
+  it.each([
+    [true, 'https://addons.mozilla.org/firefox/addon/shortkeys/reviews/'],
+    [false, 'https://chrome.google.com/webstore/detail/shortkeys-custom-keyboard/logpjaacgmcbpdkdchjiaagddngobkck/reviews'],
+  ])('uses the store for the current browser when IS_FIREFOX is %s', async (isFirefox, expected) => {
+    vi.resetModules()
+    vi.doMock('../src/utils/firefox-consent', () => ({ IS_FIREFOX: isFirefox }))
+    const { REVIEW_URL, getReviewUrl } = await import('../src/utils/review-prompt')
+    expect(REVIEW_URL).toBe(expected)
+    expect(getReviewUrl(isFirefox)).toBe(expected)
+  })
 })

@@ -30,8 +30,8 @@ export const FEATURE_FLAGS = {
   'popup-dark-theme': false,
   /** Action/parameter pickers (options + popup): open with the current choice highlighted and scrolled into view. */
   'options-picker-current': false,
-  /** Options page: Ctrl+S (Cmd+S on Mac) saves shortcuts instead of opening the browser's "Save page as". */
-  'options-save-key': false,
+  /** Options page: on/off toggle switches expose role="switch", their on/off state and a name to screen readers. */
+  'options-aria-switches': false,
 } as const
 
 export type FeatureFlag = keyof typeof FEATURE_FLAGS

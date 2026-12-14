@@ -150,6 +150,19 @@ test('a macro runs each of its steps', async ({ context, server }) => {
   await expect.poll(async () => { const s = await scroll(page); return s.x > 0 && s.y > 0 }).toBe(true)
 })
 
+test('a trigger shortcut fires the shortcut it points to', async ({ context, extensionId, server }) => {
+  const options = await openOptions(context, extensionId)
+  await addShortcut(options, { key: 'j', action: 'Scroll down' })
+  const card = await addShortcut(options, { key: 't', action: 'Trigger another shortcut' })
+  const details = await openDetails(card)
+  await details.locator('input.shortcut-input').fill('j')
+  await save(options)
+
+  const page = await openPage(context, server.url('/scroll'))
+  await page.keyboard.press('t')
+  await expect.poll(async () => (await scroll(page)).y).toBeGreaterThan(0)
+})
+
 test('per-shortcut site rules limit where a shortcut fires', async ({ context, extensionId, server }) => {
   const options = await openOptions(context, extensionId)
   const card = await addShortcut(options, { key: 'j', action: 'Scroll down' })
@@ -212,6 +225,25 @@ test('shortcuts are ignored while typing unless enabled for inputs', async ({ co
   await expect(page.locator('#__shortkeys-darkmode')).toBeAttached()
 })
 
+test('type text into field inserts at the caret of the focused input', async ({ context, extensionId, server }) => {
+  const options = await openOptions(context, extensionId)
+  const card = await addShortcut(options, { key: 'alt+i', action: 'Type text into field' })
+  const details = await openDetails(card)
+  await details.getByPlaceholder('Text to type into the focused field…').fill('hello')
+  await details.locator('.toggle-row-inline', { hasText: 'Active in form inputs' }).locator('.toggle').click()
+  await save(options)
+
+  const page = await openPage(context, server.url('/form'))
+  await page.focus('#text')
+  await page.evaluate(() => {
+    const input = document.querySelector<HTMLInputElement>('#text')!
+    input.value = 'ab'
+    input.setSelectionRange(1, 1)
+  })
+  await page.keyboard.press('Alt+KeyI')
+  await expect(page.locator('#text')).toHaveValue('ahellob')
+})
+
 test('sequence shortcuts respect "Active in inputs" (#1358)', async ({ context, server }) => {
   await seedChrome(context, [
     CONTROL,
@@ -231,6 +263,70 @@ test('sequence shortcuts respect "Active in inputs" (#1358)', async ({ context, 
   await page.keyboard.press('g')
   await page.keyboard.press('d')
   await expect(page.locator('#__shortkeys-darkmode')).toBeAttached()
+})
+
+test('dark mode toggles on and back off', async ({ context, server }) => {
+  await seedChrome(context, [CONTROL, { id: 'dark', key: 'alt+d', action: 'toggledarkmode' }])
+  const page = await openPage(context, server.url('/a'))
+  const htmlFilter = () => page.evaluate(() => getComputedStyle(document.documentElement).filter)
+
+  await page.keyboard.press('Alt+KeyD')
+  await expect(page.locator('#__shortkeys-darkmode')).toBeAttached()
+  await expect.poll(htmlFilter).toContain('invert')
+
+  await page.keyboard.press('Alt+KeyD')
+  await expect(page.locator('#__shortkeys-darkmode')).not.toBeAttached()
+  await expect.poll(htmlFilter).toBe('none')
+})
+
+test('the cheat sheet lists enabled shortcuts and closes with Escape or a backdrop click', async ({ context, server }) => {
+  await seedChrome(context, [
+    CONTROL,
+    { id: 'sheet', key: 'alt+k', action: 'showcheatsheet' },
+    { id: 'down', key: 'j', action: 'scrolldown', label: 'Down' },
+    { id: 'off', key: 'u', action: 'scrollup', label: 'Disabled up', enabled: false },
+  ])
+  const page = await openPage(context, server.url('/scroll'))
+  const sheet = page.locator('#__shortkeys-cheatsheet')
+
+  await page.keyboard.press('Alt+KeyK')
+  await expect(sheet).toBeAttached()
+  await expect(sheet).toContainText('Down')
+  await expect(sheet).not.toContainText('Disabled up')
+
+  await page.keyboard.press('Escape')
+  await expect(sheet).not.toBeAttached()
+
+  await page.keyboard.press('Alt+KeyK')
+  await expect(sheet).toBeAttached()
+  await page.mouse.click(5, 5)
+  await expect(sheet).not.toBeAttached()
+})
+
+test('same-tab link hints open the chosen link in place and Escape cancels them (#1374)', async ({ context, server }) => {
+  await seedChrome(context, [CONTROL, { id: 'hints', key: 'f', action: 'linkhints' }])
+  const page = await openPage(context, server.url('/a'))
+  const overlay = page.locator('[data-shortkeys-hints]')
+  const pagesBefore = context.pages().length
+
+  await page.keyboard.press('f')
+  const hint = overlay.locator('[data-hint-label]')
+  await expect(hint).toHaveCount(1)
+  await page.keyboard.type((await hint.getAttribute('data-hint-label'))!)
+  await expect(page).toHaveURL(server.url('/b'))
+  expect(context.pages()).toHaveLength(pagesBefore)
+  expect(await tabUrls(context)).not.toContain(server.url('/a'))
+
+  await page.goBack()
+  await expect(page).toHaveURL(server.url('/a'))
+  await waitForBindings(page)
+  await page.keyboard.press('f')
+  await expect(overlay).toBeAttached()
+  await page.keyboard.press('Escape')
+  await expect(overlay).not.toBeAttached()
+  // The control key would be swallowed if hint mode were still capturing keys.
+  await flush(page)
+  await expect(page).toHaveURL(server.url('/a'))
 })
 
 test('shortcuts fire when the focused page element stops key events (#1063)', async ({ context, server }) => {
@@ -259,4 +355,62 @@ test('imported shortcuts fire', async ({ context, extensionId, server }) => {
   const page = await openPage(context, server.url('/scroll'))
   await page.keyboard.press('j')
   await expect.poll(async () => (await scroll(page)).y).toBeGreaterThan(0)
+})
+
+test('a built-in pack installs as a group and its shortcuts fire', async ({ context, extensionId, server }) => {
+  const options = await openOptions(context, extensionId)
+  await options.locator('.tab-btn', { hasText: 'Packs' }).click()
+  const card = options.locator('.pack-card').filter({ has: options.locator('.pack-name').getByText('Vim Navigation', { exact: true }) })
+  await card.locator('.btn-primary', { hasText: 'Add' }).click()
+  const modal = options.locator('.modal-panel')
+  await expect(modal.locator('.modal-title')).toHaveText('Vim Navigation')
+  await modal.locator('.modal-footer .btn-primary').click()
+  await expect(modal).toHaveCount(0)
+  await expect(options.locator('.toast')).toContainText('Added "Vim Navigation"')
+
+  await options.locator('.tab-btn', { hasText: 'Shortcuts' }).click()
+  const group = options.locator('.shortcut-group').filter({ has: options.locator('.group-name').getByText('Vim Navigation', { exact: true }) })
+  await expect(group).toHaveCount(1)
+  await expect.poll(() => group.locator('.shortcut-label-title').evaluateAll((els) => els.map((el) => (el as HTMLInputElement).value)))
+    .toContain('Scroll down')
+
+  const page = await openPage(context, server.url('/scroll'))
+  await page.keyboard.press('j')
+  await expect.poll(async () => (await scroll(page)).y).toBeGreaterThan(0)
+  await flush(page)
+})
+
+test('the edit-URL bar navigates to http(s) URLs and keeps typed keys from the page', async ({ context, server }) => {
+  await seedChrome(context, [
+    CONTROL,
+    { id: 'editurl', key: 'alt+e', action: 'editurl' },
+    // Active in inputs, so only the edit-URL bar's own guard keeps typed keys from firing it.
+    { id: 'down', key: 'j', action: 'scrolldown', activeInInputs: true },
+  ])
+  const page = await openPage(context, server.url('/scroll'))
+  const bar = page.locator('#__shortkeys-editurl')
+  const input = bar.locator('input')
+
+  await page.keyboard.press('Alt+KeyE')
+  await expect(input).toHaveValue(server.url('/scroll'))
+  await expect(input).toBeFocused()
+
+  await page.keyboard.type('jjj')
+  await expect(input).toHaveValue('jjj')
+
+  await input.fill('javascript://%0Adocument.title=1')
+  await input.press('Enter')
+  await expect(bar).toBeAttached()
+  expect(page.url()).toBe(server.url('/scroll'))
+
+  await input.press('Escape')
+  await expect(bar).not.toBeAttached()
+  await flush(page)
+  expect((await scroll(page)).y).toBe(0)
+  expect(page.url()).toBe(server.url('/scroll'))
+
+  await page.keyboard.press('Alt+KeyE')
+  await input.fill(server.url('/b'))
+  await input.press('Enter')
+  await expect(page).toHaveURL(server.url('/b'))
 })

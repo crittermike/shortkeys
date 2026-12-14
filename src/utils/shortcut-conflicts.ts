@@ -137,7 +137,7 @@ export function getDefaultsForPlatform(mac: boolean): Record<string, string> {
   const raw = mac ? MAC_DEFAULTS : WINDOWS_LINUX_DEFAULTS
   const normalized: Record<string, string> = {}
   for (const [key, value] of Object.entries(raw)) {
-    normalized[normalizeKey(key)] = value
+    normalized[normalizeKey(key, mac)] = value
   }
   return normalized
 }
@@ -158,12 +158,26 @@ export function formatBrowserConflictMessage(browserAction: string): string {
 
 /**
  * Normalize a shortcut key string for comparison.
- * Sorts modifier keys so "shift+ctrl+a" === "ctrl+shift+a".
+ * Sorts modifier keys so "shift+ctrl+a" === "ctrl+shift+a", and resolves
+ * Mousetrap's aliases: `mod` is meta on Mac and ctrl elsewhere.
+ * Pass `mac` to override platform detection (useful for testing).
  */
-export function normalizeKey(key: string): string {
+export function normalizeKey(key: string, mac?: boolean): string {
   if (!key) return ''
-  const parts = key.toLowerCase().trim().split('+')
-  const aliasMap: Record<string, string> = { command: 'meta', option: 'alt', mod: 'meta' }
+  const trimmed = key.toLowerCase().trim()
+  if (!trimmed) return ''
+  const aliasMap: Record<string, string> = {
+    command: 'meta',
+    option: 'alt',
+    escape: 'esc',
+    return: 'enter',
+    mod: (mac ?? isMacOS()) ? 'meta' : 'ctrl',
+  }
+  return trimmed.split(/\s+/).map((combo) => normalizeCombo(combo, aliasMap)).join(' ')
+}
+
+function normalizeCombo(combo: string, aliasMap: Record<string, string>): string {
+  const parts = combo.split('+')
   const canonical = parts.map((p) => aliasMap[p] || p)
   const modifiers = ['ctrl', 'alt', 'shift', 'meta']
   const mods = canonical.filter((p) => modifiers.includes(p)).sort()
@@ -353,8 +367,9 @@ function hostsCouldOverlap(a: PatternHost, b: PatternHost): boolean {
  * Pass `mac` to override platform detection (useful for testing).
  */
 export function getBrowserConflict(key: string, mac?: boolean): string | null {
-  const normalized = normalizeKey(key)
-  const defaults = getDefaultsForPlatform(mac ?? isMacOS())
+  const isMac = mac ?? isMacOS()
+  const normalized = normalizeKey(key, isMac)
+  const defaults = getDefaultsForPlatform(isMac)
   return defaults[normalized] ?? null
 }
 
@@ -364,13 +379,14 @@ export function getBrowserConflict(key: string, mac?: boolean): string | null {
  * Pass `mac` to override platform detection (useful for testing).
  */
 export function detectConflicts(shortcuts: KeySetting[], mac?: boolean): Map<number, ShortcutConflict[]> {
+  const isMac = mac ?? isMacOS()
   const conflicts = new Map<number, ShortcutConflict[]>()
 
   const keyToIndices = new Map<string, number[]>()
   for (let i = 0; i < shortcuts.length; i++) {
     const key = shortcuts[i].key
     if (!key) continue
-    const norm = normalizeKey(key)
+    const norm = normalizeKey(key, isMac)
     if (!norm) continue
     const existing = keyToIndices.get(norm) || []
     existing.push(i)
@@ -380,12 +396,12 @@ export function detectConflicts(shortcuts: KeySetting[], mac?: boolean): Map<num
   for (let i = 0; i < shortcuts.length; i++) {
     const key = shortcuts[i].key
     if (!key) continue
-    const norm = normalizeKey(key)
+    const norm = normalizeKey(key, isMac)
     if (!norm) continue
 
     const shortcutConflicts: ShortcutConflict[] = []
 
-    const browserAction = getBrowserConflict(key, mac)
+    const browserAction = getBrowserConflict(key, isMac)
     if (browserAction) {
       shortcutConflicts.push({
         type: 'browser',

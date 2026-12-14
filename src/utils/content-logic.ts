@@ -5,10 +5,10 @@ import type { KeySetting } from './url-matching'
  */
 export function fetchConfig(keys: KeySetting[], keyCombo: string): KeySetting | false {
   let returnKey: KeySetting | false = false
-  const combo = keyCombo.toLowerCase()
+  const combo = normalizeShortcutKey(keyCombo)
   if (keys.length > 0) {
     keys.forEach((key) => {
-      if (key.key?.toLowerCase() === combo) {
+      if (key.key != null && normalizeShortcutKey(key.key) === combo) {
         returnKey = key
       }
     })
@@ -46,4 +46,22 @@ export function shouldStopCallback(
   } else {
     return false
   }
+}
+
+/**
+ * Normalize a stored shortcut key the way bindings are registered: trimmed,
+ * with inner whitespace runs collapsed to one space, and lowercased.
+ * Mousetrap collapses whitespace itself when binding, so this keeps config
+ * lookups and trigger() targets consistent with the registered bindings.
+ */
+export function normalizeShortcutKey(key: string): string {
+  return key.trim().toLowerCase().split(/\s+/).join(' ')
+}
+
+/**
+ * Normalize a "Trigger another shortcut" target to match how bindings are
+ * registered (lowercased), so mixed case or stray spaces still trigger.
+ */
+export function normalizeTriggerKey(trigger: string): string {
+  return normalizeShortcutKey(trigger)
 }

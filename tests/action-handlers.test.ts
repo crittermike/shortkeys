@@ -101,14 +101,14 @@ globalThis.chrome = {
 }
 
 // Now import the module under test
-const { handleAction } = await import('../src/actions/action-handlers')
+const { handleAction, getNextZoom, initFullscreenStateTracking } = await import('../src/actions/action-handlers')
 const { executeScript, showPageToast } = await import('../src/utils/execute-script')
 const { executeFirefoxUserScript, getFirefoxScriptCode } = await import('../src/utils/firefox-user-scripts')
 const mockShowPageToast = vi.mocked(showPageToast)
 const { default: captureScreenshot } = await import('../src/actions/capture-screenshot')
 const { switchToLastUsedTab } = await import('../src/actions/last-used-tab')
 
-const defaultTab = { id: 1, url: 'https://example.com', index: 2, windowId: 1, pinned: false, mutedInfo: { muted: false } }
+const defaultTab = { id: 1, url: 'https://example.com', index: 2, windowId: 1, pinned: false, incognito: false, mutedInfo: { muted: false } }
 
 
 
@@ -290,7 +290,7 @@ describe('handleAction', () => {
   })
 
   describe('tab cleanup (#1178)', () => {
-    type TestTab = { id: number; index: number; pinned: boolean; active: boolean; url?: string; title?: string }
+    type TestTab = { id: number; index: number; pinned: boolean; active: boolean; url?: string; title?: string; groupId?: number }
     const useWindowTabs = (tabs: TestTab[]) => {
       mockTabsQuery.mockImplementation(async (filter: Record<string, unknown>) =>
         tabs.filter((t) => (['pinned', 'active'] as const).every((k) => filter[k] === undefined || t[k] === filter[k])),
@@ -332,6 +332,20 @@ describe('handleAction', () => {
       expect(mockTabsRemove).toHaveBeenCalledWith([3, 6])
       expect(mockTabsRemove).toHaveBeenCalledTimes(1)
       expect(mockShowPageToast).toHaveBeenCalledWith('✓ Closed 2 duplicate tabs')
+    })
+
+    it('closeduplicatetabs keeps the active tab when it is a later copy', async () => {
+      useWindowTabs([
+        { id: 1, index: 0, pinned: false, active: false, url: 'https://a.test' },
+        { id: 2, index: 1, pinned: false, active: true, url: 'https://a.test' },
+        { id: 3, index: 2, pinned: false, active: false, url: 'https://a.test' },
+        { id: 4, index: 3, pinned: false, active: false, url: 'https://b.test' },
+        { id: 5, index: 4, pinned: false, active: false, url: 'https://b.test' },
+      ])
+      await handleAction('closeduplicatetabs')
+      expect(mockTabsRemove).toHaveBeenCalledWith([1, 3, 5])
+      expect(mockTabsRemove).toHaveBeenCalledTimes(1)
+      expect(mockShowPageToast).toHaveBeenCalledWith('✓ Closed 3 duplicate tabs')
     })
 
     it('closeduplicatetabs uses the singular toast for one duplicate', async () => {
@@ -385,6 +399,39 @@ describe('handleAction', () => {
         [2, { index: 1 }],
         [4, { index: 2 }],
         [3, { index: 3 }],
+      ])
+    })
+
+    it('sorttabs sorts within each tab group run without moving tabs across groups', async () => {
+      useWindowTabs([
+        { id: 1, index: 0, pinned: false, active: true, title: 'B', groupId: 7 },
+        { id: 2, index: 1, pinned: false, active: false, title: 'A', groupId: 7 },
+        { id: 3, index: 2, pinned: false, active: false, title: 'D', groupId: -1 },
+        { id: 4, index: 3, pinned: false, active: false, title: 'C' },
+      ])
+      await handleAction('sorttabs')
+      expect(mockTabsMove.mock.calls).toEqual([
+        [2, { index: 0 }],
+        [1, { index: 1 }],
+        [4, { index: 2 }],
+        [3, { index: 3 }],
+      ])
+    })
+
+    it('sorttabs keeps group runs in place after pinned tabs', async () => {
+      useWindowTabs([
+        { id: 1, index: 0, pinned: true, active: false, title: 'Pinned' },
+        { id: 2, index: 1, pinned: false, active: false, title: 'Zulu' },
+        { id: 3, index: 2, pinned: false, active: true, title: 'Yankee', groupId: 4 },
+        { id: 4, index: 3, pinned: false, active: false, title: 'Xray', groupId: 4 },
+        { id: 5, index: 4, pinned: false, active: false, title: 'Alpha' },
+      ])
+      await handleAction('sorttabs')
+      expect(mockTabsMove.mock.calls).toEqual([
+        [2, { index: 1 }],
+        [4, { index: 2 }],
+        [3, { index: 3 }],
+        [5, { index: 4 }],
       ])
     })
   })
@@ -478,6 +525,23 @@ describe('handleAction', () => {
       expect(mockTabsQuery).toHaveBeenCalledOnce()
       expect(mockTabsUpdate).not.toHaveBeenCalled()
       expect(mockTabsDiscard).not.toHaveBeenCalled()
+    })
+
+    it('discardtab shows a toast instead of discarding the only tab in the window', async () => {
+      mockTabsQuery.mockResolvedValue([defaultTab])
+      expect(await handleAction('discardtab')).toBe(true)
+      expect(mockTabsDiscard).not.toHaveBeenCalled()
+      expect(mockTabsUpdate).not.toHaveBeenCalled()
+      expect(mockShowPageToast).toHaveBeenCalledWith("Can't suspend the only tab in the window")
+    })
+
+    it('discardtab switches to the next tab and discards the original when there are other tabs', async () => {
+      const otherTab = { ...defaultTab, id: 2, index: 3, active: false }
+      mockTabsQuery.mockImplementation(async (q: { active?: boolean }) => (q.active ? [defaultTab] : [defaultTab, otherTab]))
+      expect(await handleAction('discardtab')).toBe(true)
+      expect(mockTabsUpdate).toHaveBeenCalledWith(2, { active: true })
+      expect(mockTabsDiscard).toHaveBeenCalledWith(defaultTab.id)
+      expect(mockShowPageToast).not.toHaveBeenCalled()
     })
 
     it('moves tab to last position', async () => {
@@ -655,10 +719,116 @@ describe('handleAction', () => {
       expect(mockWindowsUpdate).toHaveBeenCalledWith(1, { state: 'fullscreen' })
     })
 
-    it('exits fullscreen when already fullscreen', async () => {
-      mockWindowsGetCurrent.mockResolvedValue({ id: 1, state: 'fullscreen' })
+    it('exits fullscreen to maximized when no prior state was recorded', async () => {
+      mockWindowsGetCurrent.mockResolvedValue({ id: 6, state: 'fullscreen' })
       await handleAction('fullscreen')
-      expect(mockWindowsUpdate).toHaveBeenCalledWith(1, { state: 'normal' })
+      expect(mockWindowsUpdate).toHaveBeenCalledWith(6, { state: 'maximized' })
+    })
+
+    it('restores maximized after a maximized window leaves fullscreen', async () => {
+      mockWindowsGetCurrent.mockResolvedValue({ id: 7, state: 'maximized' })
+      await handleAction('fullscreen')
+      expect(mockWindowsUpdate).toHaveBeenLastCalledWith(7, { state: 'fullscreen' })
+      mockWindowsGetCurrent.mockResolvedValue({ id: 7, state: 'fullscreen' })
+      await handleAction('fullscreen')
+      expect(mockWindowsUpdate).toHaveBeenLastCalledWith(7, { state: 'maximized' })
+    })
+
+    it('restores normal after a normal window leaves fullscreen, then forgets it', async () => {
+      mockWindowsGetCurrent.mockResolvedValue({ id: 8, state: 'normal' })
+      await handleAction('fullscreen')
+      mockWindowsGetCurrent.mockResolvedValue({ id: 8, state: 'fullscreen' })
+      await handleAction('fullscreen')
+      expect(mockWindowsUpdate).toHaveBeenLastCalledWith(8, { state: 'normal' })
+      await handleAction('fullscreen')
+      expect(mockWindowsUpdate).toHaveBeenLastCalledWith(8, { state: 'maximized' })
+    })
+
+    it('serializes overlapping toggles so the saved state is not lost', async () => {
+      let state = 'normal'
+      mockWindowsGetCurrent.mockImplementation(async () => ({ id: 10, state }))
+      mockWindowsUpdate.mockImplementation(async (_id: number, info: { state: string }) => {
+        state = info.state
+        return {}
+      })
+      await handleAction('fullscreen')
+      expect(state).toBe('fullscreen')
+      mockWindowsUpdate.mockClear()
+      await Promise.all([handleAction('fullscreen'), handleAction('fullscreen')])
+      expect(mockWindowsUpdate.mock.calls).toEqual([
+        [10, { state: 'normal' }],
+        [10, { state: 'fullscreen' }],
+      ])
+    })
+
+    it('keeps the saved state when leaving fullscreen fails, so a retry restores it', async () => {
+      mockWindowsGetCurrent.mockResolvedValue({ id: 11, state: 'normal' })
+      await handleAction('fullscreen')
+      mockWindowsGetCurrent.mockResolvedValue({ id: 11, state: 'fullscreen' })
+      mockWindowsUpdate.mockRejectedValueOnce(new Error('update failed'))
+      await expect(handleAction('fullscreen')).rejects.toThrow('update failed')
+      await handleAction('fullscreen')
+      expect(mockWindowsUpdate).toHaveBeenLastCalledWith(11, { state: 'normal' })
+    })
+
+    it('forgets the saved state when the window leaves fullscreen outside Shortkeys', async () => {
+      const windows = (globalThis as any).browser.windows
+      const boundsListeners: Array<(win: any) => void> = []
+      windows.onBoundsChanged = { addListener: vi.fn((fn) => boundsListeners.push(fn)) }
+      windows.onRemoved = { addListener: vi.fn() }
+      windows.get = vi.fn().mockResolvedValue({ id: 12, state: 'maximized' })
+      try {
+        initFullscreenStateTracking()
+        mockWindowsGetCurrent.mockResolvedValue({ id: 12, state: 'normal' })
+        await handleAction('fullscreen')
+        // User exits with F11, maximizes, then re-enters fullscreen with F11.
+        boundsListeners[0]({ id: 12, state: 'maximized' })
+        mockWindowsGetCurrent.mockResolvedValue({ id: 12, state: 'fullscreen' })
+        await handleAction('fullscreen')
+        expect(windows.get).toHaveBeenCalledWith(12)
+        expect(mockWindowsUpdate).toHaveBeenLastCalledWith(12, { state: 'maximized' })
+      } finally {
+        delete windows.onBoundsChanged
+        delete windows.onRemoved
+        delete windows.get
+      }
+    })
+
+    it('keeps the saved state when a bounds change happens while still fullscreen', async () => {
+      const windows = (globalThis as any).browser.windows
+      const boundsListeners: Array<(win: any) => void> = []
+      windows.onBoundsChanged = { addListener: vi.fn((fn) => boundsListeners.push(fn)) }
+      windows.get = vi.fn()
+      try {
+        initFullscreenStateTracking()
+        mockWindowsGetCurrent.mockResolvedValue({ id: 13, state: 'normal' })
+        await handleAction('fullscreen')
+        boundsListeners[0]({ id: 13, state: 'fullscreen' })
+        mockWindowsGetCurrent.mockResolvedValue({ id: 13, state: 'fullscreen' })
+        await handleAction('fullscreen')
+        expect(windows.get).not.toHaveBeenCalled()
+        expect(mockWindowsUpdate).toHaveBeenLastCalledWith(13, { state: 'normal' })
+      } finally {
+        delete windows.onBoundsChanged
+        delete windows.get
+      }
+    })
+
+    it('restores the prior state from session storage after a worker restart', async () => {
+      const session = {
+        get: vi.fn().mockResolvedValue({ 'preFullscreenState:9': 'normal' }),
+        set: vi.fn(),
+        remove: vi.fn(),
+      }
+      ;(globalThis as any).browser.storage = { session }
+      try {
+        mockWindowsGetCurrent.mockResolvedValue({ id: 9, state: 'fullscreen' })
+        await handleAction('fullscreen')
+        expect(mockWindowsUpdate).toHaveBeenLastCalledWith(9, { state: 'normal' })
+        expect(session.remove).toHaveBeenCalledWith('preFullscreenState:9')
+      } finally {
+        delete (globalThis as any).browser.storage
+      }
     })
   })
 
@@ -672,6 +842,35 @@ describe('handleAction', () => {
     it('zooms out', async () => {
       await handleAction('zoomout')
       expect(mockTabsSetZoom).toHaveBeenCalledWith(1, 0.9)
+    })
+
+    it('clamps zoom out to the browser minimum', async () => {
+      mockTabsGetZoom.mockResolvedValueOnce(0.3)
+      await handleAction('zoomout')
+      expect(mockTabsSetZoom).toHaveBeenCalledWith(1, 0.25)
+    })
+
+    it('does nothing when zooming out at the minimum', async () => {
+      mockTabsGetZoom.mockResolvedValueOnce(0.25)
+      await expect(handleAction('zoomout')).resolves.toBe(true)
+      expect(mockTabsSetZoom).not.toHaveBeenCalled()
+    })
+
+    it('does nothing when zooming in at the maximum', async () => {
+      mockTabsGetZoom.mockResolvedValueOnce(5)
+      await expect(handleAction('zoomin')).resolves.toBe(true)
+      expect(mockTabsSetZoom).not.toHaveBeenCalled()
+    })
+
+    it('rounds away floating-point drift', async () => {
+      mockTabsGetZoom.mockResolvedValueOnce(0.8)
+      await handleAction('zoomout')
+      expect(mockTabsSetZoom).toHaveBeenCalledWith(1, 0.7)
+    })
+
+    it('uses the Firefox minimum when given', () => {
+      expect(getNextZoom(0.35, -0.1, 0.3)).toBe(0.3)
+      expect(getNextZoom(0.3, -0.1, 0.3)).toBe(0.3)
     })
 
     it('resets zoom', async () => {
@@ -814,6 +1013,21 @@ describe('handleAction', () => {
       expect(mockBookmarksRemove).toHaveBeenCalledWith('bm42')
       expect(mockBookmarksCreate).not.toHaveBeenCalled()
       expect(mockShowPageToast).toHaveBeenCalledWith('✓ Bookmark removed')
+    })
+
+    it('togglebookmark removes every bookmark for the active tab', async () => {
+      mockBookmarksSearch.mockResolvedValue([
+        { id: 'bm1', url: 'https://example.com' },
+        { id: 'bm2', url: 'https://example.com' },
+      ])
+
+      expect(await handleAction('togglebookmark')).toBe(true)
+
+      expect(mockBookmarksRemove).toHaveBeenCalledTimes(2)
+      expect(mockBookmarksRemove).toHaveBeenCalledWith('bm1')
+      expect(mockBookmarksRemove).toHaveBeenCalledWith('bm2')
+      expect(mockBookmarksCreate).not.toHaveBeenCalled()
+      expect(mockShowPageToast).toHaveBeenCalledWith('✓ 2 bookmarks removed')
     })
 
     it.each([
@@ -985,6 +1199,61 @@ describe('handleAction', () => {
       mockTabsQuery.mockResolvedValueOnce([])
       await handleAction('gototab', { matchurl: '*notfound*', openurl: 'https://new.com' } as any)
       expect(mockTabsCreate).toHaveBeenCalledWith({ url: 'https://new.com' })
+    })
+
+    it('trims whitespace around matchurl before querying', async () => {
+      mockTabsQuery.mockResolvedValueOnce([{ id: 5, windowId: 1 }])
+      await handleAction('gototab', { matchurl: ' *://mail.google.com/* ', openurl: 'https://mail.google.com' } as any)
+      expect(mockTabsQuery).toHaveBeenCalledWith({ url: '*://mail.google.com/*' })
+      expect(mockTabsUpdate).toHaveBeenCalledWith(5, { active: true })
+    })
+
+    it('shows a toast and opens openurl when matchurl is not a valid match pattern', async () => {
+      mockTabsQuery.mockRejectedValueOnce(new Error('Invalid url pattern'))
+      await expect(handleAction('gototab', { matchurl: 'mail.google.com', openurl: 'https://mail.google.com' } as any)).resolves.toBe(true)
+      expect(mockShowPageToast).toHaveBeenCalledWith('Invalid URL pattern \u2014 use e.g. *://mail.google.com/*')
+      expect(mockTabsCreate).toHaveBeenCalledWith({ url: 'https://mail.google.com' })
+      expect(mockTabsUpdate).not.toHaveBeenCalled()
+    })
+
+    it('finishes the invalid-pattern toast before opening openurl', async () => {
+      const order: string[] = []
+      mockTabsQuery.mockRejectedValueOnce(new Error('Invalid url pattern'))
+      mockShowPageToast.mockImplementationOnce(async () => {
+        await Promise.resolve()
+        order.push('toast')
+      })
+      mockTabsCreate.mockImplementationOnce(async () => { order.push('create') })
+      await handleAction('gototab', { matchurl: 'mail.google.com', openurl: 'https://mail.google.com' } as any)
+      expect(order).toEqual(['toast', 'create'])
+    })
+
+    it('only shows a toast for an invalid matchurl when no openurl is set', async () => {
+      mockTabsQuery.mockRejectedValueOnce(new Error('Invalid url pattern'))
+      await expect(handleAction('gototab', { matchurl: 'mail.google.com' } as any)).resolves.toBe(true)
+      expect(mockShowPageToast).toHaveBeenCalledWith('Invalid URL pattern \u2014 use e.g. *://mail.google.com/*')
+      expect(mockTabsCreate).not.toHaveBeenCalled()
+    })
+
+    it('rethrows tab query failures that are not about the match pattern', async () => {
+      mockTabsQuery.mockRejectedValueOnce(new Error('Extension context invalidated.'))
+      await expect(handleAction('gototab', { matchurl: '*://mail.google.com/*', openurl: 'https://mail.google.com' } as any)).rejects.toThrow('Extension context invalidated.')
+      expect(mockShowPageToast).not.toHaveBeenCalled()
+      expect(mockTabsCreate).not.toHaveBeenCalled()
+    })
+
+    it('treats a non-Error invalid-pattern rejection as an invalid matchurl', async () => {
+      mockTabsQuery.mockRejectedValueOnce("Invalid url pattern 'foo'")
+      await expect(handleAction('gototab', { matchurl: 'foo', openurl: 'https://mail.google.com' } as any)).resolves.toBe(true)
+      expect(mockShowPageToast).toHaveBeenCalledWith('Invalid URL pattern \u2014 use e.g. *://mail.google.com/*')
+      expect(mockTabsCreate).toHaveBeenCalledWith({ url: 'https://mail.google.com' })
+    })
+
+    it('rethrows unrelated non-Error tab query rejections', async () => {
+      mockTabsQuery.mockRejectedValueOnce('Extension context invalidated.')
+      await expect(handleAction('gototab', { matchurl: '*://mail.google.com/*', openurl: 'https://mail.google.com' } as any)).rejects.toBe('Extension context invalidated.')
+      expect(mockShowPageToast).not.toHaveBeenCalled()
+      expect(mockTabsCreate).not.toHaveBeenCalled()
     })
 
     it('creates new tab when no matchurl', async () => {
@@ -1497,6 +1766,29 @@ describe('handleAction', () => {
           expectOpened('http://x.test/a')
         })
 
+        it.each([
+          ['HTTPS://example.com/a', 'HTTPS://example.com/a'],
+          ['Http://example.com', 'Http://example.com'],
+          ['ftp://ftp.example.com/f', 'ftp://ftp.example.com/f'],
+          ['file:///home/me/a.html', 'file:///home/me/a.html'],
+          ['example.com', 'https://example.com'],
+          ['localhost:3000/x', 'https://localhost:3000/x'],
+        ])('opens %s as %s (#1422)', async (text, expected) => {
+          vi.mocked(executeScript).mockResolvedValueOnce([{ result: text }] as any)
+          await handleAction(action)
+          expectOpened(expected)
+        })
+
+        it.each(['javascript://%0aalert(1)', 'data://text/html,x', 'vbscript://x', 'not a url'])(
+          'refuses to open %s (#1422)',
+          async (text) => {
+            vi.mocked(executeScript).mockResolvedValueOnce([{ result: text }] as any)
+            await handleAction(action)
+            expect(opener).not.toHaveBeenCalled()
+            expect(mockShowPageToast).toHaveBeenCalledWith('Clipboard text is not a URL that can be opened')
+          },
+        )
+
         it('opens nothing when the clipboard is empty', async () => {
           vi.mocked(executeScript).mockResolvedValueOnce([{ result: '   ' }] as any)
           await handleAction(action)
@@ -1532,9 +1824,16 @@ describe('handleAction', () => {
       expect(mockWindowsCreate).toHaveBeenCalledWith({ incognito: true, state: 'maximized' })
     })
 
-    it('move tab to new window opens maximized', async () => {
+    it('move tab to new window moves the existing tab into a maximized window', async () => {
       await handleAction('movetabtonewwindow')
-      expect(mockWindowsCreate).toHaveBeenCalledWith({ url: 'https://example.com', state: 'maximized' })
+      expect(mockWindowsCreate).toHaveBeenCalledWith({ tabId: 1, incognito: false, state: 'maximized' })
+      expect(mockTabsRemove).not.toHaveBeenCalled()
+    })
+
+    it('move tab to new window keeps a private tab in a private window', async () => {
+      mockTabsQuery.mockResolvedValueOnce([{ ...defaultTab, incognito: true }])
+      await handleAction('movetabtonewwindow')
+      expect(mockWindowsCreate).toHaveBeenCalledWith({ tabId: 1, incognito: true, state: 'maximized' })
     })
 
     it('open incognito opens maximized', async () => {
@@ -1921,6 +2220,18 @@ describe('handleAction', () => {
       mockTabsQuery.mockResolvedValue([{ ...defaultTab, url: 'https://example.com/page/0' }])
       await handleAction('urldec')
       expect(mockTabsUpdate).toHaveBeenCalledWith(1, { url: 'https://example.com/page/0' })
+    })
+
+    it('urlinc increments numbers beyond MAX_SAFE_INTEGER exactly', async () => {
+      mockTabsQuery.mockResolvedValue([{ ...defaultTab, url: 'https://x.com/user/status/1734567890123456789' }])
+      await handleAction('urlinc')
+      expect(mockTabsUpdate).toHaveBeenCalledWith(1, { url: 'https://x.com/user/status/1734567890123456790' })
+    })
+
+    it('urldec decrements numbers beyond MAX_SAFE_INTEGER exactly', async () => {
+      mockTabsQuery.mockResolvedValue([{ ...defaultTab, url: 'https://x.com/user/status/1734567890123456789' }])
+      await handleAction('urldec')
+      expect(mockTabsUpdate).toHaveBeenCalledWith(1, { url: 'https://x.com/user/status/1734567890123456788' })
     })
 
     it('urlinc shows toast when no number in URL', async () => {

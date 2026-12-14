@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { fetchConfig, shouldStopCallback } from '../src/utils/content-logic'
+import { fetchConfig, normalizeShortcutKey, normalizeTriggerKey, shouldStopCallback } from '../src/utils/content-logic'
 
 describe('fetchConfig', () => {
   const keys = [
@@ -285,5 +285,63 @@ describe('issue #1350: active in inputs with uppercase stored keys', () => {
     const el = { tagName: 'INPUT', classList: { contains: () => false }, getAttribute: () => null }
     const keys = [{ key: 'Ctrl+B', action: 'top', activeInInputs: true }]
     expect(shouldStopCallback(el, 'ctrl+b', keys)).toBe(false)
+  })
+})
+
+describe('normalizeTriggerKey', () => {
+  it('lowercases mixed-case targets', () => {
+    expect(normalizeTriggerKey('Ctrl+B')).toBe('ctrl+b')
+  })
+
+  it('trims surrounding whitespace', () => {
+    expect(normalizeTriggerKey(' ctrl+b ')).toBe('ctrl+b')
+  })
+
+  it('leaves already-normalized targets unchanged', () => {
+    expect(normalizeTriggerKey('ctrl+b')).toBe('ctrl+b')
+  })
+
+  it('lowercases multi-key sequences', () => {
+    expect(normalizeTriggerKey('G G')).toBe('g g')
+  })
+})
+
+describe('issue #1386: stored keys with surrounding whitespace', () => {
+  const padded = [{ key: ' Ctrl+K ', action: 'top', activeInInputs: true }]
+
+  it('fetchConfig matches a padded stored key', () => {
+    expect(fetchConfig(padded, 'ctrl+k')).toEqual(padded[0])
+  })
+
+  it('shouldStopCallback honours activeInInputs for a padded key', () => {
+    const input = { tagName: 'INPUT', classList: { contains: () => false } }
+    expect(shouldStopCallback(input, 'ctrl+k', padded)).toBe(false)
+  })
+
+  it('normalizeShortcutKey trims and lowercases, keeping inner sequence spaces', () => {
+    expect(normalizeShortcutKey('  G I ')).toBe('g i')
+    expect(normalizeShortcutKey('   ')).toBe('')
+  })
+})
+
+describe('issue #1390: extra spaces between sequence steps', () => {
+  it('normalizeShortcutKey collapses inner whitespace runs', () => {
+    expect(normalizeShortcutKey('G  I')).toBe('g i')
+    expect(normalizeShortcutKey('g \t i   j')).toBe('g i j')
+  })
+
+  it('fetchConfig finds a stored "g  i" for sequence "g i"', () => {
+    const keys = [{ key: 'g  i', action: 'top', activeInInputs: true }]
+    expect(fetchConfig(keys, 'g i')).toEqual(keys[0])
+  })
+
+  it('shouldStopCallback honours activeInInputs for "g  i" given sequence "g i"', () => {
+    const keys = [{ key: 'g  i', action: 'top', activeInInputs: true }]
+    const input = { tagName: 'INPUT', classList: { contains: () => false } }
+    expect(shouldStopCallback(input, 'i', keys, 'g i')).toBe(false)
+  })
+
+  it('normalizeTriggerKey collapses inner whitespace runs', () => {
+    expect(normalizeTriggerKey('G   G')).toBe('g g')
   })
 })

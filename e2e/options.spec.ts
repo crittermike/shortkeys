@@ -316,11 +316,10 @@ test.describe('Options Page', () => {
     await expect(page.locator('.search-input')).toHaveValue('')
   })
 
-  test('Ctrl+S saves shortcuts from a text field when the flag is on', async ({ context, extensionId }) => {
+  test('Ctrl+S saves shortcuts from a text field', async ({ context, extensionId }) => {
     const page = await context.newPage()
     await page.addInitScript(() => {
       localStorage.setItem('shortkeys-onboarding-done', 'true')
-      localStorage.setItem('shortkeys-flag-options-save-key', 'on')
     })
     await page.goto(`chrome-extension://${extensionId}/options.html`)
     await createFirstShortcut(page)
@@ -328,20 +327,21 @@ test.describe('Options Page', () => {
     await page.locator('.ss-option', { hasText: 'New tab' }).first().click()
     const label = page.locator('.shortcut-label-title').first()
     await label.fill('Saved by keyboard')
-    await expect(page.locator('.btn-primary', { hasText: 'Save shortcuts' })).toBeVisible()
+    const saveButton = page.locator('.btn-primary', { hasText: 'Save shortcuts' })
+    await expect(saveButton).toBeVisible()
+    await expect(saveButton).toHaveAttribute('title', /Save shortcuts \((Ctrl\+S|⌘S)\)/)
 
     await label.press('ControlOrMeta+s')
-    await expect(page.locator('.btn-primary', { hasText: 'Save shortcuts' })).toBeHidden()
+    await expect(saveButton).toBeHidden()
 
     await page.reload()
     await expect(page.locator('.shortcut-label-title').first()).toHaveValue('Saved by keyboard')
   })
 
-  test('Ctrl+S commits a group rename that is still being typed when the flag is on', async ({ context, extensionId }) => {
+  test('Ctrl+S commits a group rename that is still being typed', async ({ context, extensionId }) => {
     const page = await context.newPage()
     await page.addInitScript(() => {
       localStorage.setItem('shortkeys-onboarding-done', 'true')
-      localStorage.setItem('shortkeys-flag-options-save-key', 'on')
     })
     await page.goto(`chrome-extension://${extensionId}/options.html`)
     await createFirstShortcut(page)
@@ -360,11 +360,10 @@ test.describe('Options Page', () => {
     await expect(page.locator('.group-name').first()).toHaveText('Renamed by keyboard')
   })
 
-  test('Ctrl+S saves a group site rule that is still being typed when the flag is on', async ({ context, extensionId }) => {
+  test('Ctrl+S saves a group site rule that is still being typed', async ({ context, extensionId }) => {
     const page = await context.newPage()
     await page.addInitScript(() => {
       localStorage.setItem('shortkeys-onboarding-done', 'true')
-      localStorage.setItem('shortkeys-flag-options-save-key', 'on')
     })
     await page.goto(`chrome-extension://${extensionId}/options.html`)
     await createFirstShortcut(page)
@@ -387,6 +386,27 @@ test.describe('Options Page', () => {
 
     await page.reload()
     await expect(page.locator('.group-site-indicator')).toBeVisible()
+  })
+
+  test('toggle switches expose their name and on/off state when the flag is on', async ({ context, extensionId }) => {
+    const page = await context.newPage()
+    await page.addInitScript(() => {
+      localStorage.setItem('shortkeys-onboarding-done', 'true')
+      localStorage.setItem('shortkeys-flag-options-aria-switches', 'on')
+    })
+    await page.goto(`chrome-extension://${extensionId}/options.html`)
+    await createFirstShortcut(page)
+
+    const enabled = page.getByRole('switch', { name: 'Enable shortcut', exact: true })
+    await expect(enabled).toHaveAttribute('aria-checked', 'true')
+    await enabled.click()
+    await expect(enabled).toHaveAttribute('aria-checked', 'false')
+
+    await page.locator('.shortcut-actions .btn-icon').first().click()
+    const inInputs = page.getByRole('switch', { name: 'Active in form inputs' })
+    await expect(inInputs).toHaveAttribute('aria-checked', 'false')
+    await inInputs.click()
+    await expect(inInputs).toHaveAttribute('aria-checked', 'true')
   })
 
   test('community packs with JavaScript warn before installing', async ({ context, extensionId }) => {
