@@ -744,6 +744,23 @@ describe('handleAction', () => {
       expect(mockWindowsUpdate).toHaveBeenLastCalledWith(8, { state: 'maximized' })
     })
 
+    it('serializes overlapping toggles so the saved state is not lost', async () => {
+      let state = 'normal'
+      mockWindowsGetCurrent.mockImplementation(async () => ({ id: 10, state }))
+      mockWindowsUpdate.mockImplementation(async (_id: number, info: { state: string }) => {
+        state = info.state
+        return {}
+      })
+      await handleAction('fullscreen')
+      expect(state).toBe('fullscreen')
+      mockWindowsUpdate.mockClear()
+      await Promise.all([handleAction('fullscreen'), handleAction('fullscreen')])
+      expect(mockWindowsUpdate.mock.calls).toEqual([
+        [10, { state: 'normal' }],
+        [10, { state: 'fullscreen' }],
+      ])
+    })
+
     it('restores the prior state from session storage after a worker restart', async () => {
       const session = {
         get: vi.fn().mockResolvedValue({ 'preFullscreenState:9': 'normal' }),

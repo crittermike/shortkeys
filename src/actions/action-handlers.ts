@@ -47,6 +47,20 @@ async function takePreFullscreenState(windowId: number): Promise<RestorableWindo
   return state === 'normal' ? 'normal' : 'maximized'
 }
 
+let fullscreenQueue: Promise<unknown> = Promise.resolve()
+
+async function toggleFullscreen(): Promise<void> {
+  const win = await browser.windows.getCurrent()
+  const id = win.id!
+  if (win.state === 'fullscreen') {
+    const prior = await takePreFullscreenState(id)
+    await browser.windows.update(id, { state: prior })
+  } else {
+    await rememberPreFullscreenState(id, win.state)
+    await browser.windows.update(id, { state: 'fullscreen' })
+  }
+}
+
 /** Select a tab by direction or index. */
 async function selectTab(direction: string): Promise<void> {
   const tabs = await browser.tabs.query({ currentWindow: true })
@@ -701,15 +715,10 @@ const actionHandlers: Record<string, ActionHandler> = {
   },
 
   fullscreen: async () => {
-    const win = await browser.windows.getCurrent()
-    const id = win.id!
-    if (win.state === 'fullscreen') {
-      const prior = await takePreFullscreenState(id)
-      await browser.windows.update(id, { state: prior })
-    } else {
-      await rememberPreFullscreenState(id, win.state)
-      await browser.windows.update(id, { state: 'fullscreen' })
-    }
+    // Serialize toggles so overlapping presses each see the state left by the previous one.
+    const run = fullscreenQueue.then(toggleFullscreen)
+    fullscreenQueue = run.catch(() => {})
+    await run
     return true
   },
 
