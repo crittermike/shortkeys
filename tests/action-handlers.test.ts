@@ -108,7 +108,7 @@ const mockShowPageToast = vi.mocked(showPageToast)
 const { default: captureScreenshot } = await import('../src/actions/capture-screenshot')
 const { switchToLastUsedTab } = await import('../src/actions/last-used-tab')
 
-const defaultTab = { id: 1, url: 'https://example.com', index: 2, windowId: 1, pinned: false, mutedInfo: { muted: false } }
+const defaultTab = { id: 1, url: 'https://example.com', index: 2, windowId: 1, pinned: false, incognito: false, mutedInfo: { muted: false } }
 
 
 
@@ -1670,9 +1670,16 @@ describe('handleAction', () => {
       expect(mockWindowsCreate).toHaveBeenCalledWith({ incognito: true, state: 'maximized' })
     })
 
-    it('move tab to new window opens maximized', async () => {
+    it('move tab to new window moves the existing tab into a maximized window', async () => {
       await handleAction('movetabtonewwindow')
-      expect(mockWindowsCreate).toHaveBeenCalledWith({ url: 'https://example.com', state: 'maximized' })
+      expect(mockWindowsCreate).toHaveBeenCalledWith({ tabId: 1, incognito: false, state: 'maximized' })
+      expect(mockTabsRemove).not.toHaveBeenCalled()
+    })
+
+    it('move tab to new window keeps a private tab in a private window', async () => {
+      mockTabsQuery.mockResolvedValueOnce([{ ...defaultTab, incognito: true }])
+      await handleAction('movetabtonewwindow')
+      expect(mockWindowsCreate).toHaveBeenCalledWith({ tabId: 1, incognito: true, state: 'maximized' })
     })
 
     it('open incognito opens maximized', async () => {
