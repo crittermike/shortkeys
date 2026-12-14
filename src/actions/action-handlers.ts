@@ -34,31 +34,64 @@ async function rememberPreFullscreenState(windowId: number, state: string | unde
   } catch {}
 }
 
-/** Returns the state to restore when leaving fullscreen, defaulting to maximized, and clears the record. */
-async function takePreFullscreenState(windowId: number): Promise<RestorableWindowState> {
+/** Returns the state to restore when leaving fullscreen, defaulting to maximized. */
+async function readPreFullscreenState(windowId: number): Promise<RestorableWindowState> {
   const key = PRE_FULLSCREEN_KEY_PREFIX + windowId
   let state: string | undefined = preFullscreenStates.get(windowId)
-  preFullscreenStates.delete(windowId)
-  const session = sessionStorageArea()
   try {
-    if (!state && session) state = (await session.get(key))?.[key] as string | undefined
-    await session?.remove(key)
+    if (!state) state = (await sessionStorageArea()?.get(key))?.[key] as string | undefined
   } catch {}
   return state === 'normal' ? 'normal' : 'maximized'
 }
 
+async function forgetPreFullscreenState(windowId: number): Promise<void> {
+  preFullscreenStates.delete(windowId)
+  try {
+    await sessionStorageArea()?.remove(PRE_FULLSCREEN_KEY_PREFIX + windowId)
+  } catch {}
+}
+
 let fullscreenQueue: Promise<unknown> = Promise.resolve()
+
+/** Serialize fullscreen work so overlapping presses and events each see the state left by the previous one. */
+function enqueueFullscreen<T>(task: () => Promise<T>): Promise<T> {
+  const run = fullscreenQueue.then(task)
+  fullscreenQueue = run.catch(() => {})
+  return run
+}
 
 async function toggleFullscreen(): Promise<void> {
   const win = await browser.windows.getCurrent()
   const id = win.id!
   if (win.state === 'fullscreen') {
-    const prior = await takePreFullscreenState(id)
+    const prior = await readPreFullscreenState(id)
     await browser.windows.update(id, { state: prior })
+    await forgetPreFullscreenState(id)
   } else {
     await rememberPreFullscreenState(id, win.state)
     await browser.windows.update(id, { state: 'fullscreen' })
   }
+}
+
+/**
+ * Drop a window's saved pre-fullscreen state when it leaves fullscreen some other way
+ * (F11, browser UI) or closes, so a later toggle doesn't restore a stale state.
+ * windows.onBoundsChanged is Chromium-only; elsewhere the record is only cleared by the toggle itself.
+ */
+export function initFullscreenStateTracking(): void {
+  const windows = browser.windows as any
+  windows.onBoundsChanged?.addListener((win: Browser.windows.Window) => {
+    if (win.id === undefined || win.state === 'fullscreen') return
+    const id = win.id
+    void enqueueFullscreen(async () => {
+      if (!preFullscreenStates.has(id) && !sessionStorageArea()) return
+      const current = await browser.windows.get(id).catch(() => undefined)
+      if (current && current.state !== 'fullscreen') await forgetPreFullscreenState(id)
+    })
+  })
+  windows.onRemoved?.addListener((id: number) => {
+    void enqueueFullscreen(() => forgetPreFullscreenState(id))
+  })
 }
 
 /** Select a tab by direction or index. */
@@ -715,10 +748,7 @@ const actionHandlers: Record<string, ActionHandler> = {
   },
 
   fullscreen: async () => {
-    // Serialize toggles so overlapping presses each see the state left by the previous one.
-    const run = fullscreenQueue.then(toggleFullscreen)
-    fullscreenQueue = run.catch(() => {})
-    await run
+    await enqueueFullscreen(toggleFullscreen)
     return true
   },
 
