@@ -129,7 +129,6 @@ async function selectTab(direction: string): Promise<void> {
   }
 }
 
-/** Check if a URL is safe to navigate to (block data: and vbscript: schemes). */
 /**
  * Injected into the page: returns the selected text, including a selection inside a text
  * input or textarea, which window.getSelection() does not report. Must stay self-contained.
@@ -147,6 +146,7 @@ function readSelectedText(): string {
   return window.getSelection()?.toString() ?? ''
 }
 
+/** Check if a URL is safe to navigate to (block data: and vbscript: schemes). */
 function isSafeUrl(url: string): boolean {
   const { protocol } = new URL(url)
   return protocol !== 'data:' && protocol !== 'vbscript:'
