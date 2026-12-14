@@ -276,6 +276,11 @@ const actionHandlers: Record<string, ActionHandler> = {
   discardtab: async () => {
     const [tab] = await browser.tabs.query({ currentWindow: true, active: true })
     if (tab.id) {
+      const windowTabs = await browser.tabs.query({ currentWindow: true })
+      if (windowTabs.length <= 1) {
+        showPageToast("Can't suspend the only tab in the window")
+        return true
+      }
       // Switch to next tab first, then discard (can't discard active tab)
       await selectTab('next')
       await browser.tabs.discard(tab.id)
