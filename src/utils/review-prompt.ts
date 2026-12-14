@@ -27,15 +27,22 @@ export interface ReviewPromptState {
   dismissed: boolean
   /** Whether the milestone notification has been shown */
   notificationShown: boolean
-  /** ISO date string (YYYY-MM-DD) of first install */
+  /** Local calendar date (YYYY-MM-DD) of first install */
   installDate: string
+}
+
+function localDateString(date: Date): string {
+  const month = String(date.getMonth() + 1).padStart(2, '0')
+  const day = String(date.getDate()).padStart(2, '0')
+  return `${date.getFullYear()}-${month}-${day}`
 }
 
 function defaultState(): ReviewPromptState {
   return {
     dismissed: false,
     notificationShown: false,
-    installDate: new Date().toISOString().slice(0, 10),
+    // Local date, to match the local-midnight parse in daysSinceInstall.
+    installDate: localDateString(new Date()),
   }
 }
 
