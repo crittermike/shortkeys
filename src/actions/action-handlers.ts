@@ -838,20 +838,18 @@ const actionHandlers: Record<string, ActionHandler> = {
         showPageToast('Already at the top level')
         return true
       }
-      // Remove trailing slash, then go up one level
+      // Remove trailing slash, then go up one level. At the site root this
+      // only strips the query and hash, if any.
       const path = url.pathname.replace(/\/+$/, '')
-      if (path && path !== '') {
-        const parentPath = path.substring(0, path.lastIndexOf('/')) || '/'
-        url.pathname = parentPath
-        url.search = ''
-        url.hash = ''
-        const target = url.toString()
-        if (target === tab.url) {
-          showPageToast('Already at the top level')
-          return true
-        }
-        await browser.tabs.update(tab.id!, { url: target })
+      url.pathname = path.substring(0, path.lastIndexOf('/')) || '/'
+      url.search = ''
+      url.hash = ''
+      const target = url.toString()
+      if (target === tab.url) {
+        showPageToast('Already at the top level')
+        return true
       }
+      await browser.tabs.update(tab.id!, { url: target })
     } catch {
       // Invalid URL, ignore
     }

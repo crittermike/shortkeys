@@ -2647,11 +2647,22 @@ describe('handleAction', () => {
       expect(mockTabsUpdate).toHaveBeenCalledWith(1, { url: 'https://example.com/' })
     })
 
-    it('urlup does nothing at root', async () => {
+    it('urlup shows a toast and does not navigate at root (#1450)', async () => {
       mockTabsQuery.mockResolvedValue([{ ...defaultTab, url: 'https://example.com/' }])
       await handleAction('urlup')
       expect(mockTabsUpdate).not.toHaveBeenCalled()
+      expect(mockShowPageToast).toHaveBeenCalledWith('Already at the top level')
     })
+
+    it.each(['https://example.com/?q=1#x', 'https://example.com/?q=1', 'https://example.com/#x'])(
+      'urlup strips the query and hash at root: %s (#1450)',
+      async (pageUrl) => {
+        mockTabsQuery.mockResolvedValue([{ ...defaultTab, url: pageUrl }])
+        await handleAction('urlup')
+        expect(mockTabsUpdate).toHaveBeenCalledWith(1, { url: 'https://example.com/' })
+        expect(mockShowPageToast).not.toHaveBeenCalled()
+      },
+    )
 
     it.each(['about:blank', 'about:config', 'data:text/plain,a/b'])(
       'urlup does not reload opaque-path URL %s (#1446)',
