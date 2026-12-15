@@ -280,6 +280,40 @@ describe('concurrent updates', () => {
     expect(store.usage.a.count).toBe(1)
   })
 
+  it('rejects without an unhandled rejection when reading the tracking flag fails', async () => {
+    const store = useAsyncStore()
+    const get = mockLocalGet.getMockImplementation()!
+    let release!: () => void
+    const gate = new Promise<void>((r) => { release = r })
+    const error = new Error('storage unavailable')
+    mockLocalGet.mockImplementation(async (key: string) => {
+      if (key === 'usageEnabled') throw error
+      if (key === 'usage') await gate
+      return get(key)
+    })
+    const unhandled = vi.fn()
+    process.on('unhandledRejection', unhandled)
+    try {
+      const backlog = cleanupOrphanedUsage([])
+      const failedUse = trackUsage('a')
+      failedUse.catch(() => {})
+      // Let the flag read reject while the update is still queued behind the backlog.
+      await new Promise((r) => setTimeout(r, 5))
+      mockLocalGet.mockImplementation(get)
+      release()
+      await backlog
+      await expect(failedUse).rejects.toBe(error)
+      expect(mockLocalSet).not.toHaveBeenCalled()
+      await new Promise((r) => setTimeout(r, 0))
+      expect(unhandled).not.toHaveBeenCalled()
+
+      await trackUsage('a')
+      expect(store.usage.a.count).toBe(1)
+    } finally {
+      process.off('unhandledRejection', unhandled)
+    }
+  })
+
   it('uses the shared Web Lock when available', async () => {
     useAsyncStore()
     const request = vi.fn((_name: string, op: () => Promise<unknown>) => op())
