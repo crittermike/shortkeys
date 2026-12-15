@@ -55,6 +55,10 @@ describe('command palette', () => {
     const results = getPaletteItems([], '', {}, 'Close other tabs').map(item => item.action)
     expect(results[0]).toBe('onlytab')
     expect(results).toContain('closeduplicatetabs')
+    // copypagetitle precedes copytitleurl in the registry, so this fails without phrase ranking.
+    const copy = getPaletteItems([], '', {}, 'Copy title').map(item => item.action)
+    expect(copy.indexOf('copytitleurl')).toBeGreaterThanOrEqual(0)
+    expect(copy.indexOf('copytitleurl')).toBeLessThan(copy.indexOf('copypagetitle'))
   })
 
   it('labels unlabeled shortcuts with the registry label, or the raw action when unknown', () => {
