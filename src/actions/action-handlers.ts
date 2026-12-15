@@ -866,7 +866,8 @@ const actionHandlers: Record<string, ActionHandler> = {
     if (!match) { showPageToast('No number found in URL'); return true }
     const [, prefix, , numStr, suffix] = match
     const num = BigInt(numStr)
-    const decremented = String(num > 0n ? num - 1n : 0n).padStart(numStr.length, '0')
+    if (num === 0n) { showPageToast('Already at 0'); return true }
+    const decremented = String(num - 1n).padStart(numStr.length, '0')
     await browser.tabs.update(tab.id!, { url: prefix + decremented + suffix })
     return true
   },

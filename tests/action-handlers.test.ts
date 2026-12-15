@@ -2343,10 +2343,17 @@ describe('handleAction', () => {
       expect(mockTabsUpdate).toHaveBeenCalledWith(1, { url: 'https://example.com/page/4' })
     })
 
-    it('urldec floors at zero', async () => {
-      mockTabsQuery.mockResolvedValue([{ ...defaultTab, url: 'https://example.com/page/0' }])
+    it.each(['https://example.com/page/0', 'https://example.com/page/000'])('urldec stays put with a toast at zero (%s)', async (url) => {
+      mockTabsQuery.mockResolvedValue([{ ...defaultTab, url }])
       await handleAction('urldec')
-      expect(mockTabsUpdate).toHaveBeenCalledWith(1, { url: 'https://example.com/page/0' })
+      expect(mockTabsUpdate).not.toHaveBeenCalled()
+      expect(mockShowPageToast).toHaveBeenCalledWith('Already at 0')
+    })
+
+    it('urldec keeps zero padding', async () => {
+      mockTabsQuery.mockResolvedValue([{ ...defaultTab, url: 'https://example.com/page/010' }])
+      await handleAction('urldec')
+      expect(mockTabsUpdate).toHaveBeenCalledWith(1, { url: 'https://example.com/page/009' })
     })
 
     it('urlinc increments numbers beyond MAX_SAFE_INTEGER exactly', async () => {
