@@ -2633,6 +2633,22 @@ describe('handleAction', () => {
       await handleAction('urlroot')
       expect(mockTabsUpdate).toHaveBeenCalledWith(1, { url: 'https://example.com' })
     })
+
+    it('urlroot goes to file:/// on file URLs (#1443)', async () => {
+      mockTabsQuery.mockResolvedValue([{ ...defaultTab, url: 'file:///home/me/a.html' }])
+      await handleAction('urlroot')
+      expect(mockTabsUpdate).toHaveBeenCalledWith(1, { url: 'file:///' })
+    })
+
+    it.each(['chrome://settings/privacy', 'about:blank', 'data:text/html,hi'])(
+      'urlroot shows a toast instead of navigating to "null" on %s (#1443)',
+      async (url) => {
+        mockTabsQuery.mockResolvedValue([{ ...defaultTab, url }])
+        await handleAction('urlroot')
+        expect(mockTabsUpdate).not.toHaveBeenCalled()
+        expect(mockShowPageToast).toHaveBeenCalledWith('No root URL for this page')
+      },
+    )
   })
 })
 
