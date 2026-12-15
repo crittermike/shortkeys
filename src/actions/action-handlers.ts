@@ -735,13 +735,16 @@ const actionHandlers: Record<string, ActionHandler> = {
   },
 
   gototabbytitle: async (request) => {
-    if (request.matchtitle) {
-      const queryOption: Browser.tabs.QueryInfo = { title: request.matchtitle }
+    const matchtitle = request.matchtitle?.trim()
+    if (matchtitle) {
+      const queryOption: Browser.tabs.QueryInfo = { title: matchtitle }
       if (request.currentWindow) queryOption.currentWindow = true
       const tabs = await browser.tabs.query(queryOption)
       if (tabs.length > 0) {
         await browser.tabs.update(tabs[0].id!, { active: true })
         await browser.windows.update(tabs[0].windowId!, { focused: true })
+      } else {
+        await showPageToast(`No tab title matches "${matchtitle}"`)
       }
     }
     return true
