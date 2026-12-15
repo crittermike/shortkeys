@@ -14,6 +14,7 @@ const query = ref('')
 const keys = ref<KeySetting[]>([])
 const selectedIndex = ref(0)
 const searchInput = ref<HTMLInputElement | null>(null)
+const quickAdd = ref<HTMLElement | null>(null)
 const currentUrl = ref('')
 const groupSettings = ref<Record<string, GroupSettings>>({})
 const error = ref('')
@@ -27,6 +28,9 @@ function startCreating() {
   creating.value = true
   newKey.value = ''
   newAction.value = ''
+  nextTick(() => {
+    quickAdd.value?.querySelector<HTMLInputElement>('.shortcut-input')?.focus()
+  })
 }
 
 function cancelCreating() {
@@ -148,7 +152,7 @@ onMounted(async () => {
         autofocus
       />
     </div>
-    <div v-if="creating" class="quick-add">
+    <div v-if="creating" ref="quickAdd" class="quick-add">
       <div class="quick-add-field">
         <label class="quick-add-label">Shortcut</label>
         <ShortcutRecorder v-model="newKey" />

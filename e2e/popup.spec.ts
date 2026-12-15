@@ -39,6 +39,7 @@ test.describe('Popup Command Palette', () => {
     await page.locator('.search-bar input').fill('zzz no such action zzz')
     await page.locator('.empty-create', { hasText: 'Create a shortcut' }).click()
     await expect(page.locator('.quick-add')).toBeVisible()
+    await expect(page.locator('.quick-add .shortcut-input')).toBeFocused()
     await expect(page.locator('.empty')).toHaveCount(0)
   })
 

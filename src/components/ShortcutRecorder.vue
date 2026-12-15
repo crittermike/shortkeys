@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref } from 'vue'
+import { computed, onUnmounted, ref } from 'vue'
 import { isRecordableCode, keyToString, MODIFIER_CODES, recordingStopValue } from '@/utils/shortcut-recorder'
 
 const props = defineProps<{
@@ -14,22 +14,27 @@ const recording = ref(false)
 const recordedKeys = ref<string[]>([])
 let autoStopTimer: ReturnType<typeof setTimeout> | null = null
 let valueBeforeRecording = ''
+// While recording, the preview stays local so the parent only sees the final value.
+const displayValue = computed(() => recording.value ? recordedKeys.value.join(' ') : props.modelValue)
 
 function startRecording() {
   recording.value = true
   recordedKeys.value = []
   valueBeforeRecording = props.modelValue
-  emit('update:modelValue', '')
   window.addEventListener('keydown', captureKey, true)
   window.addEventListener('mousedown', onClickOutside, true)
   resetAutoStop()
 }
 
-function stopRecording() {
-  recording.value = false
+function removeListeners() {
   window.removeEventListener('keydown', captureKey, true)
   window.removeEventListener('mousedown', onClickOutside, true)
   if (autoStopTimer) { clearTimeout(autoStopTimer); autoStopTimer = null }
+}
+
+function stopRecording() {
+  recording.value = false
+  removeListeners()
   // Emit the final accumulated sequence (e.g. "j j" for Mousetrap sequence)
   const value = recordingStopValue(valueBeforeRecording, recordedKeys.value)
   if (value !== null) emit('update:modelValue', value)
@@ -54,11 +59,10 @@ function captureKey(e: KeyboardEvent) {
 
   const combo = keyToString(e)
   recordedKeys.value.push(combo)
-
-  // Show live preview
-  emit('update:modelValue', recordedKeys.value.join(' '))
   resetAutoStop()
 }
+
+onUnmounted(removeListeners)
 
 function handleInputKeydown(e: KeyboardEvent) {
   // When not recording, intercept modifier+key combos to prevent unicode insertion on Mac
@@ -78,7 +82,7 @@ function handleInputKeydown(e: KeyboardEvent) {
       class="field-input shortcut-input"
       type="text"
       placeholder="e.g. ctrl+shift+k"
-      :value="modelValue"
+      :value="displayValue"
       @input="$emit('update:modelValue', ($event.target as HTMLInputElement).value)"
       @keydown="handleInputKeydown"
       :readonly="recording"
