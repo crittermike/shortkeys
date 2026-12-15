@@ -2,6 +2,7 @@ import { ref, computed } from 'vue'
 import { v4 as uuid } from 'uuid'
 import type { KeySetting } from '@/utils/url-matching'
 import { useShortcuts } from './useShortcuts'
+import { withSaveWarning } from '@/utils/save-warning'
 import { useToast } from './useToast'
 import { normalizeKey, couldSiteFiltersOverlap } from '@/utils/shortcut-conflicts'
 import { IS_FIREFOX, containsRemoteCode } from '@/utils/firefox-consent'
@@ -174,7 +175,7 @@ export function useCommunityPacks() {
       const msg = droppedCount > 0
         ? `Added "${pack.name}" (${nonExactShortcuts.length} shortcuts, ${droppedCount} duplicate${droppedCount > 1 ? 's' : ''} skipped)`
         : `Added "${pack.name}" (${nonExactShortcuts.length} shortcuts)`
-      showSnack(warning ? `${msg} ${warning}` : msg)
+      showSnack(withSaveWarning(msg, warning))
     } catch {
       showSnack('Failed to save shortcuts. Please try again.', 'danger')
     }

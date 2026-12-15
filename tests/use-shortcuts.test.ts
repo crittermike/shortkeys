@@ -161,6 +161,18 @@ describe('useShortcuts row helpers', () => {
       dismissSnack()
     })
 
+    it('skips disabled rows and treats non-string keys or actions as missing', async () => {
+      const { keys, saveShortcuts } = useShortcuts()
+      const { dismissSnack } = useToast()
+      keys.value = [
+        { id: 'disabledDraft', key: 'ctrl+a', enabled: false } as KeySetting,
+        { id: 'numericKey', key: 123, action: 'newtab' } as unknown as KeySetting,
+      ]
+
+      expect(await saveShortcuts()).toBe("1 shortcut is missing a key or action and won't run.")
+      dismissSnack()
+    })
+
     it('shows the plain save toast when every shortcut is complete', async () => {
       const { keys, saveShortcuts } = useShortcuts()
       const { snackMessage, dismissSnack } = useToast()

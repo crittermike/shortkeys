@@ -1,6 +1,7 @@
 import { ref, watch } from 'vue'
 import { v4 as uuid } from 'uuid'
 import type { KeySetting } from '@/utils/url-matching'
+import { incompleteShortcutsWarning, withSaveWarning } from '@/utils/save-warning'
 import { saveKeys, loadKeys } from '@/utils/storage'
 import { useToast } from './useToast'
 import { useUndoRedo } from './useUndoRedo'
@@ -26,18 +27,6 @@ function ensureIds() {
 
 function addShortcut() {
   keys.value.push({ id: uuid(), enabled: true } as KeySetting)
-}
-
-/** Warning for saved rows with only a key or only an action: they're kept but can never fire. */
-export function incompleteShortcutsWarning(list: KeySetting[]): string {
-  const count = list.filter((k) => !k.key?.trim() || !k.action?.trim()).length
-  if (count === 0) return ''
-  return `${count} ${count === 1 ? 'shortcut is' : 'shortcuts are'} missing a key or action and won't run.`
-}
-
-/** Appends a save warning to a follow-up toast message. */
-function withSaveWarning(message: string, warning: string | void): string {
-  return warning ? `${message} ${warning}` : message
 }
 
 /** Saves and toasts; resolves to the incomplete-shortcuts warning ('' if none) so follow-up toasts can keep it. */
