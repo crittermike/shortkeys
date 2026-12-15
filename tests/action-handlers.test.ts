@@ -964,18 +964,19 @@ describe('handleAction', () => {
   })
 
   describe('show latest download', () => {
-    it('shows the most recent completed download', async () => {
+    it('shows the most recent completed download that still exists on disk', async () => {
       vi.mocked(chrome.downloads.search).mockResolvedValue([{ id: 42 }, { id: 7 }] as any)
       const result = await handleAction('showlatestdownload')
-      expect(chrome.downloads.search).toHaveBeenCalledWith({ orderBy: ['-startTime'], state: 'complete' })
+      expect(chrome.downloads.search).toHaveBeenCalledWith({ orderBy: ['-startTime'], state: 'complete', exists: true })
       expect(chrome.downloads.show).toHaveBeenCalledWith(42)
       expect(result).toBe(true)
     })
 
-    it('does nothing when there are no completed downloads', async () => {
+    it('shows a toast when no downloaded file exists', async () => {
       vi.mocked(chrome.downloads.search).mockResolvedValue([])
       const result = await handleAction('showlatestdownload')
       expect(chrome.downloads.show).not.toHaveBeenCalled()
+      expect(mockShowPageToast).toHaveBeenCalledWith('No downloaded files to show')
       expect(result).toBe(true)
     })
 
