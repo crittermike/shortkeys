@@ -797,8 +797,11 @@ const actionHandlers: Record<string, ActionHandler> = {
 
   // -- Downloads --
   showlatestdownload: async () => {
-    const downloads = await chrome.downloads.search({ orderBy: ['-startTime'], state: 'complete' })
-    if (downloads?.length > 0 && chrome.downloads.show) {
+    // Downloads deleted from disk stay in history but cannot be revealed, so skip them.
+    const downloads = await chrome.downloads.search({ orderBy: ['-startTime'], state: 'complete', exists: true })
+    if (!downloads?.length) {
+      showPageToast('No downloaded files to show')
+    } else if (chrome.downloads.show) {
       chrome.downloads.show(downloads[0].id)
     }
     return true
