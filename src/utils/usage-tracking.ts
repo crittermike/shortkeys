@@ -27,6 +27,18 @@ export interface DailyUsage {
 
 const MAX_DAILY_ENTRIES = 90
 
+const USAGE_LOCK = 'shortkeys-usage'
+let pendingUpdate: Promise<unknown> = Promise.resolve()
+
+// Serializes read-modify-write updates so overlapping calls don't overwrite each other's changes.
+// Background (tracking) and options (cleanup/clear) share the extension origin and its Web Lock.
+async function serializeUpdate<T>(operation: () => Promise<T>): Promise<T> {
+  if (globalThis.navigator?.locks) return await navigator.locks.request(USAGE_LOCK, operation)
+  const result = pendingUpdate.then(operation)
+  pendingUpdate = result.catch(() => {})
+  return result
+}
+
 /** Today's local date as YYYY-MM-DD. */
 function todayKey(): string {
   return localDateKey()
@@ -62,10 +74,17 @@ export async function loadDailyUsage(): Promise<DailyUsage[]> {
  */
 export async function trackUsage(shortcutId: string): Promise<void> {
   if (!shortcutId) return
-  if (!(await isTrackingEnabled())) return
-
+  // Capture the event's time and tracking state now, not when a queued update runs.
   const now = Date.now()
   const today = todayKey()
+  const enabled = isTrackingEnabled()
+  enabled.catch(() => {})
+  return serializeUpdate(async () => {
+    if (await enabled) await recordUsage(shortcutId, now, today)
+  })
+}
+
+async function recordUsage(shortcutId: string, now: number, today: string): Promise<void> {
 
   // Update totals
   const usage = await loadUsageData()
@@ -93,6 +112,10 @@ export async function trackUsage(shortcutId: string): Promise<void> {
 
 /** Remove usage entries for shortcut IDs that no longer exist. */
 export async function cleanupOrphanedUsage(activeIds: string[]): Promise<void> {
+  return serializeUpdate(() => removeOrphanedUsage(activeIds))
+}
+
+async function removeOrphanedUsage(activeIds: string[]): Promise<void> {
   const activeSet = new Set(activeIds)
   const usage = await loadUsageData()
   const daily = await loadDailyUsage()
@@ -125,5 +148,5 @@ export async function cleanupOrphanedUsage(activeIds: string[]): Promise<void> {
 
 /** Clear all analytics data. */
 export async function clearUsageData(): Promise<void> {
-  await browser.storage.local.remove(['usage', 'usageDaily'])
+  return serializeUpdate(() => browser.storage.local.remove(['usage', 'usageDaily']))
 }

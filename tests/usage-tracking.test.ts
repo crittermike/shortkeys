@@ -206,6 +206,93 @@ describe('trackUsage', () => {
   })
 })
 
+describe('concurrent updates', () => {
+  function useAsyncStore(initial: Record<string, any> = {}) {
+    const store: Record<string, any> = structuredClone(initial)
+    const tick = () => new Promise((r) => setTimeout(r, 1))
+    mockLocalGet.mockImplementation(async (key: string) => {
+      await tick()
+      return key in store ? { [key]: structuredClone(store[key]) } : {}
+    })
+    mockLocalSet.mockImplementation(async (items: Record<string, any>) => {
+      await tick()
+      Object.assign(store, structuredClone(items))
+    })
+    return store
+  }
+
+  it('counts every overlapping trackUsage call', async () => {
+    const store = useAsyncStore()
+    await Promise.all(Array.from({ length: 5 }, () => trackUsage('a')))
+    expect(store.usage.a.count).toBe(5)
+    expect(store.usageDaily.find((d: any) => d.date === localDateKey()).counts.a).toBe(5)
+  })
+
+  it('keeps processing calls after one fails', async () => {
+    const store = useAsyncStore()
+    const set = mockLocalSet.getMockImplementation()!
+    mockLocalSet.mockImplementationOnce(async () => { throw new Error('quota') })
+    mockLocalSet.mockImplementation(set)
+    const results = await Promise.allSettled([trackUsage('a'), trackUsage('a'), trackUsage('a')])
+    expect(results.map((r) => r.status)).toEqual(['rejected', 'fulfilled', 'fulfilled'])
+    expect(store.usage.a.count).toBe(2)
+  })
+
+  it('does not let cleanup drop a concurrent increment', async () => {
+    const store = useAsyncStore({
+      usage: {
+        a: { count: 1, firstUsed: 1, lastUsed: 1 },
+        gone: { count: 4, firstUsed: 1, lastUsed: 1 },
+      },
+      usageDaily: [{ date: localDateKey(), counts: { a: 1, gone: 4 } }],
+    })
+    await Promise.all([trackUsage('a'), cleanupOrphanedUsage(['a']), trackUsage('a')])
+    expect(store.usage).toEqual({ a: expect.objectContaining({ count: 3 }) })
+    expect(store.usageDaily[0].counts).toEqual({ a: 3 })
+  })
+
+  it('records the time a shortcut fired, not when its queued update runs', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(new Date(2026, 0, 1, 23, 59, 59))
+    const store = useAsyncStore()
+    const first = trackUsage('a')
+    vi.setSystemTime(new Date(2026, 0, 2, 0, 0, 1))
+    await first
+    expect(store.usageDaily).toEqual([{ date: '2026-01-01', counts: { a: 1 } }])
+    vi.useRealTimers()
+  })
+
+  it('skips uses fired while tracking was disabled even if re-enabled before they run', async () => {
+    const store = useAsyncStore({ usageEnabled: false })
+    const get = mockLocalGet.getMockImplementation()!
+    let release!: () => void
+    const gate = new Promise<void>((r) => { release = r })
+    mockLocalGet.mockImplementation(async (key: string) => {
+      if (key === 'usage') await gate
+      return get(key)
+    })
+    const backlog = cleanupOrphanedUsage([])
+    const disabledUse = trackUsage('a')
+    await new Promise((r) => setTimeout(r, 5))
+    store.usageEnabled = true
+    release()
+    await Promise.all([backlog, disabledUse, trackUsage('a')])
+    expect(store.usage.a.count).toBe(1)
+  })
+
+  it('uses the shared Web Lock when available', async () => {
+    useAsyncStore()
+    const request = vi.fn((_name: string, op: () => Promise<unknown>) => op())
+    vi.stubGlobal('navigator', { locks: { request } })
+    try {
+      await Promise.all([trackUsage('a'), cleanupOrphanedUsage(['a']), clearUsageData()])
+      expect(request.mock.calls.map((c) => c[0])).toEqual(['shortkeys-usage', 'shortkeys-usage', 'shortkeys-usage'])
+    } finally {
+      vi.unstubAllGlobals()
+    }
+  })
+})
+
 describe('cleanupOrphanedUsage', () => {
   it('removes usage entries for deleted shortcuts', async () => {
     const usage = {
