@@ -2375,6 +2375,31 @@ describe('handleAction', () => {
       expect(mockShowPageToast).toHaveBeenCalledWith('No number found in URL')
     })
 
+    it.each([
+      ['urlinc', 'http://localhost:3000/about'],
+      ['urldec', 'http://localhost:3000/about'],
+      ['urlinc', 'https://www.w3.org/TR/'],
+      ['urldec', 'https://www.w3.org/TR/'],
+      ['urlinc', 'https://web2.example.com/'],
+      ['urlinc', 'https://user1:pass2@example.com/'],
+    ])('%s never changes the host or port (%s)', async (action, url) => {
+      mockTabsQuery.mockResolvedValue([{ ...defaultTab, url }])
+      await handleAction(action)
+      expect(mockTabsUpdate).not.toHaveBeenCalled()
+      expect(mockShowPageToast).toHaveBeenCalledWith('No number found in URL')
+    })
+
+    it.each([
+      ['urlinc', 'https://a.com:8080/page/5', 'https://a.com:8080/page/6'],
+      ['urldec', 'https://a.com:8080/page/5', 'https://a.com:8080/page/4'],
+      ['urlinc', 'https://web2.example.com/list?p=9#top', 'https://web2.example.com/list?p=10#top'],
+      ['urlinc', 'http://localhost:3000/#/item/41', 'http://localhost:3000/#/item/42'],
+    ])('%s changes only the number after the origin (%s)', async (action, url, expected) => {
+      mockTabsQuery.mockResolvedValue([{ ...defaultTab, url }])
+      await handleAction(action)
+      expect(mockTabsUpdate).toHaveBeenCalledWith(1, { url: expected })
+    })
+
     it.each(['urlup', 'urlroot', 'urlinc', 'urldec'])('%s does nothing when the tab has no URL', async (action) => {
       mockTabsQuery.mockResolvedValue([{ ...defaultTab, url: undefined }])
       await expect(handleAction(action)).resolves.toBe(true)

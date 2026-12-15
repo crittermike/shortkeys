@@ -153,6 +153,18 @@ function isSafeUrl(url: string): boolean {
 }
 
 /**
+ * Find the last run of digits in a URL's path, query or fragment, never in the
+ * scheme or authority (host, port, userinfo), so urlinc/urldec stay on the same site.
+ */
+function matchLastUrlNumber(url: string): { prefix: string; numStr: string; suffix: string } | null {
+  const origin = url.match(/^[a-z][a-z0-9+.-]*:(\/\/[^/?#]*)?/i)?.[0] ?? ''
+  const match = url.slice(origin.length).match(/^(.*?(?:\D|^))(\d+)(\D*)$/)
+  if (!match) return null
+  const [, prefix, numStr, suffix] = match
+  return { prefix: origin + prefix, numStr, suffix }
+}
+
+/**
  * Turn clipboard text into a URL to open: keep text that already has a scheme
  * followed by `//` (any case), otherwise prepend https://. Returns null when the
  * result is unparseable or uses an unsafe scheme.
@@ -851,9 +863,9 @@ const actionHandlers: Record<string, ActionHandler> = {
   urlinc: async () => {
     const [tab] = await browser.tabs.query({ currentWindow: true, active: true })
     if (!tab.url) return true
-    const match = tab.url.match(/^(.*?(\D|^))(\d+)(\D*)$/)
+    const match = matchLastUrlNumber(tab.url)
     if (!match) { showPageToast('No number found in URL'); return true }
-    const [, prefix, , numStr, suffix] = match
+    const { prefix, numStr, suffix } = match
     const incremented = String(BigInt(numStr) + 1n).padStart(numStr.length, '0')
     await browser.tabs.update(tab.id!, { url: prefix + incremented + suffix })
     return true
@@ -862,9 +874,9 @@ const actionHandlers: Record<string, ActionHandler> = {
   urldec: async () => {
     const [tab] = await browser.tabs.query({ currentWindow: true, active: true })
     if (!tab.url) return true
-    const match = tab.url.match(/^(.*?(\D|^))(\d+)(\D*)$/)
+    const match = matchLastUrlNumber(tab.url)
     if (!match) { showPageToast('No number found in URL'); return true }
-    const [, prefix, , numStr, suffix] = match
+    const { prefix, numStr, suffix } = match
     const num = BigInt(numStr)
     if (num === 0n) { showPageToast('Already at 0'); return true }
     const decremented = String(num - 1n).padStart(numStr.length, '0')
