@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { localDateKey } from '../src/utils/date-key'
 
 const mockLocalGet = vi.fn()
@@ -290,6 +290,28 @@ describe('concurrent updates', () => {
     } finally {
       vi.unstubAllGlobals()
     }
+  })
+
+  describe('without Web Locks', () => {
+    beforeEach(() => { vi.stubGlobal('navigator', {}) })
+    afterEach(() => { vi.unstubAllGlobals() })
+
+    it('counts every overlapping trackUsage call', async () => {
+      const store = useAsyncStore()
+      await Promise.all(Array.from({ length: 5 }, () => trackUsage('a')))
+      expect(store.usage.a.count).toBe(5)
+      expect(store.usageDaily.find((d: any) => d.date === localDateKey()).counts.a).toBe(5)
+    })
+
+    it('applies the next update after one rejects', async () => {
+      const store = useAsyncStore()
+      const set = mockLocalSet.getMockImplementation()!
+      mockLocalSet.mockImplementationOnce(async () => { throw new Error('quota') })
+      mockLocalSet.mockImplementation(set)
+      const results = await Promise.allSettled([trackUsage('a'), trackUsage('a')])
+      expect(results.map((r) => r.status)).toEqual(['rejected', 'fulfilled'])
+      expect(store.usage.a.count).toBe(1)
+    })
   })
 })
 
