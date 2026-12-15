@@ -1277,16 +1277,30 @@ describe('handleAction', () => {
       expect(mockTabsQuery).toHaveBeenCalledWith({ title: '*Inbox*', currentWindow: true })
     })
 
-    it('does nothing when no tab matches', async () => {
+    it('shows a toast and switches nothing when no tab matches', async () => {
       mockTabsQuery.mockResolvedValueOnce([])
       await handleAction('gototabbytitle', { matchtitle: '*Missing*' } as any)
       expect(mockTabsUpdate).not.toHaveBeenCalled()
       expect(mockWindowsUpdate).not.toHaveBeenCalled()
+      expect(showPageToast).toHaveBeenCalledWith('No tab title matches "*Missing*"')
+    })
+
+    it('trims surrounding whitespace from the title pattern', async () => {
+      mockTabsQuery.mockResolvedValueOnce([{ id: 7, windowId: 3 }])
+      await handleAction('gototabbytitle', { matchtitle: '  *Inbox*  ' } as any)
+      expect(mockTabsQuery).toHaveBeenCalledWith({ title: '*Inbox*' })
+      expect(showPageToast).not.toHaveBeenCalled()
     })
 
     it('does not query tabs when no matchtitle', async () => {
       await handleAction('gototabbytitle', {} as any)
       expect(mockTabsQuery).not.toHaveBeenCalled()
+    })
+
+    it('does not query tabs when matchtitle is only whitespace', async () => {
+      await handleAction('gototabbytitle', { matchtitle: '   ' } as any)
+      expect(mockTabsQuery).not.toHaveBeenCalled()
+      expect(showPageToast).not.toHaveBeenCalled()
     })
   })
 
