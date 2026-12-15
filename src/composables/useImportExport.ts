@@ -4,7 +4,7 @@ import { useToast } from './useToast'
 import { useUndoRedo } from './useUndoRedo'
 import { DEFAULT_GROUP } from '@/utils/default-group'
 import { getActionLabel } from '../utils/actions-registry'
-import { filterValidShortcuts } from '@/utils/import-shortcuts'
+import { assignUniqueIds, filterValidShortcuts } from '@/utils/import-shortcuts'
 import { FIREFOX_DATA_TYPES, hasFirefoxDataConsent } from '@/utils/firefox-consent'
 
 export function useImportExport() {
@@ -28,7 +28,7 @@ export function useImportExport() {
       // Filter out empty/invalid shortcuts (#472/#598)
       const valid = filterValidShortcuts(Array.isArray(parsed) ? parsed : [parsed])
       pushUndo('Shortcuts imported')
-      keys.value = keys.value.concat(valid)
+      keys.value = keys.value.concat(assignUniqueIds(valid, keys.value))
       ensureIds()
       await saveShortcuts()
       showSnack('Imported successfully!')
