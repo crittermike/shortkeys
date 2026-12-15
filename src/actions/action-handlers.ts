@@ -902,9 +902,9 @@ const actionHandlers: Record<string, ActionHandler> = {
   // -- Pagination --
   nextpage: async () => {
     const results = await executeScript(() => {
-      const linkNext = document.querySelector<HTMLLinkElement>('link[rel="next"]')
+      const linkNext = document.querySelector<HTMLLinkElement>('link[rel~="next"]')
       if (linkNext?.href) { window.location.href = linkNext.href; return true }
-      const aNext = document.querySelector<HTMLAnchorElement>('a[rel="next"]')
+      const aNext = document.querySelector<HTMLAnchorElement>('a[rel~="next"]')
       if (aNext) { aNext.click(); return true }
       const patterns = /^(next|next\s*page|next\s*›|next\s*»|next\s*→|›|»|→|>>|older\s*(posts|entries)?)$/i
       const candidates = document.querySelectorAll<HTMLElement>('a, button, [role="button"]')
@@ -925,9 +925,9 @@ const actionHandlers: Record<string, ActionHandler> = {
 
   prevpage: async () => {
     const results = await executeScript(() => {
-      const linkPrev = document.querySelector<HTMLLinkElement>('link[rel="prev"]')
+      const linkPrev = document.querySelector<HTMLLinkElement>('link[rel~="prev"], link[rel~="previous"]')
       if (linkPrev?.href) { window.location.href = linkPrev.href; return true }
-      const aPrev = document.querySelector<HTMLAnchorElement>('a[rel="prev"]')
+      const aPrev = document.querySelector<HTMLAnchorElement>('a[rel~="prev"], a[rel~="previous"]')
       if (aPrev) { aPrev.click(); return true }
       const patterns = /^(prev|previous|prev\s*page|previous\s*page|prev\s*‹|prev\s*«|‹|«|←|<<|newer\s*(posts|entries)?)$/i
       const candidates = document.querySelectorAll<HTMLElement>('a, button, [role="button"]')
