@@ -814,6 +814,74 @@ describe('handleAction', () => {
       }
     })
 
+    it('forgets the saved state when the window closes', async () => {
+      const windows = (globalThis as any).browser.windows
+      const removedListeners: Array<(id: number) => void> = []
+      windows.onRemoved = { addListener: vi.fn((fn) => removedListeners.push(fn)) }
+      const session = { get: vi.fn().mockResolvedValue({}), set: vi.fn(), remove: vi.fn() }
+      ;(globalThis as any).browser.storage = { session }
+      try {
+        initFullscreenStateTracking()
+        mockWindowsGetCurrent.mockResolvedValue({ id: 14, state: 'normal' })
+        await handleAction('fullscreen')
+        removedListeners[0](14)
+        mockWindowsGetCurrent.mockResolvedValue({ id: 14, state: 'fullscreen' })
+        await handleAction('fullscreen')
+        expect(session.remove).toHaveBeenCalledWith('preFullscreenState:14')
+        expect(mockWindowsUpdate).toHaveBeenLastCalledWith(14, { state: 'maximized' })
+      } finally {
+        delete windows.onRemoved
+        delete (globalThis as any).browser.storage
+      }
+    })
+
+    it('ignores a bounds change for a window with no saved state and no session storage', async () => {
+      const windows = (globalThis as any).browser.windows
+      const boundsListeners: Array<(win: any) => void> = []
+      windows.onBoundsChanged = { addListener: vi.fn((fn) => boundsListeners.push(fn)) }
+      windows.get = vi.fn()
+      try {
+        initFullscreenStateTracking()
+        boundsListeners[0]({ id: 15, state: 'normal' })
+        // Queued after the listener's work, so it has finished once this resolves.
+        mockWindowsGetCurrent.mockResolvedValue({ id: 15, state: 'fullscreen' })
+        await handleAction('fullscreen')
+        expect(windows.get).not.toHaveBeenCalled()
+      } finally {
+        delete windows.onBoundsChanged
+        delete windows.get
+      }
+    })
+
+    it('keeps the saved state when the window is already gone on a bounds change', async () => {
+      const windows = (globalThis as any).browser.windows
+      const boundsListeners: Array<(win: any) => void> = []
+      windows.onBoundsChanged = { addListener: vi.fn((fn) => boundsListeners.push(fn)) }
+      windows.get = vi.fn().mockRejectedValue(new Error('No window with id: 16'))
+      try {
+        initFullscreenStateTracking()
+        mockWindowsGetCurrent.mockResolvedValue({ id: 16, state: 'normal' })
+        await handleAction('fullscreen')
+        expect(() => boundsListeners[0]({ id: 16, state: 'normal' })).not.toThrow()
+        mockWindowsGetCurrent.mockResolvedValue({ id: 16, state: 'fullscreen' })
+        await handleAction('fullscreen')
+        expect(windows.get).toHaveBeenCalledWith(16)
+        expect(mockWindowsUpdate).toHaveBeenLastCalledWith(16, { state: 'normal' })
+      } finally {
+        delete windows.onBoundsChanged
+        delete windows.get
+      }
+    })
+
+    it('saves nothing when entering fullscreen from a minimized window', async () => {
+      mockWindowsGetCurrent.mockResolvedValue({ id: 17, state: 'minimized' })
+      await handleAction('fullscreen')
+      expect(mockWindowsUpdate).toHaveBeenLastCalledWith(17, { state: 'fullscreen' })
+      mockWindowsGetCurrent.mockResolvedValue({ id: 17, state: 'fullscreen' })
+      await handleAction('fullscreen')
+      expect(mockWindowsUpdate).toHaveBeenLastCalledWith(17, { state: 'maximized' })
+    })
+
     it('restores the prior state from session storage after a worker restart', async () => {
       const session = {
         get: vi.fn().mockResolvedValue({ 'preFullscreenState:9': 'normal' }),
