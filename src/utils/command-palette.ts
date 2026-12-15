@@ -36,8 +36,19 @@ export function getPaletteItems(keys: KeySetting[], url: string, groups: Record<
       items.push({ id: `action:${action.value}`, action: action.value, label: action.label, category, description: action.description })
     }
   }
-  const search = query.trim().toLowerCase()
-  return items.filter(item => [item.label, item.key, item.action, item.category, item.description].join(' ').toLowerCase().includes(search))
+  // Every word must appear somewhere, in any order, so "google search" finds "Search Google".
+  // Items containing the whole phrase rank first, so exact queries keep their top result.
+  const phrase = query.trim().toLowerCase().replace(/\s+/g, ' ')
+  const words = phrase.split(' ').filter(Boolean)
+  const phraseMatches: PaletteItem[] = []
+  const wordMatches: PaletteItem[] = []
+  for (const item of items) {
+    const fields = [item.label, item.key, item.action, item.category, item.description].map(field => (field || '').toLowerCase())
+    if (!words.every(word => fields.some(field => field.includes(word)))) continue
+    if (fields.some(field => field.replace(/\s+/g, ' ').includes(phrase))) phraseMatches.push(item)
+    else wordMatches.push(item)
+  }
+  return [...phraseMatches, ...wordMatches]
 }
 
 /** Moves the palette selection by delta, clamping at the ends unless wrap is on. */

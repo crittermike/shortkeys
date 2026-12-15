@@ -43,6 +43,24 @@ describe('command palette', () => {
     expect(isPaletteAction('not-an-action')).toBe(false)
   })
 
+  it('matches every query word in any order and across fields', () => {
+    expect(getPaletteItems([], '', {}, 'google search').map(item => item.action)).toContain('searchgoogle')
+    expect(getPaletteItems([], '', {}, '  tab   close ').map(item => item.action)).toContain('closetab')
+    const keys: KeySetting[] = [{ id: 'saved', key: 'ctrl+alt+x', action: 'onlytab', label: 'Focus workspace' }]
+    expect(getPaletteItems(keys, '', {}, 'workspace ctrl+alt+x').map(item => item.id)).toEqual(['saved'])
+    expect(getPaletteItems([], '', {}, 'google wikipedia')).toEqual([])
+  })
+
+  it('ranks items containing the whole phrase ahead of scattered word matches', () => {
+    const results = getPaletteItems([], '', {}, 'Close other tabs').map(item => item.action)
+    expect(results[0]).toBe('onlytab')
+    expect(results).toContain('closeduplicatetabs')
+    // copypagetitle precedes copytitleurl in the registry, so this fails without phrase ranking.
+    const copy = getPaletteItems([], '', {}, 'Copy title').map(item => item.action)
+    expect(copy.indexOf('copytitleurl')).toBeGreaterThanOrEqual(0)
+    expect(copy.indexOf('copytitleurl')).toBeLessThan(copy.indexOf('copypagetitle'))
+  })
+
   it('labels unlabeled shortcuts with the registry label, or the raw action when unknown', () => {
     const keys: KeySetting[] = [
       { id: 'known', key: 'a', action: 'newtab' },
