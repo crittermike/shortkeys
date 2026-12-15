@@ -86,6 +86,14 @@ describe('useImportExport.importKeys', () => {
     expect(mocks.showSnack).toHaveBeenCalledWith('Imported successfully!')
   })
 
+  it('keeps the incomplete-shortcuts warning from saving in the import toast', async () => {
+    mocks.saveShortcuts.mockResolvedValue("1 shortcut is missing a key or action and won't run.")
+    const { importKeys, importJson } = await load()
+    importJson.value = '{"key":"ctrl+b"}'
+    await importKeys()
+    expect(mocks.showSnack).toHaveBeenCalledWith("Imported successfully! 1 shortcut is missing a key or action and won't run.")
+  })
+
   it('gives re-imported shortcuts fresh ids when their ids are already taken', async () => {
     mocks.keys.value = [{ id: 'a', key: 'ctrl+a', action: 'closetab' }]
     const { importKeys, importJson } = await load()

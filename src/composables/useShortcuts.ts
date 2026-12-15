@@ -28,7 +28,20 @@ function addShortcut() {
   keys.value.push({ id: uuid(), enabled: true } as KeySetting)
 }
 
-async function saveShortcuts() {
+/** Warning for saved rows with only a key or only an action: they're kept but can never fire. */
+export function incompleteShortcutsWarning(list: KeySetting[]): string {
+  const count = list.filter((k) => !k.key?.trim() || !k.action?.trim()).length
+  if (count === 0) return ''
+  return `${count} ${count === 1 ? 'shortcut is' : 'shortcuts are'} missing a key or action and won't run.`
+}
+
+/** Appends a save warning to a follow-up toast message. */
+function withSaveWarning(message: string, warning: string | void): string {
+  return warning ? `${message} ${warning}` : message
+}
+
+/** Saves and toasts; resolves to the incomplete-shortcuts warning ('' if none) so follow-up toasts can keep it. */
+async function saveShortcuts(): Promise<string> {
   const { showSnack } = useToast()
   ensureIds()
   // Strip empty shortcuts that have no key and no action
@@ -42,15 +55,16 @@ async function saveShortcuts() {
     savedSnapshot = JSON.stringify(keys.value)
     dirty.value = false
     const saved = area === 'sync' ? 'Shortcuts saved & synced!' : 'Shortcuts saved (local only -- too large to sync)'
-    // Rows with only a key or only an action are kept but can never fire, so say so.
-    const incomplete = keys.value.filter((k) => !k.key || !k.action).length
-    showSnack(incomplete === 0 ? saved : `${saved} ${incomplete} ${incomplete === 1 ? 'shortcut is' : 'shortcuts are'} missing a key or action and won't run.`)
+    const warning = incompleteShortcutsWarning(keys.value)
+    showSnack(withSaveWarning(saved, warning))
+    return warning
   } catch (e) {
     console.error('[Shortkeys] Failed to save shortcuts:', e)
     showSnack(
       'Failed to save shortcuts. Your browser may not support storage in this mode. Check the browser console for details.',
       'danger'
     )
+    return ''
   }
 }
 
@@ -61,8 +75,8 @@ async function deleteShortcut(index: number) {
   pushUndo('Shortcut deleted')
   keys.value.splice(index, 1)
   if (expandedRow.value === index) expandedRow.value = null
-  await saveShortcuts()
-  showSnack('Shortcut deleted', 'success', { label: 'Undo', handler: undo })
+  const warning = await saveShortcuts()
+  showSnack(withSaveWarning('Shortcut deleted', warning), 'success', { label: 'Undo', handler: undo })
 }
 
 function cloneShortcut(index: number) {

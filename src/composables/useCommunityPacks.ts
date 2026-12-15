@@ -170,11 +170,11 @@ export function useCommunityPacks() {
     previewCommunityPack.value = null
     jsWarningPack.value = null
     try {
-      await saveShortcuts()
+      const warning = await saveShortcuts()
       const msg = droppedCount > 0
         ? `Added "${pack.name}" (${nonExactShortcuts.length} shortcuts, ${droppedCount} duplicate${droppedCount > 1 ? 's' : ''} skipped)`
         : `Added "${pack.name}" (${nonExactShortcuts.length} shortcuts)`
-      showSnack(msg)
+      showSnack(warning ? `${msg} ${warning}` : msg)
     } catch {
       showSnack('Failed to save shortcuts. Please try again.', 'danger')
     }

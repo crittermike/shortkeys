@@ -43,10 +43,10 @@ watch(() => JSON.stringify(keys.value[props.index]), async (_, __, onCleanup) =>
 
 async function installScript() {
   try {
-    await saveShortcuts()
+    const warning = await saveShortcuts()
     await installFirefoxScript(keys.value[props.index])
     scriptInstalled.value = true
-    showSnack('User script installed.')
+    showSnack(warning ? `User script installed. ${warning}` : 'User script installed.')
   } catch (error) {
     console.error('Failed to install user script:', error)
     showSnack(error instanceof Error ? error.message : 'Could not install user script.', 'danger')

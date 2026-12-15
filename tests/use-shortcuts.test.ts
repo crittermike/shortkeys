@@ -147,6 +147,20 @@ describe('useShortcuts row helpers', () => {
       dismissSnack()
     })
 
+    it('counts whitespace-only keys and actions as missing and returns the warning', async () => {
+      const { keys, saveShortcuts } = useShortcuts()
+      const { snackMessage, dismissSnack } = useToast()
+      keys.value = [
+        { id: 'blankKey', key: '   ', action: 'newtab' } as KeySetting,
+        { id: 'blankAction', key: 'ctrl+a', action: ' ' } as KeySetting,
+      ]
+
+      const warning = await saveShortcuts()
+      expect(warning).toBe("2 shortcuts are missing a key or action and won't run.")
+      expect(snackMessage.value).toBe(`Shortcuts saved & synced! ${warning}`)
+      dismissSnack()
+    })
+
     it('shows the plain save toast when every shortcut is complete', async () => {
       const { keys, saveShortcuts } = useShortcuts()
       const { snackMessage, dismissSnack } = useToast()

@@ -30,8 +30,8 @@ export function useImportExport() {
       pushUndo('Shortcuts imported')
       keys.value = keys.value.concat(assignUniqueIds(valid, keys.value))
       ensureIds()
-      await saveShortcuts()
-      showSnack('Imported successfully!')
+      const warning = await saveShortcuts()
+      showSnack(warning ? `Imported successfully! ${warning}` : 'Imported successfully!')
     } catch {
       showSnack('Failed to save shortcuts. Please try again.', 'danger')
     }
