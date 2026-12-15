@@ -2628,6 +2628,16 @@ describe('handleAction', () => {
       expect(mockTabsUpdate).not.toHaveBeenCalled()
     })
 
+    it.each(['about:blank', 'about:config', 'data:text/plain,a/b'])(
+      'urlup does not reload opaque-path URL %s (#1446)',
+      async (pageUrl) => {
+        mockTabsQuery.mockResolvedValue([{ ...defaultTab, url: pageUrl }])
+        await handleAction('urlup')
+        expect(mockTabsUpdate).not.toHaveBeenCalled()
+        expect(mockShowPageToast).toHaveBeenCalledWith('Already at the top level')
+      },
+    )
+
     it('urlroot navigates to origin', async () => {
       mockTabsQuery.mockResolvedValue([{ ...defaultTab, url: 'https://example.com/foo/bar?q=1' }])
       await handleAction('urlroot')
