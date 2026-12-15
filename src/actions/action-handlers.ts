@@ -853,7 +853,14 @@ const actionHandlers: Record<string, ActionHandler> = {
     if (!tab.url) return true
     try {
       const url = new URL(tab.url)
-      await browser.tabs.update(tab.id!, { url: url.origin })
+      if (url.origin !== 'null') {
+        await browser.tabs.update(tab.id!, { url: url.origin })
+      } else if (url.protocol === 'file:') {
+        await browser.tabs.update(tab.id!, { url: 'file:///' })
+      } else {
+        // Opaque origins (about:, data:, chrome://) serialize as "null"
+        showPageToast('No root URL for this page')
+      }
     } catch {
       // Invalid URL, ignore
     }
