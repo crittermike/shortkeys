@@ -27,6 +27,15 @@ export interface DailyUsage {
 
 const MAX_DAILY_ENTRIES = 90
 
+// Serializes read-modify-write updates so overlapping calls don't overwrite each other's changes.
+let pendingUpdate: Promise<unknown> = Promise.resolve()
+
+function serializeUpdate<T>(operation: () => Promise<T>): Promise<T> {
+  const result = pendingUpdate.then(operation)
+  pendingUpdate = result.catch(() => {})
+  return result
+}
+
 /** Today's local date as YYYY-MM-DD. */
 function todayKey(): string {
   return localDateKey()
@@ -62,6 +71,10 @@ export async function loadDailyUsage(): Promise<DailyUsage[]> {
  */
 export async function trackUsage(shortcutId: string): Promise<void> {
   if (!shortcutId) return
+  return serializeUpdate(() => recordUsage(shortcutId))
+}
+
+async function recordUsage(shortcutId: string): Promise<void> {
   if (!(await isTrackingEnabled())) return
 
   const now = Date.now()
@@ -93,6 +106,10 @@ export async function trackUsage(shortcutId: string): Promise<void> {
 
 /** Remove usage entries for shortcut IDs that no longer exist. */
 export async function cleanupOrphanedUsage(activeIds: string[]): Promise<void> {
+  return serializeUpdate(() => removeOrphanedUsage(activeIds))
+}
+
+async function removeOrphanedUsage(activeIds: string[]): Promise<void> {
   const activeSet = new Set(activeIds)
   const usage = await loadUsageData()
   const daily = await loadDailyUsage()
@@ -125,5 +142,5 @@ export async function cleanupOrphanedUsage(activeIds: string[]): Promise<void> {
 
 /** Clear all analytics data. */
 export async function clearUsageData(): Promise<void> {
-  await browser.storage.local.remove(['usage', 'usageDaily'])
+  return serializeUpdate(() => browser.storage.local.remove(['usage', 'usageDaily']))
 }
