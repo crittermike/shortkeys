@@ -128,6 +128,34 @@ describe('useShortcuts row helpers', () => {
       expect(mockSaveKeys.mock.calls[0][0].map((k: KeySetting) => k.id)).toEqual(['keyOnly', 'actionOnly'])
       dismissSnack()
     })
+
+    it('warns in the save toast about shortcuts missing a key or action', async () => {
+      const { keys, saveShortcuts } = useShortcuts()
+      const { snackMessage, dismissSnack } = useToast()
+      keys.value = [
+        { id: 'complete', key: 'ctrl+b', action: 'newtab' } as KeySetting,
+        { id: 'keyOnly', key: 'ctrl+a' } as KeySetting,
+        { id: 'actionOnly', action: 'newtab' } as KeySetting,
+      ]
+
+      await saveShortcuts()
+      expect(snackMessage.value).toBe("Shortcuts saved & synced! 2 shortcuts are missing a key or action and won't run.")
+
+      keys.value = [{ id: 'keyOnly', key: 'ctrl+a' } as KeySetting]
+      await saveShortcuts()
+      expect(snackMessage.value).toBe("Shortcuts saved & synced! 1 shortcut is missing a key or action and won't run.")
+      dismissSnack()
+    })
+
+    it('shows the plain save toast when every shortcut is complete', async () => {
+      const { keys, saveShortcuts } = useShortcuts()
+      const { snackMessage, dismissSnack } = useToast()
+      keys.value = [{ id: 'complete', key: 'ctrl+b', action: 'newtab' } as KeySetting]
+
+      await saveShortcuts()
+      expect(snackMessage.value).toBe('Shortcuts saved & synced!')
+      dismissSnack()
+    })
   })
 
   describe('deleteShortcut', () => {

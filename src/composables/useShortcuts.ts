@@ -41,7 +41,10 @@ async function saveShortcuts() {
     const area = await saveKeys(keys.value)
     savedSnapshot = JSON.stringify(keys.value)
     dirty.value = false
-    showSnack(area === 'sync' ? 'Shortcuts saved & synced!' : 'Shortcuts saved (local only -- too large to sync)')
+    const saved = area === 'sync' ? 'Shortcuts saved & synced!' : 'Shortcuts saved (local only -- too large to sync)'
+    // Rows with only a key or only an action are kept but can never fire, so say so.
+    const incomplete = keys.value.filter((k) => !k.key || !k.action).length
+    showSnack(incomplete === 0 ? saved : `${saved} ${incomplete} ${incomplete === 1 ? 'shortcut is' : 'shortcuts are'} missing a key or action and won't run.`)
   } catch (e) {
     console.error('[Shortkeys] Failed to save shortcuts:', e)
     showSnack(
