@@ -27,10 +27,13 @@ export interface DailyUsage {
 
 const MAX_DAILY_ENTRIES = 90
 
-// Serializes read-modify-write updates so overlapping calls don't overwrite each other's changes.
+const USAGE_LOCK = 'shortkeys-usage'
 let pendingUpdate: Promise<unknown> = Promise.resolve()
 
-function serializeUpdate<T>(operation: () => Promise<T>): Promise<T> {
+// Serializes read-modify-write updates so overlapping calls don't overwrite each other's changes.
+// Background (tracking) and options (cleanup/clear) share the extension origin and its Web Lock.
+async function serializeUpdate<T>(operation: () => Promise<T>): Promise<T> {
+  if (globalThis.navigator?.locks) return await navigator.locks.request(USAGE_LOCK, operation)
   const result = pendingUpdate.then(operation)
   pendingUpdate = result.catch(() => {})
   return result
@@ -71,14 +74,17 @@ export async function loadDailyUsage(): Promise<DailyUsage[]> {
  */
 export async function trackUsage(shortcutId: string): Promise<void> {
   if (!shortcutId) return
-  return serializeUpdate(() => recordUsage(shortcutId))
-}
-
-async function recordUsage(shortcutId: string): Promise<void> {
-  if (!(await isTrackingEnabled())) return
-
+  // Capture the event's time and tracking state now, not when a queued update runs.
   const now = Date.now()
   const today = todayKey()
+  const enabled = isTrackingEnabled()
+  enabled.catch(() => {})
+  return serializeUpdate(async () => {
+    if (await enabled) await recordUsage(shortcutId, now, today)
+  })
+}
+
+async function recordUsage(shortcutId: string, now: number, today: string): Promise<void> {
 
   // Update totals
   const usage = await loadUsageData()

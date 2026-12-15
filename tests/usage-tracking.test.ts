@@ -239,9 +239,57 @@ describe('concurrent updates', () => {
   })
 
   it('does not let cleanup drop a concurrent increment', async () => {
-    const store = useAsyncStore({ usage: { a: { count: 1, firstUsed: 1, lastUsed: 1 } } })
+    const store = useAsyncStore({
+      usage: {
+        a: { count: 1, firstUsed: 1, lastUsed: 1 },
+        gone: { count: 4, firstUsed: 1, lastUsed: 1 },
+      },
+      usageDaily: [{ date: localDateKey(), counts: { a: 1, gone: 4 } }],
+    })
     await Promise.all([trackUsage('a'), cleanupOrphanedUsage(['a']), trackUsage('a')])
-    expect(store.usage.a.count).toBe(3)
+    expect(store.usage).toEqual({ a: expect.objectContaining({ count: 3 }) })
+    expect(store.usageDaily[0].counts).toEqual({ a: 3 })
+  })
+
+  it('records the time a shortcut fired, not when its queued update runs', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(new Date(2026, 0, 1, 23, 59, 59))
+    const store = useAsyncStore()
+    const first = trackUsage('a')
+    vi.setSystemTime(new Date(2026, 0, 2, 0, 0, 1))
+    await first
+    expect(store.usageDaily).toEqual([{ date: '2026-01-01', counts: { a: 1 } }])
+    vi.useRealTimers()
+  })
+
+  it('skips uses fired while tracking was disabled even if re-enabled before they run', async () => {
+    const store = useAsyncStore({ usageEnabled: false })
+    const get = mockLocalGet.getMockImplementation()!
+    let release!: () => void
+    const gate = new Promise<void>((r) => { release = r })
+    mockLocalGet.mockImplementation(async (key: string) => {
+      if (key === 'usage') await gate
+      return get(key)
+    })
+    const backlog = cleanupOrphanedUsage([])
+    const disabledUse = trackUsage('a')
+    await new Promise((r) => setTimeout(r, 5))
+    store.usageEnabled = true
+    release()
+    await Promise.all([backlog, disabledUse, trackUsage('a')])
+    expect(store.usage.a.count).toBe(1)
+  })
+
+  it('uses the shared Web Lock when available', async () => {
+    useAsyncStore()
+    const request = vi.fn((_name: string, op: () => Promise<unknown>) => op())
+    vi.stubGlobal('navigator', { locks: { request } })
+    try {
+      await Promise.all([trackUsage('a'), cleanupOrphanedUsage(['a']), clearUsageData()])
+      expect(request.mock.calls.map((c) => c[0])).toEqual(['shortkeys-usage', 'shortkeys-usage', 'shortkeys-usage'])
+    } finally {
+      vi.unstubAllGlobals()
+    }
   })
 })
 
