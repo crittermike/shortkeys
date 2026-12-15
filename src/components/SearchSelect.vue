@@ -1,6 +1,5 @@
 <script setup lang="ts">
 import { ref, computed, watch, nextTick } from 'vue'
-import { isFeatureEnabled } from '@/utils/feature-flags'
 import { initialHighlightIndex } from '@/utils/search-select'
 
 interface Option {
@@ -28,7 +27,6 @@ const isOpen = ref(false)
 const highlightIndex = ref(0)
 const inputRef = ref<HTMLInputElement>()
 const listRef = ref<HTMLDivElement>()
-const startAtCurrent = isFeatureEnabled('options-picker-current')
 
 const allOptions = computed(() => {
   const result: { group: string; value: string; label: string; sublabel?: string }[] = []
@@ -64,9 +62,9 @@ const groupedFiltered = computed(() => {
 function open() {
   isOpen.value = true
   query.value = ''
-  highlightIndex.value = initialHighlightIndex(allOptions.value, props.modelValue, startAtCurrent)
+  highlightIndex.value = initialHighlightIndex(allOptions.value, props.modelValue)
   nextTick(() => inputRef.value?.focus())
-  if (startAtCurrent && highlightIndex.value > 0) scrollToHighlighted()
+  if (highlightIndex.value > 0) scrollToHighlighted()
 }
 
 function close() {

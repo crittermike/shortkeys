@@ -5,7 +5,6 @@ import type { KeySetting, GroupSettings } from '@/utils/url-matching'
 import { needsActionSettings } from '@/utils/action-parameters'
 import { getPaletteItems, stepPaletteIndex, type PaletteItem } from '@/utils/command-palette'
 import { loadKeys, saveKeys, loadGroupSettings } from '@/utils/storage'
-import { isFeatureEnabled } from '@/utils/feature-flags'
 import { useTheme } from '@/composables/useTheme'
 import ShortcutRecorder from '@/components/ShortcutRecorder.vue'
 import SearchSelect from '@/components/SearchSelect.vue'
@@ -18,14 +17,7 @@ const searchInput = ref<HTMLInputElement | null>(null)
 const currentUrl = ref('')
 const groupSettings = ref<Record<string, GroupSettings>>({})
 const error = ref('')
-const wrapNavigation = isFeatureEnabled('popup-wrap-navigation')
-
-const footerButtons = isFeatureEnabled('popup-footer-buttons')
-const footerTag = footerButtons ? 'button' : 'a'
-const footerButtonType = footerButtons ? 'button' : undefined
-const ariaResults = isFeatureEnabled('popup-aria-results')
-const emptyCreate = isFeatureEnabled('popup-empty-create')
-if (isFeatureEnabled('popup-dark-theme')) useTheme().initTheme()
+useTheme().initTheme()
 
 const creating = ref(false)
 const newKey = ref('')
@@ -72,14 +64,14 @@ async function saveNewShortcut() {
 
 const filtered = computed(() => getPaletteItems(keys.value, currentUrl.value, groupSettings.value, query.value))
 const showResults = computed(() => filtered.value.length > 0 && !creating.value)
-const searchAria = computed(() => ariaResults ? {
+const searchAria = computed(() => ({
   role: 'combobox',
   'aria-label': 'Search shortcuts and actions',
   'aria-autocomplete': 'list' as const,
   'aria-controls': 'palette-results',
   'aria-expanded': showResults.value,
   'aria-activedescendant': showResults.value ? `palette-option-${selectedIndex.value}` : undefined,
-} : {})
+}))
 watch(filtered, () => { selectedIndex.value = 0 })
 
 async function triggerItem(item: PaletteItem) {
@@ -100,11 +92,11 @@ function onKeydown(e: KeyboardEvent) {
   if (creating.value) return
   if (e.key === 'ArrowDown') {
     e.preventDefault()
-    selectedIndex.value = stepPaletteIndex(selectedIndex.value, 1, filtered.value.length, wrapNavigation)
+    selectedIndex.value = stepPaletteIndex(selectedIndex.value, 1, filtered.value.length)
     scrollToSelected()
   } else if (e.key === 'ArrowUp') {
     e.preventDefault()
-    selectedIndex.value = stepPaletteIndex(selectedIndex.value, -1, filtered.value.length, wrapNavigation)
+    selectedIndex.value = stepPaletteIndex(selectedIndex.value, -1, filtered.value.length)
     scrollToSelected()
   } else if (e.key === 'Enter') {
     e.preventDefault()
@@ -170,12 +162,15 @@ onMounted(async () => {
         <button class="quick-add-save" @click="saveNewShortcut" type="button" :disabled="!newKey || !newAction">{{ needsActionSettings(newAction) ? 'Configure' : 'Save' }}</button>
       </div>
     </div>
-    <div class="results" v-if="showResults" v-bind="ariaResults ? { id: 'palette-results', role: 'listbox', 'aria-label': 'Shortcuts and actions' } : {}">
+    <div id="palette-results" class="results" v-if="showResults" role="listbox" aria-label="Shortcuts and actions">
       <button
         v-for="(item, i) in filtered"
         :key="item.id"
         :class="['result-row', { selected: i === selectedIndex }]"
-        v-bind="ariaResults ? { id: `palette-option-${i}`, role: 'option', 'aria-selected': i === selectedIndex, tabindex: -1 } : {}"
+        :id="`palette-option-${i}`"
+        role="option"
+        :aria-selected="i === selectedIndex"
+        tabindex="-1"
         @click="triggerItem(item)"
         @mouseenter="selectedIndex = i"
       >
@@ -193,7 +188,7 @@ onMounted(async () => {
     </div>
     <div v-else-if="!creating" class="empty">
       <span>No matching shortcuts or actions</span>
-      <button v-if="emptyCreate" type="button" class="empty-create" @click="startCreating">
+      <button type="button" class="empty-create" @click="startCreating">
         <i class="mdi mdi-plus" aria-hidden="true"></i> Create a shortcut
       </button>
     </div>
@@ -201,12 +196,12 @@ onMounted(async () => {
     <div class="footer">
       <span class="hint"><kbd>↑↓</kbd> navigate <kbd>↵</kbd> trigger</span>
       <div class="footer-links">
-        <component :is="footerTag" :type="footerButtonType" class="settings-link" @click="startCreating" v-if="!creating">
+        <button type="button" class="settings-link" @click="startCreating" v-if="!creating">
           <i class="mdi mdi-plus" aria-hidden="true"></i> New
-        </component>
-        <component :is="footerTag" :type="footerButtonType" class="settings-link" @click="openSettings">
+        </button>
+        <button type="button" class="settings-link" @click="openSettings">
           <i class="mdi mdi-cog-outline" aria-hidden="true"></i> Settings
-        </component>
+        </button>
       </div>
     </div>
   </div>
@@ -459,7 +454,7 @@ button.settings-link:focus-visible {
   background: #3451d1;
 }
 
-/* Dark theme (popup-dark-theme flag). Variables also feed SearchSelect and ShortcutRecorder. */
+/* Variables also feed SearchSelect and ShortcutRecorder. */
 [data-theme="dark"] {
   color-scheme: dark;
   --bg: #0c0f1a;

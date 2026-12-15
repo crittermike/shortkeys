@@ -27,7 +27,6 @@ import { useViewDensity } from '@/composables/useViewDensity'
 import { usePacks } from '@/composables/usePacks'
 import { IS_FIREFOX, requestFirefoxDataConsent, hasFirefoxSiteAccess, requestFirefoxSiteAccess } from '@/utils/firefox-consent'
 import { requestFirefoxUserScripts } from '@/utils/firefox-user-scripts'
-import { isFeatureEnabled } from '@/utils/feature-flags'
 import { isFilterFocusKey } from '@/utils/options-search-keys'
 import { isSaveKey } from '@/utils/options-save-key'
 import { isMacOS } from '@/utils/shortcut-conflicts'
@@ -138,11 +137,8 @@ const completeOnboarding = () => {
   showOnboarding.value = false
   localStorage.setItem('shortkeys-onboarding-done', 'true')
 }
-const slashSearch = isFeatureEnabled('options-slash-search')
-const ariaLabels = isFeatureEnabled('options-aria-labels')
 const isMac = isMacOS()
 const saveKeyHint = isMac ? '⌘S' : 'Ctrl+S'
-const ariaSwitches = isFeatureEnabled('options-aria-switches')
 const filterInput = ref<HTMLInputElement | null>(null)
 
 function clearFilter() {
@@ -167,7 +163,7 @@ function handleKeydown(e: KeyboardEvent) {
     if (!e.repeat) saveFromKeyboard()
     return
   }
-  if (slashSearch && filterInput.value && isFilterFocusKey(e, activeTab.value === 0)) {
+  if (filterInput.value && isFilterFocusKey(e, activeTab.value === 0)) {
     e.preventDefault()
     filterInput.value.focus()
     filterInput.value.select()
@@ -392,12 +388,12 @@ onUnmounted(() => {
                 ref="filterInput"
                 class="search-input"
                 type="text"
-                :placeholder="slashSearch ? 'Filter shortcuts… (press /)' : 'Filter shortcuts…'"
-                :aria-keyshortcuts="slashSearch ? '/' : undefined"
+                placeholder="Filter shortcuts… (press /)"
+                aria-keyshortcuts="/"
                 v-model="searchQuery"
-                @keydown.escape="slashSearch && clearFilter()"
+                @keydown.escape="clearFilter()"
               />
-              <button v-if="searchQuery" class="search-clear" @click="searchQuery = ''" type="button" v-bind="filterClearAttrs(ariaLabels)">
+              <button v-if="searchQuery" class="search-clear" @click="searchQuery = ''" type="button" v-bind="filterClearAttrs()">
                 <i class="mdi mdi-close"></i>
               </button>
             </div>
@@ -436,7 +432,7 @@ onUnmounted(() => {
           <div v-if="groupedIndices.has(group)" class="shortcut-group">
             <!-- Group header -->
             <div class="group-header" @dragover="onDragOverGroup($event, group)">
-              <button class="group-collapse" @click="toggleGroupCollapse(group)" type="button" v-bind="groupCollapseAttrs(ariaLabels, group, collapsedGroups.has(group))">
+              <button class="group-collapse" @click="toggleGroupCollapse(group)" type="button" v-bind="groupCollapseAttrs(group, collapsedGroups.has(group))">
                 <i :class="collapsedGroups.has(group) ? 'mdi mdi-chevron-right' : 'mdi mdi-chevron-down'"></i>
               </button>
               <template v-if="editingGroupName === group">
@@ -543,7 +539,7 @@ onUnmounted(() => {
                     @click="toggleEnabled(keys[index])"
                     type="button"
                     :title="keys[index].enabled !== false ? 'Enabled — click to disable' : 'Disabled — click to enable'"
-                    v-bind="switchAttrs(ariaSwitches, enableSwitchLabel(keys[index].label, keys[index].key), keys[index].enabled !== false)"
+                    v-bind="switchAttrs(enableSwitchLabel(keys[index].label, keys[index].key), keys[index].enabled !== false)"
                   >
                     <span class="toggle-knob"></span>
                   </button>

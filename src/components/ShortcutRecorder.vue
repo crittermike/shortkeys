@@ -1,6 +1,5 @@
 <script setup lang="ts">
 import { ref } from 'vue'
-import { isFeatureEnabled } from '@/utils/feature-flags'
 import { isRecordableCode, keyToString, MODIFIER_CODES, recordingStopValue } from '@/utils/shortcut-recorder'
 
 const props = defineProps<{
@@ -15,7 +14,6 @@ const recording = ref(false)
 const recordedKeys = ref<string[]>([])
 let autoStopTimer: ReturnType<typeof setTimeout> | null = null
 let valueBeforeRecording = ''
-const restoreOnEmpty = isFeatureEnabled('recorder-restore-on-cancel')
 
 function startRecording() {
   recording.value = true
@@ -33,7 +31,7 @@ function stopRecording() {
   window.removeEventListener('mousedown', onClickOutside, true)
   if (autoStopTimer) { clearTimeout(autoStopTimer); autoStopTimer = null }
   // Emit the final accumulated sequence (e.g. "j j" for Mousetrap sequence)
-  const value = recordingStopValue(valueBeforeRecording, recordedKeys.value, restoreOnEmpty)
+  const value = recordingStopValue(valueBeforeRecording, recordedKeys.value)
   if (value !== null) emit('update:modelValue', value)
 }
 

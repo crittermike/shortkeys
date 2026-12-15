@@ -19,6 +19,8 @@ test.describe('Popup Command Palette', () => {
 
     // The popup should show the search input
     await expect(page.locator('.search-bar input')).toBeVisible({ timeout: 5000 })
+    await expect(page.getByRole('button', { name: 'New' })).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Settings' })).toBeVisible()
   })
 
   test('popup exposes built-in actions without configured shortcuts', async ({ context, extensionId }) => {
@@ -30,20 +32,8 @@ test.describe('Popup Command Palette', () => {
     await expect(page.locator('.result-label').first()).toHaveText('Close other tabs')
   })
 
-  test('no-match state offers no create button while popup-empty-create is off', async ({ context, extensionId }) => {
+  test('no-match state opens quick-add', async ({ context, extensionId }) => {
     const page = await context.newPage()
-    await page.goto(`chrome-extension://${extensionId}/popup.html`)
-
-    await page.locator('.search-bar input').fill('zzz no such action zzz')
-    await expect(page.locator('.empty')).toContainText('No matching shortcuts or actions')
-    await expect(page.locator('.empty-create')).toHaveCount(0)
-  })
-
-  test('no-match state opens quick-add when popup-empty-create is on', async ({ context, extensionId }) => {
-    const page = await context.newPage()
-    await page.addInitScript(() => {
-      localStorage.setItem('shortkeys-flag-popup-empty-create', 'on')
-    })
     await page.goto(`chrome-extension://${extensionId}/popup.html`)
 
     await page.locator('.search-bar input').fill('zzz no such action zzz')
@@ -52,80 +42,47 @@ test.describe('Popup Command Palette', () => {
     await expect(page.locator('.empty')).toHaveCount(0)
   })
 
-  test('popup follows the saved dark theme only with the popup-dark-theme flag', async ({ context, extensionId }) => {
-    for (const flag of ['off', 'on']) {
-      const page = await context.newPage()
-      await page.addInitScript((value) => {
-        localStorage.setItem('shortkeys-theme', 'dark')
-        localStorage.setItem('shortkeys-flag-popup-dark-theme', value)
-      }, flag)
-      await page.goto(`chrome-extension://${extensionId}/popup.html`)
-      await expect(page.locator('.search-bar input')).toBeVisible()
-
-      const bodyBackground = await page.evaluate(() => getComputedStyle(document.body).backgroundColor)
-      if (flag === 'on') {
-        await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark')
-        expect(bodyBackground).toBe('rgb(22, 27, 46)')
-      } else {
-        await expect(page.locator('html')).not.toHaveAttribute('data-theme', /.*/)
-        expect(bodyBackground).toBe('rgb(255, 255, 255)')
-      }
-      await page.close()
-    }
+  test('popup follows the saved dark theme', async ({ context, extensionId }) => {
+    const page = await context.newPage()
+    await page.addInitScript(() => localStorage.setItem('shortkeys-theme', 'dark'))
+    await page.goto(`chrome-extension://${extensionId}/popup.html`)
+    await expect(page.locator('.search-bar input')).toBeVisible()
+    await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark')
+    await expect.poll(() => page.evaluate(() => getComputedStyle(document.body).backgroundColor)).toBe('rgb(22, 27, 46)')
   })
 
-  test('popup arrow keys wrap only with the popup-wrap-navigation flag', async ({ context, extensionId }) => {
-    for (const flag of ['off', 'on']) {
-      const page = await context.newPage()
-      await page.addInitScript((value) => localStorage.setItem('shortkeys-flag-popup-wrap-navigation', value), flag)
-      await page.goto(`chrome-extension://${extensionId}/popup.html`)
-      const input = page.locator('.search-bar input')
-      const rows = page.locator('.result-row')
-      // The input is focused once saved shortcuts finish loading.
-      await expect(input).toBeFocused()
-      const last = (await rows.count()) - 1
+  test('popup arrow keys wrap at both ends', async ({ context, extensionId }) => {
+    const page = await context.newPage()
+    await page.goto(`chrome-extension://${extensionId}/popup.html`)
+    const input = page.locator('.search-bar input')
+    const rows = page.locator('.result-row')
+    await expect(input).toBeFocused()
+    const last = (await rows.count()) - 1
 
-      await input.press('ArrowUp')
-      await expect(rows.nth(flag === 'on' ? last : 0)).toHaveClass(/selected/)
-      if (flag === 'on') {
-        await input.press('ArrowDown')
-        await expect(rows.first()).toHaveClass(/selected/)
-      }
-      await page.close()
-    }
+    await input.press('ArrowUp')
+    await expect(rows.nth(last)).toHaveClass(/selected/)
+    await input.press('ArrowDown')
+    await expect(rows.first()).toHaveClass(/selected/)
   })
 
-  test('popup exposes listbox semantics only with the popup-aria-results flag', async ({ context, extensionId }) => {
-    for (const flag of ['off', 'on']) {
-      const page = await context.newPage()
-      await page.addInitScript((value) => localStorage.setItem('shortkeys-flag-popup-aria-results', value), flag)
-      await page.goto(`chrome-extension://${extensionId}/popup.html`)
-      const input = page.locator('.search-bar input')
-      await expect(input).toBeFocused()
+  test('popup exposes listbox semantics and tracks the selected result', async ({ context, extensionId }) => {
+    const page = await context.newPage()
+    await page.goto(`chrome-extension://${extensionId}/popup.html`)
+    const input = page.locator('.search-bar input')
+    await expect(page.getByRole('combobox', { name: 'Search shortcuts and actions' })).toBeFocused()
+    await expect(input).toHaveAttribute('aria-expanded', 'true')
+    await expect(page.getByRole('listbox', { name: 'Shortcuts and actions' })).toBeVisible()
+    await expect(input).toHaveAttribute('aria-activedescendant', 'palette-option-0')
+    await expect(page.locator('#palette-option-0')).toHaveAttribute('aria-selected', 'true')
 
-      if (flag === 'off') {
-        await expect(input).not.toHaveAttribute('role')
-        await expect(page.locator('.results')).not.toHaveAttribute('role')
-        await page.close()
-        continue
-      }
+    await input.press('ArrowDown')
+    await expect(input).toHaveAttribute('aria-activedescendant', 'palette-option-1')
+    await expect(page.locator('#palette-option-1')).toHaveAttribute('aria-selected', 'true')
+    await expect(page.locator('#palette-option-0')).toHaveAttribute('aria-selected', 'false')
 
-      await expect(page.getByRole('combobox', { name: 'Search shortcuts and actions' })).toBeFocused()
-      await expect(input).toHaveAttribute('aria-expanded', 'true')
-      await expect(page.getByRole('listbox', { name: 'Shortcuts and actions' })).toBeVisible()
-      await expect(input).toHaveAttribute('aria-activedescendant', 'palette-option-0')
-      await expect(page.locator('#palette-option-0')).toHaveAttribute('aria-selected', 'true')
-
-      await input.press('ArrowDown')
-      await expect(input).toHaveAttribute('aria-activedescendant', 'palette-option-1')
-      await expect(page.locator('#palette-option-1')).toHaveAttribute('aria-selected', 'true')
-      await expect(page.locator('#palette-option-0')).toHaveAttribute('aria-selected', 'false')
-
-      await input.fill('zzz no such action zzz')
-      await expect(input).toHaveAttribute('aria-expanded', 'false')
-      await expect(input).not.toHaveAttribute('aria-activedescendant')
-      await page.close()
-    }
+    await input.fill('zzz no such action zzz')
+    await expect(input).toHaveAttribute('aria-expanded', 'false')
+    await expect(input).not.toHaveAttribute('aria-activedescendant')
   })
 
   test('popup lists saved shortcuts', async ({ context, extensionId }) => {

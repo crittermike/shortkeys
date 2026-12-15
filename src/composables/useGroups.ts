@@ -7,18 +7,15 @@ import { useToast } from './useToast'
 import { useUndoRedo } from './useUndoRedo'
 import { saveGroupSettings, loadGroupSettings } from '@/utils/storage'
 import { DEFAULT_GROUP } from '@/utils/default-group'
-import { isFeatureEnabled } from '@/utils/feature-flags'
 
 export function useGroups() {
   const { keys } = useShortcuts()
   const { filteredIndices, searchQuery } = useSearch()
 
   const collapsedGroups = ref<Set<string>>(new Set())
-  // With options-search-expand-groups on, an active filter shows every matching group
-  // expanded; groups collapsed while filtering are tracked separately and reset whenever the filter changes.
-  const searchExpandsGroups = isFeatureEnabled('options-search-expand-groups')
+  // While filtering, matching groups are expanded unless collapsed for that filter.
   const filterCollapsedGroups = ref<Set<string>>(new Set())
-  const normalizedQuery = computed(() => (searchExpandsGroups ? searchQuery.value.toLowerCase().trim() : ''))
+  const normalizedQuery = computed(() => searchQuery.value.toLowerCase().trim())
   const isFiltering = computed(() => normalizedQuery.value !== '')
   watch(normalizedQuery, () => {
     filterCollapsedGroups.value.clear()
