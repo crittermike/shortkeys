@@ -833,6 +833,11 @@ const actionHandlers: Record<string, ActionHandler> = {
     if (!tab.url) return true
     try {
       const url = new URL(tab.url)
+      // Opaque paths (about:blank, data:) have no hierarchy and can't be changed
+      if (!url.pathname.startsWith('/')) {
+        showPageToast('Already at the top level')
+        return true
+      }
       // Remove trailing slash, then go up one level
       const path = url.pathname.replace(/\/+$/, '')
       if (path && path !== '') {
@@ -840,7 +845,12 @@ const actionHandlers: Record<string, ActionHandler> = {
         url.pathname = parentPath
         url.search = ''
         url.hash = ''
-        await browser.tabs.update(tab.id!, { url: url.toString() })
+        const target = url.toString()
+        if (target === tab.url) {
+          showPageToast('Already at the top level')
+          return true
+        }
+        await browser.tabs.update(tab.id!, { url: target })
       }
     } catch {
       // Invalid URL, ignore
