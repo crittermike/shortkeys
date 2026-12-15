@@ -6,6 +6,7 @@ import type { KeySetting } from '@/utils/url-matching'
 import { IS_FIREFOX } from '@/utils/firefox-consent'
 import { createCaptureMousetrap } from '@/utils/capture-mousetrap'
 import { formatKeyParts } from '@/utils/format-key'
+import { getCheatSheetSections } from '@/utils/cheat-sheet'
 
 export default defineContentScript({
   matches: ['<all_urls>', 'file:///*'],
@@ -154,15 +155,29 @@ export default defineContentScript({
       const grid = document.createElement('div')
       Object.assign(grid.style, { display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '6px' })
 
-      const activeKeys = keys.filter((k) => k.key && k.action && k.enabled !== false)
-      if (activeKeys.length === 0) {
+      const sections = getCheatSheetSections(keys)
+      if (sections.length === 0) {
         grid.style.gridTemplateColumns = '1fr'
         const empty = document.createElement('div')
         Object.assign(empty.style, { padding: '16px', textAlign: 'center', color: '#94a3b8' })
         empty.textContent = 'No active shortcuts on this page'
         grid.appendChild(empty)
-      } else {
-        for (const k of activeKeys) {
+      }
+      sections.forEach((section, sectionIndex) => {
+        if (section.name) {
+          const heading = document.createElement('div')
+          heading.setAttribute('role', 'heading')
+          heading.setAttribute('aria-level', '2')
+          Object.assign(heading.style, {
+            gridColumn: '1 / -1', fontSize: '11px', fontWeight: '600', color: '#94a3b8',
+            textTransform: 'uppercase', letterSpacing: '0.05em',
+            margin: sectionIndex === 0 ? '0 0 2px' : '10px 0 2px',
+            overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap',
+          })
+          heading.textContent = section.name
+          grid.appendChild(heading)
+        }
+        for (const k of section.keys) {
           const row = document.createElement('div')
           Object.assign(row.style, {
             display: 'flex', justifyContent: 'space-between', alignItems: 'center',
@@ -191,7 +206,7 @@ export default defineContentScript({
           row.appendChild(kbd)
           grid.appendChild(row)
         }
-      }
+      })
       panel.appendChild(grid)
       overlay.appendChild(panel)
       document.body.appendChild(overlay)
