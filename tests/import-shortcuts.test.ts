@@ -34,6 +34,23 @@ describe('importSharedShortcuts', () => {
     expect(saveKeys.mock.calls[0][0][0].id).toBe('keep')
   })
 
+  it('gives imported shortcuts fresh ids when the id is already stored or repeated', async () => {
+    const saveKeys = vi.fn().mockResolvedValue('sync')
+    await importSharedShortcuts(
+      [
+        { id: 'old', key: 'a', action: 'newtab' },
+        { id: 'new', key: 'b', action: 'newtab' },
+        { id: 'new', key: 'c', action: 'newtab' },
+      ],
+      { loadKeys: async () => JSON.stringify([{ id: 'old', key: 'a', action: 'newtab' }]), saveKeys },
+    )
+    const ids = saveKeys.mock.calls[0][0].map((k: any) => k.id)
+    expect(ids).toHaveLength(4)
+    expect(new Set(ids).size).toBe(4)
+    expect(ids[0]).toBe('old')
+    expect(ids[2]).toBe('new')
+  })
+
   it('responds with an error when saving fails', async () => {
     const result = await importSharedShortcuts([{ key: 'a', action: 'newtab' }], {
       loadKeys: async () => '[]',

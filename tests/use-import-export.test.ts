@@ -82,8 +82,24 @@ describe('useImportExport.importKeys', () => {
     const { importKeys, importJson } = await load()
     importJson.value = JSON.stringify([null, {}, { label: 'x' }, { key: 'ctrl+b', action: 'newtab' }])
     await importKeys()
-    expect(mocks.keys.value).toEqual([{ key: 'ctrl+b', action: 'newtab' }])
+    expect(mocks.keys.value).toEqual([{ id: expect.any(String), key: 'ctrl+b', action: 'newtab' }])
     expect(mocks.showSnack).toHaveBeenCalledWith('Imported successfully!')
+  })
+
+  it('gives re-imported shortcuts fresh ids when their ids are already taken', async () => {
+    mocks.keys.value = [{ id: 'a', key: 'ctrl+a', action: 'closetab' }]
+    const { importKeys, importJson } = await load()
+    importJson.value = JSON.stringify([
+      { id: 'a', key: 'ctrl+a', action: 'closetab' },
+      { id: 'b', key: 'ctrl+b', action: 'newtab' },
+      { id: 'b', key: 'ctrl+c', action: 'newtab' },
+    ])
+    await importKeys()
+    const ids = mocks.keys.value.map((k: any) => k.id)
+    expect(ids).toHaveLength(4)
+    expect(new Set(ids).size).toBe(4)
+    expect(ids[0]).toBe('a')
+    expect(ids[2]).toBe('b')
   })
 })
 
