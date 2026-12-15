@@ -182,6 +182,22 @@ describe('useShortcuts row helpers', () => {
       expect(snackMessage.value).toBe('Shortcuts saved & synced!')
       dismissSnack()
     })
+
+    it('keeps existing id and enabled values and fills in missing ones', async () => {
+      const { keys, saveShortcuts } = useShortcuts()
+      const { dismissSnack } = useToast()
+      keys.value = [
+        { id: 'off', key: 'ctrl+a', action: 'newtab', enabled: false } as KeySetting,
+        { key: 'ctrl+b', action: 'newtab' } as KeySetting,
+      ]
+
+      await saveShortcuts()
+
+      expect(keys.value[0].id).toBe('off')
+      expect(keys.value[1].id).toMatch(/^[0-9a-f-]{36}$/)
+      expect(keys.value.map((k) => k.enabled)).toEqual([false, true])
+      dismissSnack()
+    })
   })
 
   describe('deleteShortcut', () => {

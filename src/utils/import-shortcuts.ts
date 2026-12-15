@@ -32,8 +32,9 @@ export async function importSharedShortcuts(
 ): Promise<ImportShortcutsResponse> {
   try {
     const raw = await storage.loadKeys()
-    const existing = JSON.parse(raw || '[]')
-    const newShortcuts = assignUniqueIds(filterValidShortcuts(shortcuts), Array.isArray(existing) ? existing : [])
+    const parsed = JSON.parse(raw || '[]')
+    const existing: unknown[] = Array.isArray(parsed) ? parsed : []
+    const newShortcuts = assignUniqueIds(filterValidShortcuts(shortcuts), existing as { id?: string }[])
     await storage.saveKeys(existing.concat(newShortcuts))
     return { success: true, count: newShortcuts.length }
   } catch (error) {

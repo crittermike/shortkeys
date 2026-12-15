@@ -195,11 +195,10 @@ test.describe('Options Page', () => {
     await expect(page.locator('.shortcut-card')).toHaveCount(2)
   })
 
-  test('filtering shows matches inside collapsed groups when the flag is on', async ({ context, extensionId }) => {
+  test('filtering shows matches inside collapsed groups', async ({ context, extensionId }) => {
     const page = await context.newPage()
     await page.addInitScript(() => {
       localStorage.setItem('shortkeys-onboarding-done', 'true')
-      localStorage.setItem('shortkeys-flag-options-search-expand-groups', 'on')
     })
     await page.goto(`chrome-extension://${extensionId}/options.html`)
     await createFirstShortcut(page)
@@ -305,12 +304,9 @@ test.describe('Options Page', () => {
     await expect(page.locator('.shortcut-card').last()).toBeVisible()
   })
 
-  test('icon-only filter-clear and group collapse buttons get accessible names when the flag is on', async ({ context, extensionId }) => {
+  test('icon-only filter-clear and group collapse buttons get accessible names', async ({ context, extensionId }) => {
     const page = await context.newPage()
-    await page.addInitScript(() => {
-      localStorage.setItem('shortkeys-onboarding-done', 'true')
-      localStorage.setItem('shortkeys-flag-options-aria-labels', 'on')
-    })
+    await page.addInitScript(() => localStorage.setItem('shortkeys-onboarding-done', 'true'))
     await page.goto(`chrome-extension://${extensionId}/options.html`)
     await createFirstShortcut(page)
 
@@ -401,12 +397,9 @@ test.describe('Options Page', () => {
     await expect(page.locator('.group-site-indicator')).toBeVisible()
   })
 
-  test('toggle switches expose their name and on/off state when the flag is on', async ({ context, extensionId }) => {
+  test('toggle switches expose their name and on/off state', async ({ context, extensionId }) => {
     const page = await context.newPage()
-    await page.addInitScript(() => {
-      localStorage.setItem('shortkeys-onboarding-done', 'true')
-      localStorage.setItem('shortkeys-flag-options-aria-switches', 'on')
-    })
+    await page.addInitScript(() => localStorage.setItem('shortkeys-onboarding-done', 'true'))
     await page.goto(`chrome-extension://${extensionId}/options.html`)
     await createFirstShortcut(page)
 

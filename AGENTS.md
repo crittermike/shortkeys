@@ -45,7 +45,6 @@ src/
     ├── actions-registry.ts    # Action definitions, categories, metadata
     ├── content-logic.ts       # Pure functions: fetchConfig, shouldStopCallback
     ├── execute-script.ts      # chrome.scripting.executeScript wrapper + showPageToast
-    ├── feature-flags.ts       # Feature flags for options/popup (default off, localStorage override)
     ├── fetch-userscript.ts    # Greasyfork/OpenUserJS URL resolution + metadata parsing
     ├── js-snippets.ts         # Curated JS snippets (also registered as actions)
     ├── shortcut-conflicts.ts  # Platform-aware browser default conflict detection
