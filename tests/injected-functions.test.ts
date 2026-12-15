@@ -536,6 +536,23 @@ describe('pagination injected functions', () => {
       expect(decoyClick).not.toHaveBeenCalled()
     })
 
+    it(`navigates to a <link> whose rel list contains "${rel}"`, async () => {
+      const link = document.createElement('link')
+      link.setAttribute('rel', `${rel} prefetch`)
+      link.href = `#${rel}-multi`
+      document.head.appendChild(link)
+      expect(await run(action)).toBe(true)
+      expect(window.location.hash).toBe(`#${rel}-multi`)
+    })
+
+    it(`clicks an <a> whose rel list contains "${rel}"`, async () => {
+      const decoy = clickSpy(add(`<a href="#">${texts[0]}</a>`))
+      const onClick = clickSpy(add(`<a rel="nofollow ${rel}" href="#x">go</a>`))
+      expect(await run(action)).toBe(true)
+      expect(onClick).toHaveBeenCalledTimes(1)
+      expect(decoy).not.toHaveBeenCalled()
+    })
+
     it.each(texts)('clicks a link whose text is %j', async (text) => {
       const onClick = clickSpy(add(`<a href="#">  ${text}  </a>`))
       expect(await run(action)).toBe(true)
@@ -577,6 +594,14 @@ describe('pagination injected functions', () => {
       for (const c of clicks) expect(c).not.toHaveBeenCalled()
       expect(window.location.hash).toBe('')
     })
+  })
+
+  it('prevpage also matches rel="previous"', async () => {
+    const decoy = clickSpy(add('<a href="#">Previous</a>'))
+    const onClick = clickSpy(add('<a rel="external previous" href="#x">go</a>'))
+    expect(await run('prevpage')).toBe(true)
+    expect(onClick).toHaveBeenCalledTimes(1)
+    expect(decoy).not.toHaveBeenCalled()
   })
 })
 
