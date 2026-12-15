@@ -941,6 +941,16 @@ describe('handleAction', () => {
       expect(getNextZoom(0.3, -0.1, 0.3)).toBe(0.3)
     })
 
+    it('defaults to the Firefox minimum of 0.3 in Firefox and 0.25 in Chrome', () => {
+      expect(getNextZoom(0.3, -0.1)).toBe(0.25)
+      firefoxState.firefox = true
+      try {
+        expect(getNextZoom(0.35, -0.1)).toBe(0.3)
+      } finally {
+        firefoxState.firefox = false
+      }
+    })
+
     it('resets zoom', async () => {
       await handleAction('zoomreset')
       expect(mockTabsSetZoom).toHaveBeenCalledWith(1, 0)
@@ -2058,6 +2068,12 @@ describe('handleAction', () => {
         },
       )
 
+      it('returns an empty string when the window has no selection', async () => {
+        const reader = await readerFor('searchgoogle')
+        vi.spyOn(dom.window, 'getSelection').mockReturnValue(null)
+        expect(reader()).toBe('')
+      })
+
       it('returns an empty string for a focused field with only a caret', async () => {
         const reader = await readerFor('searchgoogle')
         const doc = dom.window.document
@@ -2395,6 +2411,15 @@ describe('handleAction', () => {
       ['urlinc', 'https://web2.example.com/list?p=9#top', 'https://web2.example.com/list?p=10#top'],
       ['urlinc', 'http://localhost:3000/#/item/41', 'http://localhost:3000/#/item/42'],
     ])('%s changes only the number after the origin (%s)', async (action, url, expected) => {
+      mockTabsQuery.mockResolvedValue([{ ...defaultTab, url }])
+      await handleAction(action)
+      expect(mockTabsUpdate).toHaveBeenCalledWith(1, { url: expected })
+    })
+
+    it.each([
+      ['urlinc', 'example.com/page/5', 'example.com/page/6'],
+      ['urldec', 'example.com/page/5', 'example.com/page/4'],
+    ])('%s changes the last number in a URL without a scheme (%s)', async (action, url, expected) => {
       mockTabsQuery.mockResolvedValue([{ ...defaultTab, url }])
       await handleAction(action)
       expect(mockTabsUpdate).toHaveBeenCalledWith(1, { url: expected })
