@@ -27,8 +27,7 @@ test.describe('Popup Command Palette', () => {
 
     await expect(page.locator('.result-row').first()).toBeVisible()
     await page.locator('.search-bar input').fill('Close other tabs')
-    await expect(page.locator('.result-row')).toHaveCount(1)
-    await expect(page.locator('.result-label')).toHaveText('Close other tabs')
+    await expect(page.locator('.result-label').first()).toHaveText('Close other tabs')
   })
 
   test('no-match state offers no create button while popup-empty-create is off', async ({ context, extensionId }) => {

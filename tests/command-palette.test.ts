@@ -51,6 +51,12 @@ describe('command palette', () => {
     expect(getPaletteItems([], '', {}, 'google wikipedia')).toEqual([])
   })
 
+  it('ranks items containing the whole phrase ahead of scattered word matches', () => {
+    const results = getPaletteItems([], '', {}, 'Close other tabs').map(item => item.action)
+    expect(results[0]).toBe('onlytab')
+    expect(results).toContain('closeduplicatetabs')
+  })
+
   it('labels unlabeled shortcuts with the registry label, or the raw action when unknown', () => {
     const keys: KeySetting[] = [
       { id: 'known', key: 'a', action: 'newtab' },
