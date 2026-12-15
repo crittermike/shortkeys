@@ -51,10 +51,9 @@ export function getPaletteItems(keys: KeySetting[], url: string, groups: Record<
   return [...phraseMatches, ...wordMatches]
 }
 
-/** Moves the palette selection by delta, clamping at the ends unless wrap is on. */
-export function stepPaletteIndex(current: number, delta: number, length: number, wrap = false): number {
+/** Moves the palette selection by delta, wrapping at either end. */
+export function stepPaletteIndex(current: number, delta: number, length: number): number {
   if (length <= 0) return 0
   const next = current + delta
-  if (wrap) return ((next % length) + length) % length
-  return Math.max(0, Math.min(next, length - 1))
+  return ((next % length) + length) % length
 }

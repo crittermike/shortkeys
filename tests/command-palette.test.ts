@@ -80,17 +80,11 @@ describe('command palette', () => {
     expect(items[1]).toMatchObject({ id: 'shortcut:1', action: 'onlytab' })
   })
 
-  it('clamps arrow navigation at both ends by default', () => {
-    expect(stepPaletteIndex(0, -1, 5)).toBe(0)
-    expect(stepPaletteIndex(4, 1, 5)).toBe(4)
+  it('wraps arrow navigation at both ends', () => {
+    expect(stepPaletteIndex(0, -1, 5)).toBe(4)
+    expect(stepPaletteIndex(4, 1, 5)).toBe(0)
     expect(stepPaletteIndex(2, 1, 5)).toBe(3)
     expect(stepPaletteIndex(0, 1, 0)).toBe(0)
-  })
-
-  it('wraps arrow navigation at both ends when enabled', () => {
-    expect(stepPaletteIndex(0, -1, 5, true)).toBe(4)
-    expect(stepPaletteIndex(4, 1, 5, true)).toBe(0)
-    expect(stepPaletteIndex(2, -1, 5, true)).toBe(1)
-    expect(stepPaletteIndex(0, -1, 0, true)).toBe(0)
+    expect(stepPaletteIndex(2, -1, 5)).toBe(1)
   })
 })

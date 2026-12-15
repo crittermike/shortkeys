@@ -69,4 +69,16 @@ describe('useTheme', () => {
     expect(document.documentElement.getAttribute('data-theme')).toBe('light')
     expect(localStorage.getItem('shortkeys-theme')).toBe('light')
   })
+
+  it('falls back to the system preference when localStorage throws', () => {
+    const getItem = vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => {
+      throw new Error('blocked')
+    })
+    stubSystemDark(true)
+    const { darkMode, initTheme } = useTheme()
+    expect(() => initTheme()).not.toThrow()
+    expect(darkMode.value).toBe(true)
+    expect(document.documentElement.getAttribute('data-theme')).toBe('dark')
+    getItem.mockRestore()
+  })
 })
