@@ -1864,6 +1864,48 @@ describe('handleAction', () => {
         expect(blob.type).toBe('text/plain')
         expect(await blob.text()).toBe('https://example.com/page')
       })
+
+      it.each([
+        ['resolves', vi.fn().mockResolvedValue(undefined), true],
+        ['rejects', vi.fn().mockRejectedValue(new Error('Document is not focused')), false],
+      ])('resolves the write result when clipboard.write %s (#1483)', async (_label, write, expected) => {
+        vi.stubGlobal('ClipboardItem', class { constructor(public items: Record<string, Blob>) {} })
+        vi.stubGlobal('navigator', { clipboard: { write } })
+
+        await handleAction('copyurl')
+        const [fn, args] = vi.mocked(executeScript).mock.calls[0]
+        await expect((fn as (text: string) => Promise<boolean>)(...(args as [string]))).resolves.toBe(expected)
+      })
+    })
+
+    const copyCases = [
+      ['copyurl', '✓ URL copied'],
+      ['copypagetitle', '✓ Title copied'],
+      ['copytitleurl', '✓ Title & URL copied'],
+      ['copytitleurlmarkdown', '✓ Markdown link copied'],
+    ] as const
+
+    describe.each(copyCases)('%s clipboard result (#1483)', (action, successToast) => {
+      it('shows the success toast when the copy worked', async () => {
+        vi.mocked(executeScript).mockResolvedValueOnce([{ result: true }] as any)
+        expect(await handleAction(action)).toBe(true)
+        expect(mockShowPageToast).toHaveBeenCalledWith(successToast)
+        expect(mockShowPageToast).not.toHaveBeenCalledWith('Could not copy to clipboard')
+      })
+
+      it('shows the failure toast when the clipboard write fails', async () => {
+        vi.mocked(executeScript).mockResolvedValueOnce([{ result: false }] as any)
+        expect(await handleAction(action)).toBe(true)
+        expect(mockShowPageToast).toHaveBeenCalledWith('Could not copy to clipboard')
+        expect(mockShowPageToast).not.toHaveBeenCalledWith(successToast)
+      })
+
+      it('shows the failure toast without throwing when executeScript rejects', async () => {
+        vi.mocked(executeScript).mockRejectedValueOnce(new Error('Cannot access contents of the page'))
+        await expect(handleAction(action)).resolves.toBe(true)
+        expect(mockShowPageToast).toHaveBeenCalledWith('Could not copy to clipboard')
+        expect(mockShowPageToast).not.toHaveBeenCalledWith(successToast)
+      })
     })
   })
 

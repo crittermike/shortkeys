@@ -193,15 +193,25 @@ export function clipboardTextToUrl(text: string): string | null {
   }
 }
 
-function copyToClipboard(text: string): void {
-  executeScript(
-    (text: string) => {
-      const blob = new Blob([text], { type: 'text/plain' })
-      const data = [new ClipboardItem({ 'text/plain': blob })]
-      navigator.clipboard.write(data)
-    },
-    [text],
-  )
+async function copyToClipboard(text: string): Promise<boolean> {
+  try {
+    const results = await executeScript(
+      (text: string) => {
+        const blob = new Blob([text], { type: 'text/plain' })
+        const data = [new ClipboardItem({ 'text/plain': blob })]
+        return navigator.clipboard.write(data).then(() => true, () => false)
+      },
+      [text],
+    )
+    return results?.[0]?.result === true
+  } catch {
+    return false
+  }
+}
+
+async function copyWithToast(text: string, successMessage: string): Promise<void> {
+  const copied = await copyToClipboard(text)
+  showPageToast(copied ? successMessage : 'Could not copy to clipboard')
 }
 
 function isSavedTabGroupError(error: unknown): boolean {
@@ -621,29 +631,25 @@ const actionHandlers: Record<string, ActionHandler> = {
 
   copyurl: async () => {
     const [tab] = await browser.tabs.query({ currentWindow: true, active: true })
-    copyToClipboard(tab.url!.trim())
-    showPageToast('✓ URL copied')
+    await copyWithToast(tab.url!.trim(), '✓ URL copied')
     return true
   },
 
   copypagetitle: async () => {
     const [tab] = await browser.tabs.query({ currentWindow: true, active: true })
-    copyToClipboard(tab.title || '')
-    showPageToast('✓ Title copied')
+    await copyWithToast(tab.title || '', '✓ Title copied')
     return true
   },
 
   copytitleurl: async () => {
     const [tab] = await browser.tabs.query({ currentWindow: true, active: true })
-    copyToClipboard(`${tab.title} - ${tab.url}`)
-    showPageToast('✓ Title & URL copied')
+    await copyWithToast(`${tab.title} - ${tab.url}`, '✓ Title & URL copied')
     return true
   },
 
   copytitleurlmarkdown: async () => {
     const [tab] = await browser.tabs.query({ currentWindow: true, active: true })
-    copyToClipboard(`[${tab.title}](${tab.url})`)
-    showPageToast('✓ Markdown link copied')
+    await copyWithToast(`[${tab.title}](${tab.url})`, '✓ Markdown link copied')
     return true
   },
 
