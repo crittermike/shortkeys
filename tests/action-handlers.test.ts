@@ -1893,6 +1893,13 @@ describe('handleAction', () => {
         expect(mockShowPageToast).toHaveBeenCalledWith('This tab has no title')
         expect(mockShowPageToast).not.toHaveBeenCalledWith('✓ Title copied')
       })
+
+      it('handles a tab with no URL', async () => {
+        expect(await copiedText('copytitleurl', { title: 'Example', url: undefined }))
+          .toBe('Example - ')
+        expect(await copiedText('copytitleurlmarkdown', { title: 'Example', url: undefined }))
+          .toBe('[Example]()')
+      })
     })
 
     describe('injected copyToClipboard function (#1216)', () => {
