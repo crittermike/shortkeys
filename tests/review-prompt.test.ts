@@ -127,6 +127,18 @@ describe('review prompt state', () => {
       expect(state.installDate).toBe(localDate)
       expect(daysSinceInstall(state)).toBe(0)
     })
+
+    it('counts calendar days across a daylight-saving change', () => {
+      process.env.TZ = 'America/New_York'
+      vi.useFakeTimers()
+      vi.setSystemTime(new Date('2026-03-09T00:30:00'))
+
+      expect(daysSinceInstall({
+        dismissed: false,
+        notificationShown: false,
+        installDate: '2026-03-02',
+      })).toBe(7)
+    })
   })
 })
 
