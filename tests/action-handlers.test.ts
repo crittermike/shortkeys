@@ -1006,6 +1006,28 @@ describe('handleAction', () => {
         await handleAction(action)
         expect(mockTabsCreate).toHaveBeenCalledWith({ url, active: true })
       })
+
+      it.each([
+        ['opensettings', "Firefox doesn't let extensions open about:preferences. Open Settings from the ☰ menu instead"],
+        ['openextensions', "Firefox doesn't let extensions open about:addons. Press Ctrl+Shift+A instead"],
+        ['openshortcuts', "Firefox doesn't let extensions open about:addons. Press Ctrl+Shift+A, then choose Manage Extension Shortcuts from the gear menu"],
+      ])('%s shows a toast when Firefox rejects the privileged URL', async (action, message) => {
+        mockTabsCreate.mockRejectedValueOnce(new Error('Illegal URL'))
+        await expect(handleAction(action)).resolves.toBe(true)
+        expect(showPageToast).toHaveBeenCalledWith(message)
+      })
+
+      it('uses the Mac shortcut in the toast on macOS', async () => {
+        vi.stubGlobal('navigator', { userAgent: 'Mozilla/5.0 (Macintosh; Intel Mac OS X 14.0; rv:153.0) Gecko/20100101 Firefox/153.0' })
+        mockTabsCreate.mockRejectedValueOnce(new Error('Illegal URL'))
+        await handleAction('openextensions')
+        expect(showPageToast).toHaveBeenCalledWith("Firefox doesn't let extensions open about:addons. Press Cmd+Shift+A instead")
+      })
+
+      it('shows no toast when Firefox opens the page', async () => {
+        await handleAction('opensettings')
+        expect(showPageToast).not.toHaveBeenCalled()
+      })
     })
 
     it('views source', async () => {

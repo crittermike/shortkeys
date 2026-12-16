@@ -231,6 +231,23 @@ export function getNextZoom(current: number, step: number, min = IS_FIREFOX ? 0.
   return Math.min(ZOOM_MAX, Math.max(min, next))
 }
 
+function isFirefoxUserAgent(): boolean {
+  return navigator.userAgent.includes('Firefox')
+}
+
+function firefoxAddonsShortcut(): string {
+  return navigator.userAgent.includes('Mac') ? 'Cmd+Shift+A' : 'Ctrl+Shift+A'
+}
+
+// Firefox rejects tabs.create for privileged about: URLs, so tell the user how to get there.
+async function openFirefoxPrivilegedPage(url: string, hint: string): Promise<void> {
+  try {
+    await browser.tabs.create({ url, active: true })
+  } catch {
+    showPageToast(`Firefox doesn't let extensions open ${url}. ${hint}`)
+  }
+}
+
 /**
  * Map of action name → handler function.
  * Each handler receives the full request object and returns true if handled.
@@ -253,18 +270,30 @@ const actionHandlers: Record<string, ActionHandler> = {
     return true
   },
   opensettings: async () => {
-    const isFirefox = navigator.userAgent.includes('Firefox')
-    await browser.tabs.create({ url: isFirefox ? 'about:preferences' : 'chrome://settings', active: true })
+    if (!isFirefoxUserAgent()) {
+      await browser.tabs.create({ url: 'chrome://settings', active: true })
+      return true
+    }
+    await openFirefoxPrivilegedPage('about:preferences', 'Open Settings from the ☰ menu instead')
     return true
   },
   openextensions: async () => {
-    const isFirefox = navigator.userAgent.includes('Firefox')
-    await browser.tabs.create({ url: isFirefox ? 'about:addons' : 'chrome://extensions', active: true })
+    if (!isFirefoxUserAgent()) {
+      await browser.tabs.create({ url: 'chrome://extensions', active: true })
+      return true
+    }
+    await openFirefoxPrivilegedPage('about:addons', `Press ${firefoxAddonsShortcut()} instead`)
     return true
   },
   openshortcuts: async () => {
-    const isFirefox = navigator.userAgent.includes('Firefox')
-    await browser.tabs.create({ url: isFirefox ? 'about:addons' : 'chrome://extensions/shortcuts', active: true })
+    if (!isFirefoxUserAgent()) {
+      await browser.tabs.create({ url: 'chrome://extensions/shortcuts', active: true })
+      return true
+    }
+    await openFirefoxPrivilegedPage(
+      'about:addons',
+      `Press ${firefoxAddonsShortcut()}, then choose Manage Extension Shortcuts from the gear menu`,
+    )
     return true
   },
 
