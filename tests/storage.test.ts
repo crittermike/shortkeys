@@ -570,6 +570,52 @@ describe('group settings', () => {
     expect(local.groupSettings).toBe(json)
   })
 
+  it('loads the newest settings after a save falls back to local', async () => {
+    await saveGroupSettings({ Old: { activateOn: 'old.com', deactivateOn: '' } })
+    mockSyncSet.mockRejectedValue(new Error('per-item quota exceeded'))
+    await saveGroupSettings(settings)
+    expect(sync.groupSettings).toBeUndefined()
+    expect(await loadGroupSettings()).toEqual(settings)
+  })
+
+  it('still saves locally when removing the stale sync copy fails', async () => {
+    sync.groupSettings = JSON.stringify({ Old: { activateOn: 'old.com' } })
+    mockSyncSet.mockRejectedValue(new Error('per-item quota exceeded'))
+    mockSyncRemove.mockRejectedValue(new Error('offline'))
+    await saveGroupSettings(settings)
+    expect(local.groupSettings).toBe(json)
+    expect(console.error).toHaveBeenCalledWith(
+      '[Shortkeys] Failed to remove stale group settings from sync:', expect.any(Error))
+  })
+
+  it('does not let an older fallback cleanup remove a newer save from sync', async () => {
+    const newer = { Newer: { activateOn: 'newer.com', deactivateOn: '' } }
+    let releaseLocal!: () => void
+    const localGate = new Promise<void>(resolve => { releaseLocal = resolve })
+    mockSyncSet.mockRejectedValueOnce(new Error('per-item quota exceeded'))
+    mockLocalSet.mockImplementationOnce(async payload => {
+      await localGate
+      Object.assign(local, payload)
+    })
+    const older = saveGroupSettings(settings)
+    const later = saveGroupSettings(newer)
+    await new Promise(resolve => setTimeout(resolve, 0))
+    releaseLocal()
+    await Promise.all([older, later])
+    expect(sync.groupSettings).toBe(JSON.stringify(newer))
+    expect(await loadGroupSettings()).toEqual(newer)
+  })
+
+  it('keeps the sync copy when the local fallback write also fails', async () => {
+    const saved = JSON.stringify({ Old: { activateOn: 'old.com', deactivateOn: '' } })
+    sync.groupSettings = saved
+    mockSyncSet.mockRejectedValue(new Error('per-item quota exceeded'))
+    mockLocalSet.mockRejectedValue(new Error('disk full'))
+    await saveGroupSettings(settings)
+    expect(sync.groupSettings).toBe(saved)
+    expect(mockSyncRemove).not.toHaveBeenCalled()
+  })
+
   it('logs and resolves when sync.set and local.set both reject', async () => {
     mockSyncSet.mockRejectedValue(new Error('quota exceeded'))
     mockLocalSet.mockRejectedValue(new Error('disk full'))

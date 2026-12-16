@@ -279,23 +279,37 @@ export function onKeysChanged(callback: () => void): void {
 
 /**
  * Save group settings to synced storage alongside keys.
- * Group settings are small (just URL patterns per group), so they always fit in sync.
+ * If sync rejects (e.g. the 8 KB per-item quota), the stale sync copy is removed
+ * once the local copy is saved, so loadGroupSettings falls through to it.
+ * If the local write also fails, the sync copy is left as the last saved copy.
+ * Saves are serialized so an older fallback's cleanup cannot remove a newer sync copy.
  */
-export async function saveGroupSettings(settings: Record<string, GroupSettings>): Promise<void> {
+export function saveGroupSettings(settings: Record<string, GroupSettings>): Promise<void> {
   const json = JSON.stringify(settings)
+  return withStorageLock(() => saveGroupSettingsUnlocked(json))
+}
+
+async function saveGroupSettingsUnlocked(json: string): Promise<void> {
+  let syncFailed = false
   if (browser.storage.sync) {
     try {
       await browser.storage.sync.set({ groupSettings: json })
-      await browser.storage.local.set({ groupSettings: json })
-      return
     } catch (e) {
       console.error('[Shortkeys] Sync save failed for group settings, falling back to local:', e)
+      syncFailed = true
     }
   }
   try {
     await browser.storage.local.set({ groupSettings: json })
   } catch (e) {
     console.error('[Shortkeys] Local save failed for group settings:', e)
+    return
+  }
+  if (!syncFailed) return
+  try {
+    await browser.storage.sync.remove(['groupSettings'])
+  } catch (removeError) {
+    console.error('[Shortkeys] Failed to remove stale group settings from sync:', removeError)
   }
 }
 
