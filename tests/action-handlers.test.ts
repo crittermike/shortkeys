@@ -1879,6 +1879,13 @@ describe('handleAction', () => {
         expect(await copiedText('copytitleurl', { title: 'Example', url: 'https://example.com' }))
           .toBe('Example - https://example.com')
       })
+
+      it('handles a tab with no URL', async () => {
+        expect(await copiedText('copytitleurl', { title: 'Example', url: undefined }))
+          .toBe('Example - ')
+        expect(await copiedText('copytitleurlmarkdown', { title: 'Example', url: undefined }))
+          .toBe('[Example]()')
+      })
     })
 
     describe('injected copyToClipboard function (#1216)', () => {
