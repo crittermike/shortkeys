@@ -71,9 +71,12 @@ export async function initReviewPromptState(): Promise<void> {
   await saveReviewPromptState(defaultState())
 }
 
-/** Number of days since install. */
+/** Number of local calendar days since install. */
 export function daysSinceInstall(state: ReviewPromptState): number {
   const install = new Date(state.installDate + 'T00:00:00')
   const now = new Date()
-  return Math.floor((now.getTime() - install.getTime()) / 86_400_000)
+  // Compare local Y/M/D as UTC dates so DST shifts never shorten a day.
+  const installDay = Date.UTC(install.getFullYear(), install.getMonth(), install.getDate())
+  const today = Date.UTC(now.getFullYear(), now.getMonth(), now.getDate())
+  return Math.floor((today - installDay) / 86_400_000)
 }
