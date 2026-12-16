@@ -265,10 +265,18 @@ describe('handleAction', () => {
       expect(mockSessionsRestore).toHaveBeenCalledWith('win1')
     })
 
-    it('does nothing when there are no recently closed sessions', async () => {
+    it('shows a toast when there are no recently closed sessions', async () => {
       mockSessionsGetRecentlyClosed.mockResolvedValueOnce([])
       expect(await handleAction('reopentab')).toBe(true)
       expect(mockSessionsRestore).not.toHaveBeenCalled()
+      expect(mockShowPageToast).toHaveBeenCalledWith('No recently closed tabs to reopen')
+    })
+
+    it('shows a toast when restoring the closed session fails', async () => {
+      mockSessionsGetRecentlyClosed.mockResolvedValueOnce([{ tab: { sessionId: 'tab1' } }])
+      mockSessionsRestore.mockRejectedValueOnce(new Error('already restored'))
+      expect(await handleAction('reopentab')).toBe(true)
+      expect(mockShowPageToast).toHaveBeenCalledWith('Could not reopen the last closed tab')
     })
 
     it('closes other tabs', async () => {
