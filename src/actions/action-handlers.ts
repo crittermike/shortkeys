@@ -1236,7 +1236,9 @@ const actionHandlers: Record<string, ActionHandler> = {
   // -- Focus input --
   focusinput: async () => {
     const results = await executeScript(() => {
-      const selector = 'input:not([type=hidden]):not([type=checkbox]):not([type=radio]):not([type=submit]):not([type=button]):not([type=image]):not([type=file]):not([type=reset]):not([disabled]), textarea:not([disabled]), [contenteditable="true"], [contenteditable=""]'
+      const skippedTypes = ['hidden', 'checkbox', 'radio', 'submit', 'button', 'image', 'file', 'reset', 'range', 'color']
+      const inputSelector = 'input' + skippedTypes.map((t) => `:not([type=${t}])`).join('') + ':not([disabled]):not([readonly])'
+      const selector = `${inputSelector}, textarea:not([disabled]):not([readonly]), [contenteditable="true"], [contenteditable=""], [contenteditable="plaintext-only"]`
       const elements = document.querySelectorAll<HTMLElement>(selector)
       for (const el of elements) {
         const rect = el.getBoundingClientRect()

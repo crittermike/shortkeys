@@ -266,6 +266,28 @@ describe('focusinput injected function', () => {
     expect(document.activeElement).toBe(target)
   })
 
+  it('skips range, color and read-only fields', async () => {
+    add('<input type="range">')
+    add('<input type="color">')
+    add('<input type="text" readonly>')
+    add('<textarea readonly></textarea>')
+    const target = add('<input type="text">')
+    expect(await focusInputFn()).toBe(true)
+    expect(document.activeElement).toBe(target)
+  })
+
+  it('returns false when only a range input exists', async () => {
+    add('<input type="range">')
+    expect(await focusInputFn()).toBe(false)
+    expect(document.activeElement).toBe(document.body)
+  })
+
+  it('focuses a plaintext-only contenteditable element', async () => {
+    const target = add('<div contenteditable="plaintext-only" tabindex="0"></div>')
+    expect(await focusInputFn()).toBe(true)
+    expect(document.activeElement).toBe(target)
+  })
+
   it('focuses a visible contenteditable element', async () => {
     const target = add('<div contenteditable="true" tabindex="0"></div>')
     expect(await focusInputFn()).toBe(true)
