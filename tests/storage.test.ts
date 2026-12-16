@@ -588,6 +588,24 @@ describe('group settings', () => {
       '[Shortkeys] Failed to remove stale group settings from sync:', expect.any(Error))
   })
 
+  it('does not let an older fallback cleanup remove a newer save from sync', async () => {
+    const newer = { Newer: { activateOn: 'newer.com', deactivateOn: '' } }
+    let releaseLocal!: () => void
+    const localGate = new Promise<void>(resolve => { releaseLocal = resolve })
+    mockSyncSet.mockRejectedValueOnce(new Error('per-item quota exceeded'))
+    mockLocalSet.mockImplementationOnce(async payload => {
+      await localGate
+      Object.assign(local, payload)
+    })
+    const older = saveGroupSettings(settings)
+    const later = saveGroupSettings(newer)
+    await new Promise(resolve => setTimeout(resolve, 0))
+    releaseLocal()
+    await Promise.all([older, later])
+    expect(sync.groupSettings).toBe(JSON.stringify(newer))
+    expect(await loadGroupSettings()).toEqual(newer)
+  })
+
   it('keeps the sync copy when the local fallback write also fails', async () => {
     const saved = JSON.stringify({ Old: { activateOn: 'old.com', deactivateOn: '' } })
     sync.groupSettings = saved

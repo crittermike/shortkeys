@@ -282,9 +282,14 @@ export function onKeysChanged(callback: () => void): void {
  * If sync rejects (e.g. the 8 KB per-item quota), the stale sync copy is removed
  * once the local copy is saved, so loadGroupSettings falls through to it.
  * If the local write also fails, the sync copy is left as the last saved copy.
+ * Saves are serialized so an older fallback's cleanup cannot remove a newer sync copy.
  */
-export async function saveGroupSettings(settings: Record<string, GroupSettings>): Promise<void> {
+export function saveGroupSettings(settings: Record<string, GroupSettings>): Promise<void> {
   const json = JSON.stringify(settings)
+  return withStorageLock(() => saveGroupSettingsUnlocked(json))
+}
+
+async function saveGroupSettingsUnlocked(json: string): Promise<void> {
   let syncFailed = false
   if (browser.storage.sync) {
     try {
