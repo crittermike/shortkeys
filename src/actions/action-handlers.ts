@@ -407,14 +407,20 @@ const actionHandlers: Record<string, ActionHandler> = {
 
   closeduplicatetabs: async () => {
     const tabs = await browser.tabs.query({ currentWindow: true })
-    // Keep the active tab when it is one of the copies, otherwise the first copy.
-    const keep = new Map<string, number>()
+    // Never close pinned tabs or the active tab. If a URL has neither, keep its first copy.
+    const kept = new Set<number>()
+    const seen = new Map<string, number>()
     for (const tab of tabs) {
       if (!tab.url) continue
-      if (!keep.has(tab.url) || tab.active) keep.set(tab.url, tab.id!)
+      if (tab.pinned || tab.active) kept.add(tab.id!)
+      if (!seen.has(tab.url)) seen.set(tab.url, tab.id!)
     }
+    for (const tab of tabs) {
+      if (tab.url && kept.has(tab.id!)) seen.delete(tab.url)
+    }
+    for (const id of seen.values()) kept.add(id)
     const toClose = tabs
-      .filter((tab) => tab.url && keep.get(tab.url) !== tab.id)
+      .filter((tab) => tab.url && !kept.has(tab.id!))
       .map((tab) => tab.id!)
     if (toClose.length > 0) await browser.tabs.remove(toClose)
     showPageToast(toClose.length > 0 ? `✓ Closed ${toClose.length} duplicate tab${toClose.length > 1 ? 's' : ''}` : '✓ No duplicates found')
