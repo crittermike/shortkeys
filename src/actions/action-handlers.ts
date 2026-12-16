@@ -473,6 +473,10 @@ const actionHandlers: Record<string, ActionHandler> = {
     const tabs = await browser.tabs.query({ currentWindow: true })
     const pinned = tabs.filter((t) => t.pinned)
     const unpinned = tabs.filter((t) => !t.pinned)
+    if (unpinned.length === 0) {
+      showPageToast('No tabs to sort')
+      return true
+    }
     // Sort within each contiguous run of tabs sharing a groupId, so moves never
     // pull a tab out of its tab group or drop an ungrouped tab into one.
     const groupOf = (t: (typeof tabs)[number]) => (t as { groupId?: number }).groupId ?? -1
@@ -487,7 +491,7 @@ const actionHandlers: Record<string, ActionHandler> = {
       }
       start = end
     }
-    showPageToast(`✓ Sorted ${unpinned.length} tabs`)
+    showPageToast(`✓ Sorted ${unpinned.length} tab${unpinned.length > 1 ? 's' : ''}`)
     return true
   },
 

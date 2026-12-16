@@ -465,6 +465,25 @@ describe('handleAction', () => {
         [5, { index: 4 }],
       ])
     })
+
+    it('sorttabs uses the singular when one unpinned tab is sorted', async () => {
+      useWindowTabs([
+        { id: 1, index: 0, pinned: true, active: false, title: 'Pinned' },
+        { id: 2, index: 1, pinned: false, active: true, title: 'Only' },
+      ])
+      await handleAction('sorttabs')
+      expect(mockShowPageToast).toHaveBeenCalledWith('✓ Sorted 1 tab')
+    })
+
+    it('sorttabs reports nothing to sort when every tab is pinned', async () => {
+      useWindowTabs([
+        { id: 1, index: 0, pinned: true, active: true, title: 'A' },
+        { id: 2, index: 1, pinned: true, active: false, title: 'B' },
+      ])
+      await handleAction('sorttabs')
+      expect(mockTabsMove).not.toHaveBeenCalled()
+      expect(mockShowPageToast).toHaveBeenCalledWith('No tabs to sort')
+    })
   })
 
   describe('tab navigation', () => {
