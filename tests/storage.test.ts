@@ -588,6 +588,16 @@ describe('group settings', () => {
       '[Shortkeys] Failed to remove stale group settings from sync:', expect.any(Error))
   })
 
+  it('keeps the sync copy when the local fallback write also fails', async () => {
+    const saved = JSON.stringify({ Old: { activateOn: 'old.com', deactivateOn: '' } })
+    sync.groupSettings = saved
+    mockSyncSet.mockRejectedValue(new Error('per-item quota exceeded'))
+    mockLocalSet.mockRejectedValue(new Error('disk full'))
+    await saveGroupSettings(settings)
+    expect(sync.groupSettings).toBe(saved)
+    expect(mockSyncRemove).not.toHaveBeenCalled()
+  })
+
   it('logs and resolves when sync.set and local.set both reject', async () => {
     mockSyncSet.mockRejectedValue(new Error('quota exceeded'))
     mockLocalSet.mockRejectedValue(new Error('disk full'))
