@@ -146,6 +146,17 @@ function readSelectedText(): string {
   return window.getSelection()?.toString() ?? ''
 }
 
+/** Find the most recent bookmark with a URL titled exactly `title`, or toast when none matches. */
+async function findBookmark(title: string | undefined): Promise<{ url: string } | undefined> {
+  const nodes = title ? await browser.bookmarks.search({ title }) : []
+  const node = nodes.reverse().find((n) => n.url && n.title === title)
+  if (!node?.url) {
+    showPageToast(`No bookmark named "${title ?? ''}"`)
+    return undefined
+  }
+  return { url: node.url }
+}
+
 /** Open a search for the trimmed page selection in a tab to the right, or toast when nothing is selected. */
 async function searchSelection(buildUrl: (query: string) => string): Promise<boolean> {
   const results = await executeScript(readSelectedText)
@@ -1139,8 +1150,7 @@ const actionHandlers: Record<string, ActionHandler> = {
 
   // -- Bookmarks --
   openbookmark: async (request) => {
-    const nodes = await browser.bookmarks.search({ title: request.bookmark! })
-    const openNode = nodes.reverse().find((n) => n.url && n.title === request.bookmark)
+    const openNode = await findBookmark(request.bookmark)
     if (openNode?.url) {
       if (new URL(openNode.url).protocol === 'javascript:') {
         if (IS_FIREFOX) {
@@ -1170,8 +1180,7 @@ const actionHandlers: Record<string, ActionHandler> = {
   },
 
   openbookmarknewtab: async (request) => {
-    const nodes = await browser.bookmarks.search({ title: request.bookmark! })
-    const openNode = nodes.reverse().find((n) => n.url && n.title === request.bookmark)
+    const openNode = await findBookmark(request.bookmark)
     if (openNode?.url && isSafeUrl(openNode.url)) {
       await browser.tabs.create({ url: openNode.url })
     }
@@ -1179,8 +1188,7 @@ const actionHandlers: Record<string, ActionHandler> = {
   },
 
   openbookmarkbackgroundtab: async (request) => {
-    const nodes = await browser.bookmarks.search({ title: request.bookmark! })
-    const openNode = nodes.reverse().find((n) => n.url && n.title === request.bookmark)
+    const openNode = await findBookmark(request.bookmark)
     if (openNode?.url && isSafeUrl(openNode.url)) {
       await browser.tabs.create({ url: openNode.url, active: false })
     }
@@ -1188,8 +1196,7 @@ const actionHandlers: Record<string, ActionHandler> = {
   },
 
   openbookmarkbackgroundtabandclose: async (request) => {
-    const nodes = await browser.bookmarks.search({ title: request.bookmark! })
-    const openNode = nodes.reverse().find((n) => n.url && n.title === request.bookmark)
+    const openNode = await findBookmark(request.bookmark)
     if (openNode?.url && isSafeUrl(openNode.url)) {
       const createdTab = await browser.tabs.create({ url: openNode.url, active: false })
       const closeListener = (tabId: number, changeInfo: Browser.tabs.OnUpdatedInfo) => {

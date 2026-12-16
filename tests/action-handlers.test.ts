@@ -1211,6 +1211,34 @@ describe('handleAction', () => {
       })
     })
 
+    describe.each([
+      'openbookmark', 'openbookmarknewtab',
+      'openbookmarkbackgroundtab', 'openbookmarkbackgroundtabandclose',
+    ])('%s with no matching bookmark', (action) => {
+      it.each([
+        ['no results', []],
+        ['a non-matching title', [{ title: 'Docs (old)', url: 'https://docs.test' }]],
+        ['a folder with the title', [{ title: 'Docs' }]],
+      ])('toasts and opens nothing for %s', async (_, results) => {
+        mockBookmarksSearch.mockResolvedValue(results)
+
+        expect(await handleAction(action, { key: 'a', action, bookmark: 'Docs' })).toBe(true)
+
+        expect(mockShowPageToast).toHaveBeenCalledWith('No bookmark named "Docs"')
+        expect(mockTabsUpdate).not.toHaveBeenCalled()
+        expect(mockTabsCreate).not.toHaveBeenCalled()
+        expect(executeScript).not.toHaveBeenCalled()
+      })
+
+      it('toasts without searching when no bookmark title is saved', async () => {
+        expect(await handleAction(action, { key: 'a', action })).toBe(true)
+
+        expect(mockBookmarksSearch).not.toHaveBeenCalled()
+        expect(mockShowPageToast).toHaveBeenCalledWith('No bookmark named ""')
+        expect(mockTabsCreate).not.toHaveBeenCalled()
+      })
+    })
+
     it('opens a bookmark in current tab', async () => {
       mockBookmarksSearch.mockResolvedValue([
         { title: 'My Bookmark', url: 'https://bookmark.com' },
