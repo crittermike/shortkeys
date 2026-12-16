@@ -231,6 +231,10 @@ function showVideoSpeedToast(rate: unknown, successMessage?: string): void {
   showPageToast(successMessage ?? `✓ Speed ${Number(rate.toFixed(2))}×`)
 }
 
+function showNoVideoToastUnlessFound(results: Array<{ result?: unknown }> | null | undefined): void {
+  if (results?.[0]?.result !== true) showPageToast('No video found on this page')
+}
+
 // Browsers reject zoom factors outside their range: Chrome 0.25-5, Firefox 0.3-5.
 const ZOOM_MAX = 5
 
@@ -1254,15 +1258,18 @@ const actionHandlers: Record<string, ActionHandler> = {
 
   // -- Video controls --
   videoplaypause: async () => {
-    await executeScript(() => { const v = document.querySelector('video'); if (v) v.paused ? v.play() : v.pause() })
+    const results = await executeScript(() => { const v = document.querySelector('video'); if (!v) return false; v.paused ? v.play() : v.pause(); return true })
+    showNoVideoToastUnlessFound(results)
     return true
   },
   videomute: async () => {
-    await executeScript(() => { const v = document.querySelector('video'); if (v) v.muted = !v.muted })
+    const results = await executeScript(() => { const v = document.querySelector('video'); if (!v) return false; v.muted = !v.muted; return true })
+    showNoVideoToastUnlessFound(results)
     return true
   },
   videofullscreen: async () => {
-    await executeScript(() => { const v = document.querySelector('video'); if (v) document.fullscreenElement ? document.exitFullscreen() : v.requestFullscreen() })
+    const results = await executeScript(() => { const v = document.querySelector('video'); if (!v) return false; document.fullscreenElement ? document.exitFullscreen() : v.requestFullscreen(); return true })
+    showNoVideoToastUnlessFound(results)
     return true
   },
   videospeedup: async () => {
@@ -1296,11 +1303,13 @@ const actionHandlers: Record<string, ActionHandler> = {
     return true
   },
   videoskipforward: async () => {
-    await executeScript(() => { const v = document.querySelector('video'); if (v) v.currentTime += 10 })
+    const results = await executeScript(() => { const v = document.querySelector('video'); if (!v) return false; v.currentTime += 10; return true })
+    showNoVideoToastUnlessFound(results)
     return true
   },
   videoskipback: async () => {
-    await executeScript(() => { const v = document.querySelector('video'); if (v) v.currentTime -= 10 })
+    const results = await executeScript(() => { const v = document.querySelector('video'); if (!v) return false; v.currentTime -= 10; return true })
+    showNoVideoToastUnlessFound(results)
     return true
   },
 

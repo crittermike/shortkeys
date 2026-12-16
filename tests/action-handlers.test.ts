@@ -2017,6 +2017,29 @@ describe('handleAction', () => {
       },
     )
 
+    it.each(['videoplaypause', 'videomute', 'videofullscreen', 'videoskipforward', 'videoskipback'])(
+      '%s says no video was found when the page has none',
+      async (action) => {
+        const { executeScript, showPageToast } = await import('../src/utils/execute-script')
+        vi.mocked(executeScript).mockResolvedValueOnce([{ result: false }] as any)
+        vi.mocked(showPageToast).mockClear()
+        await handleAction(action)
+        expect(showPageToast).toHaveBeenCalledWith('No video found on this page')
+        expect(showPageToast).toHaveBeenCalledTimes(1)
+      },
+    )
+
+    it.each(['videoplaypause', 'videomute', 'videofullscreen', 'videoskipforward', 'videoskipback'])(
+      '%s shows no toast when a video is found',
+      async (action) => {
+        const { executeScript, showPageToast } = await import('../src/utils/execute-script')
+        vi.mocked(executeScript).mockResolvedValueOnce([{ result: true }] as any)
+        vi.mocked(showPageToast).mockClear()
+        await handleAction(action)
+        expect(showPageToast).not.toHaveBeenCalled()
+      },
+    )
+
     it('videoskipforward calls executeScript', async () => {
       const { executeScript } = await import('../src/utils/execute-script')
       await handleAction('videoskipforward')
