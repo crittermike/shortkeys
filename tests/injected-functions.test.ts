@@ -145,6 +145,69 @@ describe('inserttext injected function', () => {
     expect(document.execCommand).toHaveBeenCalledWith('insertText', false, 'editable text')
   })
 
+  it('uses execCommand insertText for inputs when the browser supports it', async () => {
+    const input = document.createElement('input')
+    input.value = 'abc'
+    document.body.appendChild(input)
+    input.focus()
+    const exec = vi.fn(() => true)
+    document.execCommand = exec
+    const handler = vi.fn()
+    input.addEventListener('input', handler)
+
+    await insertTextFn('xyz')
+
+    expect(exec).toHaveBeenCalledWith('insertText', false, 'xyz')
+    // The browser applies the edit and fires input itself
+    expect(input.value).toBe('abc')
+    expect(handler).not.toHaveBeenCalled()
+  })
+
+  it('falls back to the native value setter so React-style value trackers see the change', async () => {
+    const input = document.createElement('input')
+    document.body.appendChild(input)
+    input.focus()
+    input.selectionStart = input.selectionEnd = 0
+    document.execCommand = vi.fn(() => false)
+    const nativeSetter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!
+    const nativeSpy = vi.fn((v: string) => nativeSetter.call(input, v))
+    const protoDesc = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!
+    Object.defineProperty(HTMLInputElement.prototype, 'value', { ...protoDesc, set(v: string) { nativeSpy(v) } })
+    // React's tracker: an instance-level setter that records the value as already seen
+    let tracked = ''
+    Object.defineProperty(input, 'value', {
+      configurable: true,
+      get() { return protoDesc.get!.call(this) },
+      set(v: string) { tracked = v; nativeSetter.call(this, v) },
+    })
+    let seenByReact: string | null = null
+    input.addEventListener('input', () => { if (input.value !== tracked) seenByReact = input.value })
+
+    try {
+      await insertTextFn('hi')
+    } finally {
+      Object.defineProperty(HTMLInputElement.prototype, 'value', protoDesc)
+    }
+
+    expect(nativeSpy).toHaveBeenCalledWith('hi')
+    expect(input.value).toBe('hi')
+    expect(input.selectionStart).toBe(2)
+    expect(seenByReact).toBe('hi')
+  })
+
+  it('assigns value directly when no prototype setter exists', async () => {
+    const el = document.createElement('div')
+    el.tabIndex = 0
+    Object.defineProperty(el, 'value', { value: 'a', writable: true })
+    document.body.appendChild(el)
+    el.focus()
+    document.execCommand = vi.fn(() => false)
+
+    await insertTextFn('b')
+
+    expect((el as unknown as { value: string }).value).toBe('ab')
+  })
+
   it('does nothing when focused element is not an input', async () => {
     const div = document.createElement('div')
     document.body.appendChild(div)

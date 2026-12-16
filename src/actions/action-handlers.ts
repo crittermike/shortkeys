@@ -1198,9 +1198,20 @@ const actionHandlers: Record<string, ActionHandler> = {
       await executeScript((text: string) => {
         const el = document.activeElement as HTMLInputElement | HTMLTextAreaElement | null
         if (el && ('value' in el)) {
+          // execCommand fires a native input event that controlled inputs (React) see, and keeps undo working
+          if (typeof document.execCommand === 'function' && document.execCommand('insertText', false, text)) return
           const start = el.selectionStart ?? el.value.length
           const end = el.selectionEnd ?? el.value.length
-          el.value = el.value.slice(0, start) + text + el.value.slice(end)
+          const newValue = el.value.slice(0, start) + text + el.value.slice(end)
+          // Use the prototype setter so value trackers patched onto the instance (React) see a change
+          let proto = Object.getPrototypeOf(el)
+          let setter: ((v: string) => void) | undefined
+          while (proto && !setter) {
+            setter = Object.getOwnPropertyDescriptor(proto, 'value')?.set
+            proto = Object.getPrototypeOf(proto)
+          }
+          if (setter) setter.call(el, newValue)
+          else el.value = newValue
           // Inputs like type="email" have no selection API; setting it throws
           if (el.selectionStart !== null) el.selectionStart = el.selectionEnd = start + text.length
           el.dispatchEvent(new Event('input', { bubbles: true }))
