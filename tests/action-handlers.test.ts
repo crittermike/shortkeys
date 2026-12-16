@@ -1845,6 +1845,42 @@ describe('handleAction', () => {
       expect(executeScript).toHaveBeenCalled()
     })
 
+    describe('copied link text (#1487)', () => {
+      async function copiedText(action: string, tab: Record<string, unknown>) {
+        mockTabsQuery.mockResolvedValue([{ ...defaultTab, ...tab }])
+        const { executeScript } = await import('../src/utils/execute-script')
+        vi.mocked(executeScript).mockClear()
+        await handleAction(action)
+        return vi.mocked(executeScript).mock.calls[0][1]![0]
+      }
+
+      it('uses the URL as link text for an untitled tab', async () => {
+        expect(await copiedText('copytitleurlmarkdown', { title: '', url: 'https://example.com' }))
+          .toBe('[https://example.com](https://example.com)')
+        expect(await copiedText('copytitleurlmarkdown', { title: undefined, url: 'https://example.com' }))
+          .toBe('[https://example.com](https://example.com)')
+      })
+
+      it('escapes brackets and backslashes in the title', async () => {
+        expect(await copiedText('copytitleurlmarkdown', { title: 'a [b', url: 'https://example.com' }))
+          .toBe('[a \\[b](https://example.com)')
+        expect(await copiedText('copytitleurlmarkdown', { title: 'x\\] y', url: 'https://example.com' }))
+          .toBe('[x\\\\\\] y](https://example.com)')
+      })
+
+      it('percent-encodes spaces and parentheses in the URL', async () => {
+        expect(await copiedText('copytitleurlmarkdown', { title: 'T', url: 'https://example.com/a b)(' }))
+          .toBe('[T](https://example.com/a%20b%29%28)')
+      })
+
+      it('copytitleurl copies just the URL when there is no title', async () => {
+        expect(await copiedText('copytitleurl', { title: undefined, url: 'https://example.com' }))
+          .toBe('https://example.com')
+        expect(await copiedText('copytitleurl', { title: 'Example', url: 'https://example.com' }))
+          .toBe('Example - https://example.com')
+      })
+    })
+
     describe('injected copyToClipboard function (#1216)', () => {
       afterEach(() => { vi.unstubAllGlobals() })
 
