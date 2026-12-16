@@ -652,7 +652,12 @@ const actionHandlers: Record<string, ActionHandler> = {
 
   copypagetitle: async () => {
     const [tab] = await browser.tabs.query({ currentWindow: true, active: true })
-    await copyWithToast(tab.title || '', '✓ Title copied')
+    const title = (tab.title || '').trim()
+    if (!title) {
+      showPageToast('This tab has no title')
+      return true
+    }
+    await copyWithToast(title, '✓ Title copied')
     return true
   },
 

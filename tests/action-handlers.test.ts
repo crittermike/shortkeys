@@ -1880,6 +1880,20 @@ describe('handleAction', () => {
           .toBe('Example - https://example.com')
       })
 
+      it('copypagetitle copies the trimmed title (#1492)', async () => {
+        expect(await copiedText('copypagetitle', { title: '  Example  ' })).toBe('Example')
+      })
+
+      it.each([undefined, '', '   '])('copypagetitle skips the clipboard for title %j (#1492)', async (title) => {
+        mockTabsQuery.mockResolvedValue([{ ...defaultTab, title }])
+        vi.mocked(executeScript).mockClear()
+        mockShowPageToast.mockClear()
+        expect(await handleAction('copypagetitle')).toBe(true)
+        expect(executeScript).not.toHaveBeenCalled()
+        expect(mockShowPageToast).toHaveBeenCalledWith('This tab has no title')
+        expect(mockShowPageToast).not.toHaveBeenCalledWith('✓ Title copied')
+      })
+
       it('handles a tab with no URL', async () => {
         expect(await copiedText('copytitleurl', { title: 'Example', url: undefined }))
           .toBe('Example - ')
@@ -1937,6 +1951,10 @@ describe('handleAction', () => {
     ] as const
 
     describe.each(copyCases)('%s clipboard result (#1483)', (action, successToast) => {
+      beforeEach(() => {
+        mockTabsQuery.mockResolvedValue([{ ...defaultTab, title: 'Example' }])
+      })
+
       it('shows the success toast when the copy worked', async () => {
         vi.mocked(executeScript).mockResolvedValueOnce([{ result: true }] as any)
         expect(await handleAction(action)).toBe(true)
