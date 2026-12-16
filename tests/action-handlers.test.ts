@@ -359,6 +359,29 @@ describe('handleAction', () => {
       expect(mockShowPageToast).toHaveBeenCalledWith('✓ Closed 1 duplicate tab')
     })
 
+    it('closeduplicatetabs never closes a pinned copy when the active tab is another copy', async () => {
+      useWindowTabs([
+        { id: 1, index: 0, pinned: true, active: false, url: 'https://a.test' },
+        { id: 2, index: 1, pinned: false, active: true, url: 'https://a.test' },
+      ])
+      await handleAction('closeduplicatetabs')
+      expect(mockTabsRemove).not.toHaveBeenCalled()
+      expect(mockShowPageToast).toHaveBeenCalledWith('✓ No duplicates found')
+    })
+
+    it('closeduplicatetabs keeps pinned tabs and closes their unpinned copies', async () => {
+      useWindowTabs([
+        { id: 1, index: 0, pinned: true, active: false, url: 'https://a.test' },
+        { id: 2, index: 1, pinned: true, active: false, url: 'https://a.test' },
+        { id: 3, index: 2, pinned: false, active: false, url: 'https://a.test' },
+        { id: 4, index: 3, pinned: false, active: true, url: 'https://b.test' },
+        { id: 5, index: 4, pinned: false, active: false, url: 'https://a.test' },
+      ])
+      await handleAction('closeduplicatetabs')
+      expect(mockTabsRemove).toHaveBeenCalledWith([3, 5])
+      expect(mockShowPageToast).toHaveBeenCalledWith('✓ Closed 2 duplicate tabs')
+    })
+
     it('closeduplicatetabs closes nothing when there are no duplicates', async () => {
       useWindowTabs([
         { id: 1, index: 0, pinned: false, active: true, url: 'https://a.test' },
