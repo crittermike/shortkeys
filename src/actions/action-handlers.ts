@@ -385,8 +385,14 @@ const actionHandlers: Record<string, ActionHandler> = {
 
   reopentab: async () => {
     const sessions = await browser.sessions.getRecentlyClosed({ maxResults: 1 })
-    if (sessions[0]) {
+    if (!sessions[0]) {
+      showPageToast('No recently closed tabs to reopen')
+      return true
+    }
+    try {
       await browser.sessions.restore(sessions[0].tab?.sessionId || sessions[0].window?.sessionId)
+    } catch {
+      showPageToast('Could not reopen the last closed tab')
     }
     return true
   },
