@@ -277,35 +277,42 @@ describe('video control injected functions', () => {
   })
 
   it('speed up steps by 0.25 and clamps at 16', async () => {
-    const fn = await injected('videospeedup')
+    const fn = await injected('videospeedup') as () => number | null
     video.playbackRate = 1
-    fn()
+    expect(fn()).toBe(1.25)
     expect(video.playbackRate).toBe(1.25)
     video.playbackRate = 15.9
-    fn()
-    expect(video.playbackRate).toBe(16)
-    fn()
+    expect(fn()).toBe(16)
+    expect(fn()).toBe(16)
     expect(video.playbackRate).toBe(16)
   })
 
   it('speed down steps by 0.25 and clamps at 0.25', async () => {
-    const fn = await injected('videospeeddown')
+    const fn = await injected('videospeeddown') as () => number | null
     video.playbackRate = 1
-    fn()
+    expect(fn()).toBe(0.75)
     expect(video.playbackRate).toBe(0.75)
     video.playbackRate = 0.3
-    fn()
-    expect(video.playbackRate).toBe(0.25)
-    fn()
+    expect(fn()).toBe(0.25)
+    expect(fn()).toBe(0.25)
     expect(video.playbackRate).toBe(0.25)
   })
 
   it('speed reset sets 1x', async () => {
-    const fn = await injected('videospeedreset')
+    const fn = await injected('videospeedreset') as () => number | null
     video.playbackRate = 2.5
-    fn()
+    expect(fn()).toBe(1)
     expect(video.playbackRate).toBe(1)
   })
+
+  it.each(['videospeedup', 'videospeeddown', 'videospeedreset'])(
+    '%s returns null without a video element',
+    async (action) => {
+      const fn = await injected(action) as () => number | null
+      document.body.innerHTML = ''
+      expect(fn()).toBeNull()
+    },
+  )
 
   it('skip forward and back move currentTime by 10 seconds', async () => {
     Object.defineProperty(video, 'currentTime', { value: 30, writable: true })
