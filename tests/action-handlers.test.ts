@@ -2101,12 +2101,29 @@ describe('handleAction', () => {
       ['searchwikipedia', undefined],
       ['searchgithub', ''],
       ['searchgithub', undefined],
+      ['searchgoogle', '  \n '],
+      ['searchyoutube', '  \n '],
+      ['searchwikipedia', '  \n '],
+      ['searchgithub', '  \n '],
     ])('%s does not open a tab when selection is %j', async (action, selection) => {
       const { executeScript } = await import('../src/utils/execute-script')
       vi.mocked(executeScript).mockResolvedValueOnce([{ result: selection }])
       mockTabsQuery.mockResolvedValue([{ ...defaultTab, index: 2 }])
       await handleAction(action)
       expect(mockTabsCreate).not.toHaveBeenCalled()
+      expect(mockShowPageToast).toHaveBeenCalledWith('Select some text to search')
+    })
+
+    it('trims surrounding whitespace from the selection in the search URL', async () => {
+      const { executeScript } = await import('../src/utils/execute-script')
+      vi.mocked(executeScript).mockResolvedValueOnce([{ result: '  test query\n ' }])
+      mockTabsQuery.mockResolvedValue([{ ...defaultTab, index: 2 }])
+      await handleAction('searchgoogle')
+      expect(mockTabsCreate).toHaveBeenCalledWith({
+        url: 'https://www.google.com/search?q=test%20query',
+        index: 3,
+      })
+      expect(mockShowPageToast).not.toHaveBeenCalled()
     })
 
     describe('injected selection reader', () => {

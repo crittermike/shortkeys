@@ -146,6 +146,19 @@ function readSelectedText(): string {
   return window.getSelection()?.toString() ?? ''
 }
 
+/** Open a search for the trimmed page selection in a tab to the right, or toast when nothing is selected. */
+async function searchSelection(buildUrl: (query: string) => string): Promise<boolean> {
+  const results = await executeScript(readSelectedText)
+  const selection = String(results?.[0]?.result ?? '').trim()
+  if (!selection) {
+    await showPageToast('Select some text to search')
+    return true
+  }
+  const [tab] = await browser.tabs.query({ currentWindow: true, active: true })
+  await browser.tabs.create({ url: buildUrl(encodeURIComponent(selection)), index: tab.index + 1 })
+  return true
+}
+
 /** Check if a URL is safe to navigate to (block data: and vbscript: schemes). */
 function isSafeUrl(url: string): boolean {
   const { protocol } = new URL(url)
@@ -673,19 +686,7 @@ const actionHandlers: Record<string, ActionHandler> = {
     return true
   },
 
-  searchgoogle: async () => {
-    const results = await executeScript(readSelectedText)
-    const selection = results?.[0]?.result
-    if (selection) {
-      const query = encodeURIComponent(selection)
-      const [tab] = await browser.tabs.query({ currentWindow: true, active: true })
-      await browser.tabs.create({
-        url: `https://www.google.com/search?q=${query}`,
-        index: tab.index + 1,
-      })
-    }
-    return true
-  },
+  searchgoogle: () => searchSelection((q) => `https://www.google.com/search?q=${q}`),
 
   // -- Tab movement --
   movetableft: async () => {
@@ -1316,33 +1317,9 @@ const actionHandlers: Record<string, ActionHandler> = {
   },
 
   // -- Search providers --
-  searchyoutube: async () => {
-    const results = await executeScript(readSelectedText)
-    const selection = results?.[0]?.result
-    if (selection) {
-      const [tab] = await browser.tabs.query({ currentWindow: true, active: true })
-      await browser.tabs.create({ url: `https://www.youtube.com/results?search_query=${encodeURIComponent(selection)}`, index: tab.index + 1 })
-    }
-    return true
-  },
-  searchwikipedia: async () => {
-    const results = await executeScript(readSelectedText)
-    const selection = results?.[0]?.result
-    if (selection) {
-      const [tab] = await browser.tabs.query({ currentWindow: true, active: true })
-      await browser.tabs.create({ url: `https://en.wikipedia.org/w/index.php?search=${encodeURIComponent(selection)}`, index: tab.index + 1 })
-    }
-    return true
-  },
-  searchgithub: async () => {
-    const results = await executeScript(readSelectedText)
-    const selection = results?.[0]?.result
-    if (selection) {
-      const [tab] = await browser.tabs.query({ currentWindow: true, active: true })
-      await browser.tabs.create({ url: `https://github.com/search?q=${encodeURIComponent(selection)}&type=repositories`, index: tab.index + 1 })
-    }
-    return true
-  },
+  searchyoutube: () => searchSelection((q) => `https://www.youtube.com/results?search_query=${q}`),
+  searchwikipedia: () => searchSelection((q) => `https://en.wikipedia.org/w/index.php?search=${q}`),
+  searchgithub: () => searchSelection((q) => `https://github.com/search?q=${q}&type=repositories`),
 }
 
 actionHandlers.lastusedtab = async () => { await switchToLastUsedTab(); return true }
