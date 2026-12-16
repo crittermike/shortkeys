@@ -223,6 +223,14 @@ function showTabGroupCollapseError(result: 'saved' | 'failed'): void {
   showPageToast('Chrome could not collapse this tab group')
 }
 
+function showVideoSpeedToast(rate: unknown, successMessage?: string): void {
+  if (typeof rate !== 'number') {
+    showPageToast('No video found on this page')
+    return
+  }
+  showPageToast(successMessage ?? `✓ Speed ${Number(rate.toFixed(2))}×`)
+}
+
 // Browsers reject zoom factors outside their range: Chrome 0.25-5, Firefox 0.3-5.
 const ZOOM_MAX = 5
 
@@ -1212,18 +1220,33 @@ const actionHandlers: Record<string, ActionHandler> = {
     return true
   },
   videospeedup: async () => {
-    await executeScript(() => { const v = document.querySelector('video'); if (v) { v.playbackRate = Math.min(v.playbackRate + 0.25, 16) } })
-    showPageToast('✓ Speed up')
+    const results = await executeScript(() => {
+      const v = document.querySelector('video')
+      if (!v) return null
+      v.playbackRate = Math.min(v.playbackRate + 0.25, 16)
+      return v.playbackRate
+    })
+    showVideoSpeedToast(results?.[0]?.result)
     return true
   },
   videospeeddown: async () => {
-    await executeScript(() => { const v = document.querySelector('video'); if (v) { v.playbackRate = Math.max(v.playbackRate - 0.25, 0.25) } })
-    showPageToast('✓ Speed down')
+    const results = await executeScript(() => {
+      const v = document.querySelector('video')
+      if (!v) return null
+      v.playbackRate = Math.max(v.playbackRate - 0.25, 0.25)
+      return v.playbackRate
+    })
+    showVideoSpeedToast(results?.[0]?.result)
     return true
   },
   videospeedreset: async () => {
-    await executeScript(() => { const v = document.querySelector('video'); if (v) v.playbackRate = 1 })
-    showPageToast('✓ Speed reset to 1×')
+    const results = await executeScript(() => {
+      const v = document.querySelector('video')
+      if (!v) return null
+      v.playbackRate = 1
+      return v.playbackRate
+    })
+    showVideoSpeedToast(results?.[0]?.result, '✓ Speed reset to 1×')
     return true
   },
   videoskipforward: async () => {

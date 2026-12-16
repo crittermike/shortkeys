@@ -1948,6 +1948,30 @@ describe('handleAction', () => {
       expect(executeScript).toHaveBeenCalled()
     })
 
+    it.each([
+      ['videospeedup', 1.25, '✓ Speed 1.25×'],
+      ['videospeeddown', 0.75, '✓ Speed 0.75×'],
+      ['videospeedreset', 1, '✓ Speed reset to 1×'],
+    ])('%s shows the resulting speed', async (action, rate, toast) => {
+      const { executeScript, showPageToast } = await import('../src/utils/execute-script')
+      vi.mocked(executeScript).mockResolvedValueOnce([{ result: rate }] as any)
+      vi.mocked(showPageToast).mockClear()
+      await handleAction(action)
+      expect(showPageToast).toHaveBeenCalledWith(toast)
+    })
+
+    it.each(['videospeedup', 'videospeeddown', 'videospeedreset'])(
+      '%s says no video was found when the page has none',
+      async (action) => {
+        const { executeScript, showPageToast } = await import('../src/utils/execute-script')
+        vi.mocked(executeScript).mockResolvedValueOnce([{ result: null }] as any)
+        vi.mocked(showPageToast).mockClear()
+        await handleAction(action)
+        expect(showPageToast).toHaveBeenCalledWith('No video found on this page')
+        expect(showPageToast).toHaveBeenCalledTimes(1)
+      },
+    )
+
     it('videoskipforward calls executeScript', async () => {
       const { executeScript } = await import('../src/utils/execute-script')
       await handleAction('videoskipforward')
