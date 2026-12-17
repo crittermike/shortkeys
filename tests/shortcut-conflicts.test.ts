@@ -558,9 +558,13 @@ describe('couldSiteFiltersOverlap', () => {
       expect(couldSiteFiltersOverlap(allow('reddit.com'), block('*reddit.com*'))).toBe(false)
     })
 
-    it('compares coverage case-sensitively and without normalizing, like isAllowedSite', () => {
+    it('treats a blocklisted bare domain as covering the same domain anywhere in the URL', () => {
+      expect(couldSiteFiltersOverlap(allow('*reddit.com*'), block('reddit.com'))).toBe(false)
+    })
+
+    it('compares coverage case-sensitively and normalizes bare patterns, like isAllowedSite', () => {
       expect(couldSiteFiltersOverlap(allow('https://example.com/Foo/*'), block('https://example.com/foo/*'))).toBe(true)
-      expect(couldSiteFiltersOverlap(allow('https://example.com/*'), block('https://example.com/'))).toBe(true)
+      expect(couldSiteFiltersOverlap(allow('https://example.com/*'), block('https://example.com/'))).toBe(false)
     })
 
     it('treats a trailing wildcard right after the hostname as possibly overlapping', () => {

@@ -158,6 +158,22 @@ describe('isAllowedSite', () => {
     expect(isAllowedSite({ blacklist: true, sitesArray: ['  *github.com*'] }, url)).toBe(false)
   })
 
+  it('matches bare domains anywhere in the URL, like group filters', () => {
+    const allow = { blacklist: 'whitelist', sites: 'gmail.com' }
+    expect(isAllowedSite(allow, 'https://gmail.com/inbox')).toBe(true)
+    expect(isAllowedSite(allow, 'https://example.com')).toBe(false)
+
+    const block = { blacklist: true, sitesArray: ['github.com'] }
+    expect(isAllowedSite(block, 'https://github.com/foo')).toBe(false)
+    expect(isAllowedSite(block, 'https://example.com')).toBe(true)
+  })
+
+  it('keeps wildcard patterns anchored', () => {
+    const allow = { blacklist: 'whitelist', sitesArray: ['https://github.com/*'] }
+    expect(isAllowedSite(allow, 'https://github.com/foo')).toBe(true)
+    expect(isAllowedSite(allow, 'https://example.com/?r=https://github.com/')).toBe(false)
+  })
+
   it('handles regex patterns in sitesArray', () => {
     const key = {
       blacklist: true,

@@ -79,7 +79,8 @@ export interface KeySetting extends ActionParameters {
 
 /**
  * Determine if a shortcut is allowed on the given URL based on its
- * blacklist/whitelist configuration.
+ * blacklist/whitelist configuration. Patterns are normalized like group
+ * filters, so bare domains such as "gmail.com" match full URLs.
  */
 export function isAllowedSite(keySetting: KeySetting, url: string): boolean {
   if (!keySetting.blacklist || keySetting.blacklist === 'false') {
@@ -91,7 +92,7 @@ export function isAllowedSite(keySetting: KeySetting, url: string): boolean {
   const anyMatch = sites.some((rawSite) => {
     const site = rawSite?.trim()
     if (!site) return false
-    try { return globToRegex(site).test(url) } catch { return false /* invalid pattern never matches */ }
+    try { return globToRegex(normalizeUrlPattern(site)).test(url) } catch { return false /* invalid pattern never matches */ }
   })
   return isBlacklist ? !anyMatch : anyMatch
 }

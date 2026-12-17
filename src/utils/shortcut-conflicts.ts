@@ -1,4 +1,4 @@
-import type { KeySetting } from './url-matching'
+import { normalizeUrlPattern, type KeySetting } from './url-matching'
 
 /**
  * Browser default shortcuts that work on ALL platforms (no modifier or alt-based).
@@ -309,9 +309,9 @@ function patternsCouldOverlap(a: string, b: string): boolean {
  * only treated as covered when identical. Returns false when uncertain.
  */
 function globCovers(pattern: string, cover: string): boolean {
-  // Compare raw patterns: isAllowedSite matches them as-is and case-sensitively
-  const p = pattern
-  const c = cover
+  // Normalize like isAllowedSite does; matching is case-sensitive
+  const p = normalizeUrlPattern(pattern)
+  const c = normalizeUrlPattern(cover)
   if (p === c) return true
   if (/^\/.*\/$/.test(p) || /^\/.*\/$/.test(c)) return false
   const escape = (s: string) => s.replace(/[\\^$+?.()|{}[\]]/g, '\\$&')
