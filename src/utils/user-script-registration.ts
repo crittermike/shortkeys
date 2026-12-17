@@ -103,7 +103,7 @@ export async function syncUserScript(
         // Newline so a trailing // comment can't swallow the closing brace.
         acc += 'function() {' + code + '\n},'
         return acc
-      }, '{') + '}'
+      }, '{__proto__:null,') + '}'
 
     // Serialized via toString(); `var handlers` must stay function-scoped in the generated code.
     // It only runs after serialization, so v8 can't map its coverage back here; the eval-based
@@ -111,10 +111,11 @@ export async function syncUserScript(
     /* v8 ignore start */
     function registerHandlers() {
       document.addEventListener('shortkeys_js_run', function (e: any) {
-        if (handlers[e.detail]) {
-          // Bookmarklets expect `this` to be the window.
-          handlers[e.detail].call(window)
-        }
+        // The page controls prototypes in the MAIN world: the map has a null prototype so inherited
+        // getters can't see it, and a plain call avoids a patchable Function.prototype.call. The
+        // generated script is sloppy mode, so `this` is still the window bookmarklets expect.
+        var fn = handlers[e.detail]
+        if (typeof fn === 'function') fn()
       })
     }
     /* v8 ignore stop */

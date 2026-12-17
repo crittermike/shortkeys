@@ -195,6 +195,34 @@ describe('syncUserScript', () => {
       fire('bm-this')
       expect((window as any).__hits6).toEqual([true])
     })
+
+    it('does not leak handlers to a page that patches Function.prototype.call or Object.prototype', async () => {
+      ;(window as any).__hits7 = []
+      const seen: unknown[] = []
+      const originalCall = Function.prototype.call
+      await runGenerated(
+        [{ id: 'bm-leak', action: 'openbookmark', bookmark: 'bm' }],
+        async () => 'this.__hits7.push(this === window)',
+      )
+      Object.defineProperty(Object.prototype, '__steal', {
+        configurable: true,
+        get() { if (Object.keys(this).includes('bm-leak')) seen.push(this); return undefined },
+      })
+      // eslint-disable-next-line no-extend-native
+      Function.prototype.call = function (this: Function, ...args: unknown[]) {
+        if (String(this).includes('__hits7')) seen.push(this)
+        return Reflect.apply(this, args[0], args.slice(1))
+      } as any
+      try {
+        fire('__steal')
+        fire('bm-leak')
+      } finally {
+        Function.prototype.call = originalCall
+        delete (Object.prototype as any).__steal
+      }
+      expect(seen).toEqual([])
+      expect((window as any).__hits7).toEqual([true])
+    })
   })
 })
 
