@@ -886,8 +886,20 @@ const actionHandlers: Record<string, ActionHandler> = {
   },
 
   gototabbyindex: async (request) => {
-    if (request.matchindex) {
-      await selectTab(request.matchindex)
+    if (!request.matchindex) return true
+    const raw = String(request.matchindex).trim()
+    const index = /^\d+$/.test(raw) ? Number(raw) : NaN
+    const tabs = await browser.tabs.query({ currentWindow: true })
+    if (!(index >= 1 && index <= tabs.length)) {
+      const count = `${tabs.length} ${tabs.length === 1 ? 'tab' : 'tabs'}`
+      showPageToast(Number.isInteger(index) && index >= 1
+        ? `No tab ${index} in this window (${count})`
+        : `"${raw}" is not a valid tab number`)
+      return true
+    }
+    const target = tabs[index - 1]
+    if (tabs.length > 1 && !target.active && target.id) {
+      await browser.tabs.update(target.id, { active: true })
     }
     return true
   },
