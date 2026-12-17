@@ -2624,11 +2624,18 @@ describe('handleAction', () => {
       })).rejects.toThrow('No receiver')
     })
 
-    it('runs a javascript step with its own code via executeScript on Chrome', async () => {
-      await handleAction('macro', {
-        key: 'a', action: 'macro', macroSteps: [{ action: 'javascript', code: 'window.x = 1' }],
-      })
-      expect(executeScript).toHaveBeenCalledWith(expect.any(Function), ['window.x = 1'])
+    it('runs a Chrome javascript step through its user script handler, then later steps', async () => {
+      ;(chrome as any).userScripts = { getScripts: vi.fn().mockResolvedValue([{ id: 'shortkeys-actions' }]) }
+      try {
+        await handleAction('macro', {
+          id: 'm', key: 'a', action: 'macro',
+          macroSteps: [{ action: 'javascript', code: 'window.x = 1' }, { action: 'newtab' }],
+        })
+      } finally {
+        delete (chrome as any).userScripts
+      }
+      expect(executeScript).toHaveBeenCalledWith(expect.any(Function), ['m:0'])
+      expect(mockTabsCreate).toHaveBeenCalled()
       expect(executeFirefoxUserScript).not.toHaveBeenCalled()
     })
 
@@ -2751,20 +2758,24 @@ describe('handleAction', () => {
       expect(mockTabsCreate).toHaveBeenCalled()
     })
 
-    it('executes JS macro step code via executeScript', async () => {
+    it('shows a toast for a Chrome JS macro step when user scripts are unavailable, then runs later steps', async () => {
       const { executeScript } = await import('../src/utils/execute-script')
       vi.mocked(executeScript).mockClear()
+      mockShowPageToast.mockClear()
 
       await handleAction('macro', {
+        id: 'm',
         key: 'a',
         action: 'macro',
         macroSteps: [
           { action: 'javascript', code: 'console.log("hello")' },
+          { action: 'newtab' },
         ],
       })
 
-      expect(executeScript).toHaveBeenCalledTimes(1)
-      expect(executeScript).toHaveBeenCalledWith(expect.any(Function), ['console.log("hello")'])
+      expect(executeScript).not.toHaveBeenCalled()
+      expect(mockShowPageToast).toHaveBeenCalledWith(expect.stringContaining('Allow User Scripts'))
+      expect(mockTabsCreate).toHaveBeenCalled()
     })
 
     it('skips JS macro step with no code', async () => {
@@ -3035,13 +3046,24 @@ describe('handleAction', () => {
       expect(mockTabsUpdate).toHaveBeenCalledWith(2, { active: true })
     })
 
-    it('runs the code of a Chrome macro javascript step', async () => {
-      await handleAction('macro', {
-        key: 'a', action: 'macro',
-        macroSteps: [{ action: 'javascript', code: "document.body.dataset.ran = '1'" }],
-      })
+    it('runs a Chrome macro javascript step through the MAIN-world user script', async () => {
+      const getScripts = vi.fn().mockResolvedValue([{ id: 'shortkeys-actions' }])
+      ;(chrome as any).userScripts = { getScripts }
+      vi.stubGlobal('CustomEvent', dom.window.CustomEvent)
+      const ran: string[] = []
+      dom.window.document.addEventListener('shortkeys_js_run', (e: any) => ran.push(e.detail))
+      try {
+        await handleAction('macro', {
+          id: 'm', key: 'a', action: 'macro',
+          macroSteps: [{ action: 'javascript', code: "document.body.dataset.ran = '1'" }],
+        })
+      } finally {
+        delete (chrome as any).userScripts
+      }
 
-      expect(dom.window.document.body.dataset.ran).toBe('1')
+      expect(getScripts).toHaveBeenCalledWith({ ids: ['shortkeys-actions'] })
+      expect(ran).toEqual(['m:0'])
+      expect(dom.window.document.body.dataset.ran).toBeUndefined()
       expect(executeFirefoxUserScript).not.toHaveBeenCalled()
     })
   })

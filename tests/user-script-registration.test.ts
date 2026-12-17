@@ -46,6 +46,23 @@ describe('syncUserScript', () => {
     expect(api.register).not.toHaveBeenCalled()
   })
 
+  it('registers macro JavaScript steps under <shortcutId>:<stepIndex>', async () => {
+    const api = mockApi([])
+    await syncUserScript(api, [{
+      id: 'm', action: 'macro',
+      macroSteps: [{ action: 'scrolldown' }, { action: 'javascript', code: 'window.__step = 1' }],
+    }])
+    const code = api.register.mock.calls[0][0][0].js[0].code
+    expect(code).toContain('"m:1":function() {window.__step = 1}')
+    expect(code).not.toContain('"m:0"')
+  })
+
+  it('unregisters the script when the only macro with JavaScript is deleted', async () => {
+    const api = mockApi([{ id: USER_SCRIPT_ID }])
+    await syncUserScript(api, [{ id: 'm', action: 'macro', macroSteps: [{ action: 'scrolldown' }] }])
+    expect(api.unregister).toHaveBeenCalledWith({ ids: [USER_SCRIPT_ID] })
+  })
+
   it('swallows userScripts API errors', async () => {
     const api = mockApi([])
     api.getScripts.mockRejectedValue(new Error('not allowed'))
@@ -77,6 +94,16 @@ describe('syncUserScript', () => {
       await runGenerated([{ id: 'known', action: 'javascript', code: 'window.__hits2.push("known")' }])
       expect(() => fire('unknown')).not.toThrow()
       expect((window as any).__hits2).toEqual([])
+    })
+
+    it('runs a macro step by its <shortcutId>:<stepIndex> handler id', async () => {
+      ;(window as any).__hits4 = []
+      await runGenerated([
+        { id: 'js', action: 'javascript', code: 'window.__hits4.push("js")' },
+        { id: 'mac', action: 'macro', macroSteps: [{ action: 'javascript', code: 'window.__hits4.push("step0")' }] },
+      ])
+      fire('mac:0')
+      expect((window as any).__hits4).toEqual(['step0'])
     })
 
     it('runs only the shortcut whose id matches', async () => {
