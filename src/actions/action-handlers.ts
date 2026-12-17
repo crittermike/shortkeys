@@ -4,6 +4,7 @@ import { IS_FIREFOX, getActionDataTypes, hasFirefoxDataConsent } from '../utils/
 import { executeFirefoxUserScript, getFirefoxScriptCode } from '../utils/firefox-user-scripts'
 import type { KeySetting } from '../utils/url-matching'
 import { copyActionParameters } from '../utils/action-parameters'
+import { macroStepScriptId } from '../utils/bookmarklet'
 import type { Browser } from 'wxt/browser'
 import { switchToLastUsedTab } from './last-used-tab'
 import captureScreenshot from './capture-screenshot'
@@ -161,6 +162,15 @@ function readSelectedText(): string {
     }
   }
   return window.getSelection()?.toString() ?? ''
+}
+
+/** Whether Chrome's userScripts API is usable (it throws or is missing until "Allow User Scripts" is on). */
+function hasUserScriptsApi(): boolean {
+  try {
+    return typeof (globalThis as any).chrome?.userScripts?.register === 'function'
+  } catch {
+    return false
+  }
 }
 
 /** Find the most recent bookmark with a URL titled exactly `title`, or toast when none matches. */
@@ -1222,18 +1232,15 @@ const actionHandlers: Record<string, ActionHandler> = {
           await executeFirefoxUserScript(tab.id, request)
           return true
         }
-        // Use try/catch for decodeURIComponent — bare % signs cause URIError (#628)
-        const body = openNode.url.slice(openNode.url.indexOf(':') + 1)
-        let code: string
-        try {
-          code = decodeURIComponent(body)
-        } catch {
-          code = body
+        // The MAIN-world user script registers each bookmarklet under its shortcut id (see syncUserScript).
+        if (!request.id || !hasUserScriptsApi()) {
+          await showPageToast('Allow User Scripts for Shortkeys in your extension settings to run bookmarklets')
+          return true
         }
         await executeScript(
-          (code: string) =>
-            document.dispatchEvent(new CustomEvent('shortkeys_js_run', { detail: code })),
-          [code],
+          (id: string) =>
+            document.dispatchEvent(new CustomEvent('shortkeys_js_run', { detail: id })),
+          [request.id],
         )
       } else if (isSafeUrl(openNode.url)) {
         await browser.tabs.update(undefined as any, { url: openNode.url })
@@ -1450,6 +1457,7 @@ actionHandlers.macro = async (request) => {
   for (const [stepIndex, step] of capped.entries()) {
     if (!step.action || step.action === 'macro') continue
     const stepRequest: KeySetting = { key: request.key, action: step.action, ...copyActionParameters(step.action, step) }
+    if (!IS_FIREFOX && step.action === 'openbookmark' && request.id) stepRequest.id = macroStepScriptId(request.id, stepIndex)
     if (step.delay && step.delay > 0) {
       await new Promise((resolve) => setTimeout(resolve, step.delay))
     }

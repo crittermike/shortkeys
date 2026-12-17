@@ -47,6 +47,14 @@ export default defineBackground(() => {
     await syncUserScript(chrome.userScripts, JSON.parse(raw || '[]'))
   }
 
+  // Bookmarklet code lives in the bookmark, so re-register when a bookmark's title or URL changes.
+  if (!IS_FIREFOX && chrome.bookmarks) {
+    const resync = () => { void registerUserScript() }
+    chrome.bookmarks.onCreated.addListener(resync)
+    chrome.bookmarks.onChanged.addListener(resync)
+    chrome.bookmarks.onRemoved.addListener(resync)
+  }
+
   onKeysChanged(() => {
     registerUserScript()
     // Notify all tabs to re-fetch their shortcuts
