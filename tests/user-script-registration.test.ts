@@ -88,6 +88,18 @@ describe('syncUserScript', () => {
     expect(code).not.toContain('\\"site\\"')
   })
 
+  it('skips macro Open bookmark steps that are not bookmarklets', async () => {
+    const api = mockApi([])
+    const resolve = vi.fn(async (title?: string) => (title === 'bm' ? 'window.__bm = 1' : ''))
+    await syncUserScript(api, [{
+      id: 'mac', action: 'macro',
+      macroSteps: [{ action: 'openbookmark', bookmark: 'regular' }, { action: 'openbookmark', bookmark: 'bm' }],
+    }], resolve)
+    const code = sources(api).join('\n')
+    expect(code).not.toContain('"[\\"mac\\",0]"')
+    expect(code).toContain('"[\\"mac\\",1]", () => {window.__bm = 1\n}')
+  })
+
   it('unregisters when no shortcut points to a bookmarklet', async () => {
     const api = mockApi([{ id: USER_SCRIPT_ID }])
     await syncUserScript(api, [{ id: 'site', action: 'openbookmark', bookmark: 'regular' }], async () => '')
