@@ -129,14 +129,10 @@ async function selectTab(direction: string): Promise<void> {
   }
 }
 
-/**
- * Injected into the page: returns the selected text, including a selection inside a text
- * input or textarea, which window.getSelection() does not report. Must stay self-contained.
- */
-type TabPosition = { windowId?: number, index?: number }
+type TabPosition = { windowId: number, index: number }
 
 function compareTabPosition(a: TabPosition, b: TabPosition): number {
-  return (a.windowId ?? 0) - (b.windowId ?? 0) || (a.index ?? 0) - (b.index ?? 0)
+  return a.windowId - b.windowId || a.index - b.index
 }
 
 function sortTabsByPosition<T extends TabPosition>(tabs: T[]): T[] {
@@ -154,6 +150,10 @@ async function activateNextMatchingTab(tabs: Browser.tabs.Tab[]): Promise<void> 
   await browser.windows.update(target.windowId!, { focused: true })
 }
 
+/**
+ * Injected into the page: returns the selected text, including a selection inside a text
+ * input or textarea, which window.getSelection() does not report. Must stay self-contained.
+ */
 function readSelectedText(): string {
   const el = window.document.activeElement as HTMLInputElement | HTMLTextAreaElement | null
   if (el && (el.tagName === 'TEXTAREA' || (el.tagName === 'INPUT' && (el as HTMLInputElement).type !== 'password'))) {

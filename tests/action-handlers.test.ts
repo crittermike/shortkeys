@@ -1511,6 +1511,13 @@ describe('handleAction', () => {
       expect(mockTabsUpdate).toHaveBeenCalledWith(11, { active: true })
     })
 
+    it('goes to the first match when there is no active tab', async () => {
+      mockTabsQuery.mockResolvedValueOnce([c, b, a]).mockResolvedValueOnce([])
+      await handleAction(action, params as any)
+      expect(mockTabsUpdate).toHaveBeenCalledWith(11, { active: true })
+      expect(mockWindowsUpdate).toHaveBeenCalledWith(1, { focused: true })
+    })
+
     it('changes nothing when the only match is already active', async () => {
       mockTabsQuery.mockResolvedValueOnce([a]).mockResolvedValueOnce([a])
       await handleAction(action, params as any)
