@@ -2,14 +2,17 @@ import { executeScript, showPageToast } from '../utils/execute-script'
 import { JS_SNIPPETS } from '../utils/js-snippets'
 import { IS_FIREFOX, getActionDataTypes, hasFirefoxDataConsent } from '../utils/firefox-consent'
 import { executeFirefoxUserScript, getFirefoxScriptCode } from '../utils/firefox-user-scripts'
-import { USER_SCRIPT_ID, macroStepHandlerId } from '../utils/user-script-registration'
+import { USER_SCRIPT_ID } from '../utils/user-script-registration'
+import { macroStepHandlerId, shortcutHandlerId } from '../utils/user-script-handler-id'
 import type { KeySetting } from '../utils/url-matching'
 import { copyActionParameters } from '../utils/action-parameters'
 import type { Browser } from 'wxt/browser'
 import { switchToLastUsedTab } from './last-used-tab'
 import captureScreenshot from './capture-screenshot'
 
-type ActionHandler = (request: KeySetting) => Promise<boolean> | boolean
+/** A request may carry the user-script handler ID to run, for a macro step's bookmarklet. */
+type ActionRequest = KeySetting & { handlerId?: string }
+type ActionHandler = (request: ActionRequest) => Promise<boolean> | boolean
 
 /** Actions handled in the content script, not the background action registry. */
 const CONTENT_SCRIPT_ACTIONS = ['javascript', 'showcheatsheet', 'toggledarkmode', 'trigger', 'editurl', 'linkhints', 'linkhintsnew']
@@ -162,6 +165,15 @@ function readSelectedText(): string {
     }
   }
   return window.getSelection()?.toString() ?? ''
+}
+
+/** Whether Chrome's userScripts API is usable (it throws or is missing until "Allow User Scripts" is on). */
+function hasUserScriptsApi(): boolean {
+  try {
+    return typeof (globalThis as any).chrome?.userScripts?.register === 'function'
+  } catch {
+    return false
+  }
 }
 
 /** Find the most recent bookmark with a URL titled exactly `title`, or toast when none matches. */
@@ -1223,18 +1235,19 @@ const actionHandlers: Record<string, ActionHandler> = {
           await executeFirefoxUserScript(tab.id, request)
           return true
         }
-        // Use try/catch for decodeURIComponent — bare % signs cause URIError (#628)
-        const body = openNode.url.slice(openNode.url.indexOf(':') + 1)
-        let code: string
-        try {
-          code = decodeURIComponent(body)
-        } catch {
-          code = body
+        // The MAIN-world user script registers each bookmarklet under its handler id (see syncUserScript).
+        if (!request.handlerId && !request.id) {
+          await showPageToast('Save this shortcut before running its bookmarklet')
+          return true
+        }
+        if (!hasUserScriptsApi()) {
+          await showPageToast('Allow User Scripts in the Shortkeys extension details to run bookmarklets, then save your shortcuts again and reload the page.')
+          return true
         }
         await executeScript(
-          (code: string) =>
-            document.dispatchEvent(new CustomEvent('shortkeys_js_run', { detail: code })),
-          [code],
+          (id: string) =>
+            document.dispatchEvent(new CustomEvent('shortkeys_js_run', { detail: id })),
+          [request.handlerId ?? shortcutHandlerId(request.id)],
         )
       } else if (isSafeUrl(openNode.url)) {
         await browser.tabs.update(undefined as any, { url: openNode.url })
@@ -1462,7 +1475,8 @@ actionHandlers.macro = async (request) => {
   const capped = steps.slice(0, MAX_MACRO_STEPS)
   for (const [stepIndex, step] of capped.entries()) {
     if (!step.action || step.action === 'macro') continue
-    const stepRequest: KeySetting = { key: request.key, action: step.action, ...copyActionParameters(step.action, step) }
+    const stepRequest: ActionRequest = { key: request.key, action: step.action, ...copyActionParameters(step.action, step) }
+    if (!IS_FIREFOX && step.action === 'openbookmark' && request.id) stepRequest.handlerId = macroStepHandlerId(request.id, stepIndex)
     if (step.delay && step.delay > 0) {
       await new Promise((resolve) => setTimeout(resolve, step.delay))
     }

@@ -1212,32 +1212,75 @@ describe('handleAction', () => {
       expect(mockShowPageToast).toHaveBeenCalledWith('✓ 2 bookmarks removed')
     })
 
-    it.each([
-      ['javascript:document.title%20%3D%20%22Done%22', 'document.title = "Done"'],
-      [' \tJaVaScRiPt:document.title = "100%"', 'document.title = "100%"'],
-      ['java\nscript:document.title = "Done"', 'document.title = "Done"'],
-    ])('executes the bookmarklet body from %j without navigating', async (url, code) => {
-      mockBookmarksSearch.mockResolvedValue([{ title: 'Script', url }])
+    describe('bookmarklets on Chromium', () => {
+      beforeEach(() => {
+        // @ts-ignore
+        globalThis.chrome.userScripts = { register: vi.fn() }
+      })
+      afterEach(() => {
+        // @ts-ignore
+        delete globalThis.chrome.userScripts
+      })
 
-      await handleAction('openbookmark', { key: 'a', action: 'openbookmark', bookmark: 'Script' })
+      it.each([
+        'javascript:document.title%20%3D%20%22Done%22',
+        ' \tJaVaScRiPt:document.title = "100%"',
+        'java\nscript:document.title = "Done"',
+      ])('runs the bookmarklet registered under the shortcut id for %j without navigating', async (url) => {
+        mockBookmarksSearch.mockResolvedValue([{ title: 'Script', url }])
 
-      expect(executeScript).toHaveBeenCalledWith(expect.any(Function), [code])
-      expect(mockTabsUpdate).not.toHaveBeenCalled()
-      expect(mockTabsCreate).not.toHaveBeenCalled()
+        await handleAction('openbookmark', { key: 'a', id: 'bm-shortcut', action: 'openbookmark', bookmark: 'Script' })
 
-      const [fn, args] = vi.mocked(executeScript).mock.calls[0]
-      const fakeDocument = new EventTarget()
-      const dispatched: Event[] = []
-      fakeDocument.addEventListener('shortkeys_js_run', (e) => dispatched.push(e))
-      vi.stubGlobal('document', fakeDocument)
-      try {
-        ;(fn as (code: string) => void)(...(args as [string]))
-      } finally {
-        vi.unstubAllGlobals()
-      }
-      expect(dispatched).toHaveLength(1)
-      expect(dispatched[0]).toBeInstanceOf(CustomEvent)
-      expect((dispatched[0] as CustomEvent).detail).toBe(code)
+        expect(executeScript).toHaveBeenCalledWith(expect.any(Function), ['["bm-shortcut"]'])
+        expect(mockTabsUpdate).not.toHaveBeenCalled()
+        expect(mockTabsCreate).not.toHaveBeenCalled()
+        expect(mockShowPageToast).not.toHaveBeenCalled()
+
+        const [fn, args] = vi.mocked(executeScript).mock.calls[0]
+        const fakeDocument = new EventTarget()
+        const dispatched: Event[] = []
+        fakeDocument.addEventListener('shortkeys_js_run', (e) => dispatched.push(e))
+        vi.stubGlobal('document', fakeDocument)
+        try {
+          ;(fn as (id: string) => void)(...(args as [string]))
+        } finally {
+          vi.unstubAllGlobals()
+        }
+        expect(dispatched).toHaveLength(1)
+        expect((dispatched[0] as CustomEvent).detail).toBe('["bm-shortcut"]')
+      })
+
+      it('explains why a bookmarklet cannot run when user scripts are not allowed', async () => {
+        // @ts-ignore
+        delete globalThis.chrome.userScripts
+        mockBookmarksSearch.mockResolvedValue([{ title: 'Script', url: 'javascript:void 0' }])
+
+        await handleAction('openbookmark', { key: 'a', id: 'bm-shortcut', action: 'openbookmark', bookmark: 'Script' })
+
+        expect(executeScript).not.toHaveBeenCalled()
+        expect(mockShowPageToast).toHaveBeenCalledWith(expect.stringContaining('Allow User Scripts'))
+      })
+
+      it('asks to save the shortcut when a bookmarklet runs without a shortcut id', async () => {
+        mockBookmarksSearch.mockResolvedValue([{ title: 'Script', url: 'javascript:void 0' }])
+
+        await handleAction('openbookmark', { key: 'a', action: 'openbookmark', bookmark: 'Script' })
+
+        expect(executeScript).not.toHaveBeenCalled()
+        expect(mockShowPageToast).toHaveBeenCalledWith(expect.stringContaining('Save this shortcut'))
+        expect(mockShowPageToast).not.toHaveBeenCalledWith(expect.stringContaining('Allow User Scripts'))
+      })
+
+      it('dispatches a macro bookmarklet step under its step id', async () => {
+        mockBookmarksSearch.mockResolvedValue([{ title: 'Script', url: 'javascript:void 0' }])
+
+        await handleAction('macro', {
+          key: 'a', id: 'parent', action: 'macro',
+          macroSteps: [{ action: 'newtab' }, { action: 'openbookmark', bookmark: 'Script' }],
+        })
+
+        expect(executeScript).toHaveBeenCalledWith(expect.any(Function), ['["parent",1]'])
+      })
     })
 
     describe.each([
@@ -2634,7 +2677,7 @@ describe('handleAction', () => {
       } finally {
         delete (chrome as any).userScripts
       }
-      expect(executeScript).toHaveBeenCalledWith(expect.any(Function), ['m:0'])
+      expect(executeScript).toHaveBeenCalledWith(expect.any(Function), ['["m",0]'])
       expect(mockTabsCreate).toHaveBeenCalled()
       expect(executeFirefoxUserScript).not.toHaveBeenCalled()
     })
@@ -3062,7 +3105,7 @@ describe('handleAction', () => {
       }
 
       expect(getScripts).toHaveBeenCalledWith({ ids: ['shortkeys-actions'] })
-      expect(ran).toEqual(['m:0'])
+      expect(ran).toEqual(['["m",0]'])
       expect(dom.window.document.body.dataset.ran).toBeUndefined()
       expect(executeFirefoxUserScript).not.toHaveBeenCalled()
     })

@@ -1,19 +1,11 @@
 import type { ActionParameters, KeySetting } from './url-matching'
 import { loadGroupSettings, loadKeys, loadUserScriptApprovals, updateUserScriptApproval } from './storage'
+import { getBookmarkletCode } from './bookmarklet'
 
 export async function getFirefoxScriptCode(action: string, parameters: ActionParameters): Promise<string> {
   if (action === 'javascript') return parameters.code || ''
-  if (action !== 'openbookmark' || !parameters.bookmark) return ''
-  const nodes = await browser.bookmarks.search({ title: parameters.bookmark })
-  const url = nodes.reverse().find(node => node.url && node.title === parameters.bookmark)?.url
-  if (!url) return ''
-  if (new URL(url).protocol !== 'javascript:') return ''
-  const code = url.slice(url.indexOf(':') + 1)
-  try {
-    return decodeURIComponent(code)
-  } catch {
-    return code
-  }
+  if (action !== 'openbookmark') return ''
+  return getBookmarkletCode(parameters.bookmark)
 }
 
 export async function hasCustomScripts(shortcut: KeySetting): Promise<boolean> {
