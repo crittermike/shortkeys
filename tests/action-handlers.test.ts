@@ -1487,6 +1487,20 @@ describe('handleAction', () => {
       expect(mockTabsCreate).toHaveBeenCalledWith({ url: 'https://new.com' })
     })
 
+    it('shows a toast and opens nothing when URL not found and no openurl is set', async () => {
+      mockTabsQuery.mockResolvedValueOnce([])
+      await expect(handleAction('gototab', { matchurl: '*notfound*' } as any)).resolves.toBe(true)
+      expect(mockTabsCreate).not.toHaveBeenCalled()
+      expect(mockShowPageToast).toHaveBeenCalledWith('No tab URL matches "*notfound*"')
+    })
+
+    it('treats a blank openurl as unset when URL not found', async () => {
+      mockTabsQuery.mockResolvedValueOnce([])
+      await handleAction('gototab', { matchurl: '*notfound*', openurl: '   ' } as any)
+      expect(mockTabsCreate).not.toHaveBeenCalled()
+      expect(mockShowPageToast).toHaveBeenCalledWith('No tab URL matches "*notfound*"')
+    })
+
     it('trims whitespace around matchurl before querying', async () => {
       mockTabsQuery.mockResolvedValueOnce([{ id: 5, windowId: 1 }])
       await handleAction('gototab', { matchurl: ' *://mail.google.com/* ', openurl: 'https://mail.google.com' } as any)
