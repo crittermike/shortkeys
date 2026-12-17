@@ -2085,11 +2085,17 @@ describe('handleAction', () => {
           },
         )
 
-        it('opens nothing when the clipboard is empty', async () => {
-          vi.mocked(executeScript).mockResolvedValueOnce([{ result: '   ' }] as any)
-          await handleAction(action)
+        it.each([
+          ['whitespace', [{ result: '   ' }]],
+          ['an empty string', [{ result: '' }]],
+          ['no result', [{}]],
+          ['an empty result list', []],
+          ['undefined', undefined],
+        ])('shows a toast and opens nothing when the clipboard read gives %s (#1499)', async (_label, results) => {
+          vi.mocked(executeScript).mockResolvedValueOnce(results as any)
+          expect(await handleAction(action)).toBe(true)
           expect(opener).not.toHaveBeenCalled()
-          expect(mockShowPageToast).not.toHaveBeenCalled()
+          expect(mockShowPageToast).toHaveBeenCalledWith('Clipboard is empty')
         })
 
         it('injects a reader that resolves to the clipboard text', async () => {

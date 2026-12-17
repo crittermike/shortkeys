@@ -698,11 +698,13 @@ const actionHandlers: Record<string, ActionHandler> = {
     }
     const results = await executeScript(() => navigator.clipboard.readText())
     const url = results?.[0]?.result?.trim()
-    if (url) {
-      const fullUrl = clipboardTextToUrl(url)
-      if (fullUrl) await browser.tabs.update(undefined as any, { url: fullUrl })
-      else showPageToast('Clipboard text is not a URL that can be opened')
+    if (!url) {
+      showPageToast('Clipboard is empty')
+      return true
     }
+    const fullUrl = clipboardTextToUrl(url)
+    if (fullUrl) await browser.tabs.update(undefined as any, { url: fullUrl })
+    else showPageToast('Clipboard text is not a URL that can be opened')
     return true
   },
 
@@ -714,11 +716,13 @@ const actionHandlers: Record<string, ActionHandler> = {
     }
     const results = await executeScript(() => navigator.clipboard.readText())
     const url = results?.[0]?.result?.trim()
-    if (url) {
-      const fullUrl = clipboardTextToUrl(url)
-      if (fullUrl) await browser.tabs.create({ url: fullUrl })
-      else showPageToast('Clipboard text is not a URL that can be opened')
+    if (!url) {
+      showPageToast('Clipboard is empty')
+      return true
     }
+    const fullUrl = clipboardTextToUrl(url)
+    if (fullUrl) await browser.tabs.create({ url: fullUrl })
+    else showPageToast('Clipboard text is not a URL that can be opened')
     return true
   },
 
