@@ -1218,13 +1218,22 @@ const actionHandlers: Record<string, ActionHandler> = {
     const openNode = await findBookmark(request.bookmark)
     if (openNode?.url && isSafeUrl(openNode.url)) {
       const createdTab = await browser.tabs.create({ url: openNode.url, active: false })
+      const cleanup = () => {
+        browser.tabs.onUpdated.removeListener(closeListener)
+        browser.tabs.onRemoved.removeListener(removedListener)
+      }
       const closeListener = (tabId: number, changeInfo: Browser.tabs.OnUpdatedInfo) => {
         if (tabId === createdTab.id && changeInfo.status === 'complete') {
+          cleanup()
           browser.tabs.remove(createdTab.id!)
-          browser.tabs.onUpdated.removeListener(closeListener)
         }
       }
+      // If the tab is closed before it finishes loading, stop listening for it.
+      const removedListener = (tabId: number) => {
+        if (tabId === createdTab.id) cleanup()
+      }
       browser.tabs.onUpdated.addListener(closeListener)
+      browser.tabs.onRemoved.addListener(removedListener)
     }
     return true
   },
