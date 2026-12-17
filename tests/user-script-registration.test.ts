@@ -2,6 +2,10 @@
 import { describe, it, expect, vi } from 'vitest'
 import { serialize, syncUserScript, USER_SCRIPT_ID } from '../src/utils/user-script-registration'
 
+function sources(api: any): string[] {
+  return api.register.mock.calls[0][0][0].js.map((js: { code: string }) => js.code)
+}
+
 function mockApi(existing: { id: string }[]) {
   return {
     getScripts: vi.fn().mockResolvedValue(existing),
@@ -52,9 +56,9 @@ describe('syncUserScript', () => {
       id: 'm', action: 'macro',
       macroSteps: [{ action: 'scrolldown' }, { action: 'javascript', code: 'window.__step = 1' }],
     }])
-    const code = api.register.mock.calls[0][0][0].js[0].code
-    expect(code).toContain('"m:1":function() {window.__step = 1\n}')
-    expect(code).not.toContain('"m:0"')
+    const code = sources(api)
+    expect(code).toHaveLength(1)
+    expect(code[0]).toContain('"m:1", () => {window.__step = 1\n}')
   })
 
   it('unregisters the script when the only macro with JavaScript is deleted', async () => {
@@ -77,9 +81,9 @@ describe('syncUserScript', () => {
       { id: 'site', action: 'openbookmark', bookmark: 'regular' },
       { id: 'mac', action: 'macro', macroSteps: [{ action: 'newtab' }, { action: 'openbookmark', bookmark: 'bm' }] },
     ], resolve)
-    const code = api.register.mock.calls[0][0][0].js[0].code
-    expect(code).toContain('"open":function() {window.__bm = 1\n}')
-    expect(code).toContain('"mac#1":function() {window.__bm = 1\n}')
+    const code = sources(api).join('\n')
+    expect(code).toContain('"open", () => {window.__bm = 1\n}')
+    expect(code).toContain('"mac#1", () => {window.__bm = 1\n}')
     expect(code).not.toContain('"site"')
   })
 
@@ -94,17 +98,19 @@ describe('syncUserScript', () => {
     await syncUserScript(api, [jsKey, { id: 'open', action: 'openbookmark', bookmark: 'bm' }], async () => {
       throw new Error('bookmarks unavailable')
     })
-    expect(api.register.mock.calls[0][0][0].js[0].code).toContain('window.__ran = true')
+    expect(sources(api).join('\n')).toContain('window.__ran = true')
   })
 
   it.each([
     ['a syntax error', 'window.__bad = ('],
     ['a body that escapes its function', "},auto:(window.__escaped = 1),tail:function(){"],
     ['a body that adds top-level statements', '}; window.__escaped = 1; function g(){'],
+    ['an HTML open comment hiding its escape', 'var y=0; y <!-- /*\n}),auto:(window.__escaped=1),tail:(function(){\n--> */ y'],
+    ['an HTML close comment hiding its escape', 'var y=0; y /*\n*/--> /*\n}); window.__escaped=1; (function(){ /*\n*/ 1'],
   ])('skips a bookmarklet with %s and keeps the other handlers', async (_label, body) => {
     const api = mockApi([])
     await syncUserScript(api, [jsKey, { id: 'open', action: 'openbookmark', bookmark: 'bm' }], async () => body)
-    const code = api.register.mock.calls[0][0][0].js[0].code
+    const code = sources(api).join('\n')
     expect(code).toContain('window.__ran = true')
     expect(code).not.toContain('"open"')
   })
@@ -119,9 +125,15 @@ describe('syncUserScript', () => {
     async function runGenerated(keys: any[], resolve?: (title?: string) => Promise<string>) {
       const api = mockApi([])
       await syncUserScript(api, keys, resolve)
-      const [scripts] = api.register.mock.calls[0]
-      // Indirect eval runs the code in global scope, like a MAIN-world user script.
-      ;(0, eval)(scripts[0].js[0].code)
+      // Each source is its own classic script; indirect eval runs it in global scope, like a
+      // MAIN-world user script, and a source that fails to compile doesn't stop the others.
+      for (const code of sources(api)) {
+        try {
+          ;(0, eval)(code)
+        } catch (e) {
+          if (!(e instanceof SyntaxError)) throw e
+        }
+      }
     }
 
     function fire(id: string) {
@@ -194,6 +206,43 @@ describe('syncUserScript', () => {
       )
       fire('bm-this')
       expect((window as any).__hits6).toEqual([true])
+    })
+
+    it('runs a "use strict" bookmarklet with the window as `this`', async () => {
+      ;(window as any).__hits8 = []
+      await runGenerated(
+        [{ id: 'bm-strict', action: 'openbookmark', bookmark: 'bm' }],
+        async () => '"use strict";this.__hits8.push(this === window)',
+      )
+      fire('bm-strict')
+      expect((window as any).__hits8).toEqual([true])
+    })
+
+    it('keeps other handlers working when one body has an early error', async () => {
+      ;(window as any).__hits9 = []
+      await runGenerated(
+        [
+          { id: 'bad', action: 'openbookmark', bookmark: 'bm' },
+          { id: 'bad-js', action: 'javascript', code: 'let a = 1; let a = 2' },
+          { id: 'good', action: 'javascript', code: 'window.__hits9.push("good")' },
+        ],
+        async () => 'let x; let x;',
+      )
+      fire('bad')
+      fire('bad-js')
+      fire('good')
+      expect((window as any).__hits9).toEqual(['good'])
+    })
+
+    it('runs a shortcut whose id is __proto__', async () => {
+      ;(window as any).__hits10 = []
+      await runGenerated([
+        { id: '__proto__', action: 'javascript', code: 'window.__hits10.push("proto")' },
+        { id: 'other', action: 'javascript', code: 'window.__hits10.push("other")' },
+      ])
+      fire('__proto__')
+      fire('other')
+      expect((window as any).__hits10).toEqual(['proto', 'other'])
     })
 
     it('does not leak handlers to a page that patches Function.prototype.call or Object.prototype', async () => {

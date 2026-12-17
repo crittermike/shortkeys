@@ -1,8 +1,6 @@
 import { getBookmarkletCode, macroStepScriptId } from './bookmarklet'
 import { isValidFunctionBody } from './function-body-syntax'
 
-declare var handlers: Record<string, () => void>
-
 export const USER_SCRIPT_ID = 'shortkeys-actions'
 
 type UserScriptsApi = Pick<typeof chrome.userScripts, 'getScripts' | 'register' | 'update' | 'unregister'>
@@ -50,8 +48,8 @@ async function collectHandlers(
   resolve: (title: string | undefined) => Promise<string>,
 ): Promise<[string, string][]> {
   // One bad bookmark lookup shouldn't drop every other handler. Bookmarklet bodies are spliced into
-  // the shared script, so skip any that don't parse on their own: they would break every handler
-  // or run code when the page loads instead of when the shortcut is pressed.
+  // a wrapper function, so skip any that don't parse as one function body: they would run code
+  // when the page loads instead of when the shortcut is pressed.
   const resolveBookmarklet = async (title: string | undefined) => {
     const code = await resolve(title).catch(() => '')
     return code && isValidFunctionBody(code) ? code : ''
@@ -97,35 +95,32 @@ export async function syncUserScript(
       return
     }
 
-    const handlersObj =
-      jsActions.reduce((acc: string, [id, code]) => {
-        acc += JSON.stringify(id) + ':'
-        // Newline so a trailing // comment can't swallow the closing brace.
-        acc += 'function() {' + code + '\n},'
-        return acc
-      }, '{__proto__:null,') + '}'
-
-    // Serialized via toString(); `var handlers` must stay function-scoped in the generated code.
-    // It only runs after serialization, so v8 can't map its coverage back here; the eval-based
-    // tests in tests/user-script-registration.test.ts cover it.
+    // Serialized via toString(); it only runs after serialization, so v8 can't map its coverage
+    // back here. The eval-based tests in tests/user-script-registration.test.ts cover it.
     /* v8 ignore start */
-    function registerHandlers() {
+    function listen(id: string, run: () => void) {
+      // The page controls prototypes in the MAIN world, so compare ids directly instead of looking
+      // them up in a map, and call `run` plainly instead of through a patchable Function.prototype.call.
       document.addEventListener('shortkeys_js_run', function (e: any) {
-        // The page controls prototypes in the MAIN world: the map has a null prototype so inherited
-        // getters can't see it, and a plain call avoids a patchable Function.prototype.call. The
-        // generated script is sloppy mode, so `this` is still the window bookmarklets expect.
-        var fn = handlers[e.detail]
-        if (typeof fn === 'function') fn()
+        if (e.detail === id) run()
       })
     }
     /* v8 ignore stop */
+
+    // One source per handler: each is compiled as its own script, so a body the browser rejects
+    // (for example duplicate `let` declarations) only disables its own shortcut. The arrow function
+    // takes `this` from the sloppy-mode wrapper, so even a "use strict" body sees the window.
+    const js = jsActions.map(([id, code]) => ({
+      // Newline so a trailing // comment can't swallow the closing brace.
+      code: `(function(){(${listen.toString()})(${JSON.stringify(id)}, () => {${code}\n});})();`,
+    }))
 
     const scripts = [
       {
         id: USER_SCRIPT_ID,
         matches: ['*://*/*', 'file:///*'] as string[],
         world: 'MAIN' as const,
-        js: [{ code: `(function(){var handlers = ${handlersObj};\n(${registerHandlers.toString()})();})();` }],
+        js,
       },
     ]
 

@@ -149,11 +149,14 @@ test('Open bookmark runs a bookmarklet in the page and still opens regular bookm
 
   const worker = await serviceWorker(context)
   await worker.evaluate(async (siteUrl) => {
+    // Passes the service worker's parse check but has an early error the browser rejects.
+    await chrome.bookmarks.create({ title: 'broken', url: 'javascript:let x; let x;' })
     await chrome.bookmarks.create({ title: 'bm', url: "javascript:document.body.dataset.ran='1';void 0" })
     await chrome.bookmarks.create({ title: 'site', url: siteUrl })
   }, server.url('/b'))
   await seedChrome(context, [
     CONTROL,
+    { id: 'broken', key: 'x', action: 'openbookmark', bookmark: 'broken' },
     { id: 'bookmarklet', key: 'b', action: 'openbookmark', bookmark: 'bm' },
     { id: 'regular', key: 'r', action: 'openbookmark', bookmark: 'site' },
   ])
