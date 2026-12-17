@@ -114,6 +114,9 @@ describe('syncUserScript', () => {
     ['yield hiding an HTML open comment in a regex', 'yield\n/<!--/;y=`\n1}),window.__escaped=1,(function(){\n//`'],
     ['await hiding an HTML open comment in a regex', 'await\n/<!--/;y=`\n1}),window.__escaped=1,(function(){\n//`'],
     ['yield hiding a template that holds its escape', 'yield\n/`/;y=`\n1}),window.__escaped=1,(function(){\n//`'],
+    ['yield in a generator method\'s computed name', '({ *[(yield\n/`/,y=`\n)](){}});1}),window.__escaped=1,(function(){\n//`)](){}});'],
+    ['await in an async method\'s computed name', '({ async [(await\n/`/,y=`\n)](){}});1}),window.__escaped=1,(function(){\n//`)](){}});'],
+    ['a block-bodied arrow before a regex', 'a = () => {}\n/`/; }); window.__escaped=1; (() => { //`'],
   ])('skips a bookmarklet with %s and keeps the other handlers', async (_label, body) => {
     const api = mockApi([])
     await syncUserScript(api, [jsKey, { id: 'open', action: 'openbookmark', bookmark: 'bm' }], async () => body)
@@ -129,10 +132,10 @@ describe('syncUserScript', () => {
   })
 
   it.each([
-    ['a string', 'document.title = "a\u2028b\u2029c"', 'document.title = "a\\u2028b\\u2029c"'],
-    ['a template', 'document.title = `a\u2028b`', 'document.title = `a\\u2028b`'],
-    ['a string line continuation', 'document.title = "a\\\u2028b"', 'document.title = "a\\\nb"'],
-    ['a string in an interpolation', 'x = `${"\u2028"}`', 'x = `${"\\u2028"}`'],
+    ['a string', 'document.title = "a\u2028b\u2029c"', 'document.title = "a\u2028b\u2029c"'],
+    ['a template', 'document.title = `a\u2028b`', 'document.title = `a\u2028b`'],
+    ['a string line continuation', 'document.title = "a\\\u2028b"', 'document.title = "a\\\u2028b"'],
+    ['a string in an interpolation', 'x = `${"\u2028"}`', 'x = `${"\u2028"}`'],
     ['a comment, ending it', '// note\u2028window.x = 1', '// note\nwindow.x = 1'],
   ])('registers a bookmarklet with line separators in %s, keeping their value', async (_label, body, expected) => {
     const api = mockApi([])
@@ -241,6 +244,16 @@ describe('syncUserScript', () => {
       )
       fire('bm-strict')
       expect((window as any).__hits8).toEqual([true])
+    })
+
+    it('keeps line separators in a bookmarklet\'s tagged template raw text', async () => {
+      ;(window as any).__hits10 = []
+      await runGenerated(
+        [{ id: 'bm-raw', action: 'openbookmark', bookmark: 'bm' }],
+        async () => 'window.__hits10.push(String.raw`a\u2028b\u2029c`, `d\u2028e`)',
+      )
+      fire('bm-raw')
+      expect((window as any).__hits10).toEqual(['a\u2028b\u2029c', 'd\u2028e'])
     })
 
     it('keeps other handlers working when one body has an early error', async () => {
@@ -353,6 +366,9 @@ describe('isValidFunctionBody', () => {
     ['yield in a generator', 'function* g() { yield 1 } [...g()]'],
     ['yield in a generator class method', 'class A { *g() { yield 1 } }'],
     ['yield and await as plain identifiers', 'var yield = 1, await = 2; window.x = [yield, await]'],
+    ['yield in a computed method name inside a generator', 'function* g() { ({ *[yield 1]() {} }) }'],
+    ['a block-bodied arrow followed by a statement', 'var f = () => {}\nf()'],
+    ['a regex after an expression-bodied arrow', 'var f = () => 1\n/2/g'],
   ])('accepts %s', (_label, body) => {
     expect(isValidFunctionBody(body)).toBe(true)
   })
@@ -370,8 +386,20 @@ describe('isValidFunctionBody', () => {
     ['yield in a non-generator function', 'function g() { yield\n/x/ }'],
     ['await in a non-async arrow', '(() => { await\n/x/ })()'],
     ['yield in an arrow inside a generator', 'function* g() { (() => { yield\n/x/ })() }'],
+    ['yield in a generator method\'s computed name', '({ *[yield\n/x/]() {} })'],
+    ['yield in a generator\'s parameters', 'function* g(a = yield\n/x/) {}'],
   ])('rejects %s, which browsers parse as an identifier', (_label, body) => {
     expect(isValidFunctionBody(body)).toBe(false)
+  })
+
+  it('rejects a block-bodied arrow followed by /, which browsers read as a regular expression', () => {
+    expect(isValidFunctionBody('a = () => {}\n/x/g')).toBe(false)
+    expect(isValidFunctionBody('a = async () => {} /* c */ // d\n/x/')).toBe(false)
+  })
+
+  it('rejects line separators outside string and template text', () => {
+    expect(isValidFunctionBody('var x = 1\u2028x')).toBe(false)
+    expect(isValidFunctionBody('var x = "a\u2028b"')).toBe(true)
   })
 
   it('checks long runs of blank lines in linear time', () => {

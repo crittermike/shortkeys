@@ -12,12 +12,34 @@ const FUNCTION_NODES = new Set(['FunctionDeclaration', 'FunctionExpression', 'Ar
 
 type Node = ReturnType<Tree['resolveInner']>
 
-/** The nearest function-like node enclosing `node`, including object-literal methods. */
+/**
+ * The nearest function-like node whose body encloses `node`, including object-literal methods.
+ * Names (computed `[...]` keys run in the enclosing scope) and parameters don't count as the body.
+ */
 function enclosingFunction(node: Node): Node | null {
-  for (let n = node.parent; n; n = n.parent) {
-    if (FUNCTION_NODES.has(n.name) || (n.name === 'Property' && n.getChild('ParamList'))) return n
+  for (let child = node, n = node.parent; n; child = n, n = n.parent) {
+    if (!FUNCTION_NODES.has(n.name) && !(n.name === 'Property' && n.getChild('ParamList'))) continue
+    const body = n.lastChild
+    if (body && body.from === child.from && body.to === child.to) return n
   }
   return null
+}
+
+/**
+ * An arrow function with a block body can't be an operand, so browsers end the expression after its
+ * `}` and read a following `/` as the start of a regular expression. Lezer reads it as division, so
+ * the two disagree on what is code. Flag any such arrow followed by `/`.
+ */
+function isArrowFollowedBySlash(node: Node, source: string, tree: Tree): boolean {
+  if (node.name !== 'ArrowFunction' || node.lastChild?.name !== 'Block') return false
+  let pos = node.to
+  for (;;) {
+    while (pos < source.length && /\s/.test(source[pos])) pos++
+    const next = tree.resolveInner(pos, 1)
+    if ((next.name !== 'LineComment' && next.name !== 'BlockComment') || next.from !== pos) break
+    pos = next.to
+  }
+  return source[pos] === '/'
 }
 
 /**
@@ -44,21 +66,17 @@ function isInsideStringText(tree: Tree, pos: number): boolean {
 /**
  * Turn every line terminator into `\n`. Lezer only ends `//` comments at `\n`, but browsers also end
  * them at `\r`, U+2028 and U+2029, so validate and register the same normalized source. Inside string
- * and template literals, where these characters are text, they become escape sequences with the same
- * value instead. CR and CRLF still become `\n`: templates already read them that way, and strings
- * can't hold them in browsers either. The result is still validated, so a literal misjudged here
- * can only get a body rejected, never let one through.
+ * and template literals, where U+2028 and U+2029 are text to both parsers, they stay as they are, so
+ * cooked values and the raw text tagged templates see are unchanged. CR and CRLF still become `\n`:
+ * templates already read them that way, and strings can't hold them in browsers either. The result
+ * is still validated, so a literal misjudged here can only get a body rejected, never let one through.
  */
 export function normalizeLineTerminators(code: string): string {
   if (!/[\r\u2028\u2029]/.test(code)) return code
   const tree = parser.parse(PREFIX + code + SUFFIX)
-  return code.replace(/\r\n?|[\u2028\u2029]/g, (match, offset: number) => {
-    if (match[0] === '\r' || !isInsideStringText(tree, PREFIX.length + offset)) return '\n'
-    // After an odd run of backslashes it is a line continuation, which `\n` keeps.
-    let slashes = 0
-    while (code[offset - 1 - slashes] === '\\') slashes++
-    return slashes % 2 ? '\n' : match === '\u2028' ? '\\u2028' : '\\u2029'
-  })
+  return code.replace(/\r\n?|[\u2028\u2029]/g, (match, offset: number) =>
+    match[0] !== '\r' && isInsideStringText(tree, PREFIX.length + offset) ? match : '\n',
+  )
 }
 
 /** Whether `pos` in `source` sits inside a string, template text, regular expression or comment. */
@@ -105,19 +123,24 @@ function hasHtmlComment(source: string, tree: Tree): boolean {
 /**
  * Whether `code` parses as exactly one standalone function body. Rejects syntax errors and bodies
  * that close the wrapping function early to run code outside it (for example `},x:alert(1),y:function(){`),
- * and `yield`/`await` outside a generator or async function, where Lezer and browsers parse differently.
- * Expects line terminators already normalized with `normalizeLineTerminators`.
+ * and `yield`/`await` outside a generator or async function or `/` after a block-bodied arrow, where
+ * Lezer and browsers parse differently. Line and paragraph separators may only appear in string or
+ * template text. Expects line terminators already normalized with `normalizeLineTerminators`.
  * Uses Lezer rather than `new Function`, which MV3 service workers block, so early errors such as
  * duplicate `let` declarations aren't caught; each handler is registered as its own script for that.
  */
 export function isValidFunctionBody(code: string): boolean {
-  if (/[\r\u2028\u2029]/.test(code)) return false
+  if (code.includes('\r')) return false
   const source = PREFIX + code + SUFFIX
   const tree = parser.parse(source)
+  for (const match of source.matchAll(/[\u2028\u2029]/g)) {
+    if (!isInsideStringText(tree, match.index!)) return false
+  }
   let hasError = false
   tree.iterate({
     enter(ref) {
-      if (ref.type.isError || isMisparsedKeywordExpression(ref.node)) hasError = true
+      const node = ref.node
+      if (ref.type.isError || isMisparsedKeywordExpression(node) || isArrowFollowedBySlash(node, source, tree)) hasError = true
       return !hasError
     },
   })
