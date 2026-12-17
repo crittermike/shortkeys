@@ -1,4 +1,5 @@
 import { getBookmarkletCode, macroStepScriptId } from './bookmarklet'
+import { isValidFunctionBody } from './function-body-syntax'
 
 declare var handlers: Record<string, () => void>
 
@@ -48,8 +49,13 @@ async function collectHandlers(
   keys: any[],
   resolve: (title: string | undefined) => Promise<string>,
 ): Promise<[string, string][]> {
-  // One bad bookmark lookup shouldn't drop every other handler.
-  const resolveBookmarklet = (title: string | undefined) => resolve(title).catch(() => '')
+  // One bad bookmark lookup shouldn't drop every other handler. Bookmarklet bodies are spliced into
+  // the shared script, so skip any that don't parse on their own: they would break every handler
+  // or run code when the page loads instead of when the shortcut is pressed.
+  const resolveBookmarklet = async (title: string | undefined) => {
+    const code = await resolve(title).catch(() => '')
+    return code && isValidFunctionBody(code) ? code : ''
+  }
   const entries: [string, string][] = []
   for (const k of keys) {
     if (k.action === 'javascript') {
@@ -106,7 +112,8 @@ export async function syncUserScript(
     function registerHandlers() {
       document.addEventListener('shortkeys_js_run', function (e: any) {
         if (handlers[e.detail]) {
-          handlers[e.detail]()
+          // Bookmarklets expect `this` to be the window.
+          handlers[e.detail].call(window)
         }
       })
     }
@@ -115,7 +122,7 @@ export async function syncUserScript(
     const scripts = [
       {
         id: USER_SCRIPT_ID,
-        matches: ['*://*/*'] as string[],
+        matches: ['*://*/*', 'file:///*'] as string[],
         world: 'MAIN' as const,
         js: [{ code: `(function(){var handlers = ${handlersObj};\n(${registerHandlers.toString()})();})();` }],
       },

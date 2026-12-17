@@ -1239,7 +1239,7 @@ const actionHandlers: Record<string, ActionHandler> = {
           return true
         }
         if (!hasUserScriptsApi()) {
-          await showPageToast('Allow User Scripts for Shortkeys in your extension settings to run bookmarklets')
+          await showPageToast('Allow User Scripts in the Shortkeys extension details to run bookmarklets, then save your shortcuts again and reload the page.')
           return true
         }
         await executeScript(

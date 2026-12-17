@@ -97,6 +97,24 @@ describe('syncUserScript', () => {
     expect(api.register.mock.calls[0][0][0].js[0].code).toContain('window.__ran = true')
   })
 
+  it.each([
+    ['a syntax error', 'window.__bad = ('],
+    ['a body that escapes its function', "},auto:(window.__escaped = 1),tail:function(){"],
+    ['a body that adds top-level statements', '}; window.__escaped = 1; function g(){'],
+  ])('skips a bookmarklet with %s and keeps the other handlers', async (_label, body) => {
+    const api = mockApi([])
+    await syncUserScript(api, [jsKey, { id: 'open', action: 'openbookmark', bookmark: 'bm' }], async () => body)
+    const code = api.register.mock.calls[0][0][0].js[0].code
+    expect(code).toContain('window.__ran = true')
+    expect(code).not.toContain('"open"')
+  })
+
+  it('also injects into file:// pages, like the content script', async () => {
+    const api = mockApi([])
+    await syncUserScript(api, [jsKey])
+    expect(api.register.mock.calls[0][0][0].matches).toEqual(['*://*/*', 'file:///*'])
+  })
+
   describe('generated script', () => {
     async function runGenerated(keys: any[], resolve?: (title?: string) => Promise<string>) {
       const api = mockApi([])
@@ -166,6 +184,16 @@ describe('syncUserScript', () => {
       )
       fire('bm-1')
       expect((window as any).__hits4).toEqual(['bm'])
+    })
+
+    it('runs a bookmarklet with the window as `this`', async () => {
+      ;(window as any).__hits6 = []
+      await runGenerated(
+        [{ id: 'bm-this', action: 'openbookmark', bookmark: 'bm' }],
+        async () => 'this.__hits6.push(this === window)',
+      )
+      fire('bm-this')
+      expect((window as any).__hits6).toEqual([true])
     })
   })
 })

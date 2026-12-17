@@ -51,10 +51,17 @@ export default defineBackground(() => {
 
   // Bookmarklet code lives in the bookmark, so re-register when a bookmark's title or URL changes.
   if (!IS_FIREFOX && chrome.bookmarks) {
-    const resync = () => { void registerUserScript() }
+    // A bookmark import fires one event per bookmark, so wait for it to end and sync once.
+    let importing = false
+    const resync = () => { if (!importing) void registerUserScript() }
     chrome.bookmarks.onCreated.addListener(resync)
     chrome.bookmarks.onChanged.addListener(resync)
     chrome.bookmarks.onRemoved.addListener(resync)
+    chrome.bookmarks.onImportBegan?.addListener(() => { importing = true })
+    chrome.bookmarks.onImportEnded?.addListener(() => {
+      importing = false
+      void registerUserScript()
+    })
   }
 
   onKeysChanged(() => {
