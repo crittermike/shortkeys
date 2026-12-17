@@ -111,6 +111,9 @@ describe('syncUserScript', () => {
     ['a line separator ending a // comment', '//\u2028}); window.__escaped=1; (() => {'],
     ['a paragraph separator ending a // comment', '//\u2029}); window.__escaped=1; (() => {'],
     ['a bare carriage return ending a // comment', '//\r}); window.__escaped=1; (() => {'],
+    ['yield hiding an HTML open comment in a regex', 'yield\n/<!--/;y=`\n1}),window.__escaped=1,(function(){\n//`'],
+    ['await hiding an HTML open comment in a regex', 'await\n/<!--/;y=`\n1}),window.__escaped=1,(function(){\n//`'],
+    ['yield hiding a template that holds its escape', 'yield\n/`/;y=`\n1}),window.__escaped=1,(function(){\n//`'],
   ])('skips a bookmarklet with %s and keeps the other handlers', async (_label, body) => {
     const api = mockApi([])
     await syncUserScript(api, [jsKey, { id: 'open', action: 'openbookmark', bookmark: 'bm' }], async () => body)
@@ -331,6 +334,12 @@ describe('isValidFunctionBody', () => {
     ['an HTML open comment in a regular expression', 'var re = /<!--/; re.test("x")'],
     ['an HTML close comment in a string on its own line', 'var s = "a\\\n--> b"'],
     ['a decrement compared with >', 'var i = 3; while (i-->0) {}'],
+    ['await in an async arrow', '(async () => { await fetch("/") })()'],
+    ['await in an async function expression', '(async function () { await 1 })()'],
+    ['await in an async object method', 'var o = { async m() { await 1 } }; o.m()'],
+    ['yield in a generator', 'function* g() { yield 1 } [...g()]'],
+    ['yield in a generator class method', 'class A { *g() { yield 1 } }'],
+    ['yield and await as plain identifiers', 'var yield = 1, await = 2; window.x = [yield, await]'],
   ])('accepts %s', (_label, body) => {
     expect(isValidFunctionBody(body)).toBe(true)
   })
@@ -338,6 +347,16 @@ describe('isValidFunctionBody', () => {
   it('rejects an HTML comment marker outside literals', () => {
     expect(isValidFunctionBody('var y = 0; y <!-- x')).toBe(false)
     expect(isValidFunctionBody('var y = 0\n--> x')).toBe(false)
+  })
+
+  it.each([
+    ['yield in the body itself', 'yield\n/x/'],
+    ['await in the body itself', 'await\n/x/'],
+    ['yield in a non-generator function', 'function g() { yield\n/x/ }'],
+    ['await in a non-async arrow', '(() => { await\n/x/ })()'],
+    ['yield in an arrow inside a generator', 'function* g() { (() => { yield\n/x/ })() }'],
+  ])('rejects %s, which browsers parse as an identifier', (_label, body) => {
+    expect(isValidFunctionBody(body)).toBe(false)
   })
 
   it('checks long runs of blank lines in linear time', () => {
