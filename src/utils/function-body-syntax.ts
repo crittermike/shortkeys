@@ -32,12 +32,33 @@ function isMisparsedKeywordExpression(node: Node): boolean {
   return !fn || fn.from === 0 || !fn.getChild(modifier)
 }
 
+/** Whether `pos` sits in the text of a string or template literal, outside any `${}` interpolation. */
+function isInsideStringText(tree: Tree, pos: number): boolean {
+  for (let node: Node | null = tree.resolveInner(pos, 1); node; node = node.parent) {
+    if (node.name === 'Interpolation') return false
+    if ((node.name === 'String' || node.name === 'TemplateString') && node.from < pos) return true
+  }
+  return false
+}
+
 /**
  * Turn every line terminator into `\n`. Lezer only ends `//` comments at `\n`, but browsers also end
- * them at `\r`, U+2028 and U+2029, so validate and register the same normalized source.
+ * them at `\r`, U+2028 and U+2029, so validate and register the same normalized source. Inside string
+ * and template literals, where these characters are text, they become escape sequences with the same
+ * value instead. CR and CRLF still become `\n`: templates already read them that way, and strings
+ * can't hold them in browsers either. The result is still validated, so a literal misjudged here
+ * can only get a body rejected, never let one through.
  */
 export function normalizeLineTerminators(code: string): string {
-  return code.replace(/\r\n?|[\u2028\u2029]/g, '\n')
+  if (!/[\r\u2028\u2029]/.test(code)) return code
+  const tree = parser.parse(PREFIX + code + SUFFIX)
+  return code.replace(/\r\n?|[\u2028\u2029]/g, (match, offset: number) => {
+    if (match[0] === '\r' || !isInsideStringText(tree, PREFIX.length + offset)) return '\n'
+    // After an odd run of backslashes it is a line continuation, which `\n` keeps.
+    let slashes = 0
+    while (code[offset - 1 - slashes] === '\\') slashes++
+    return slashes % 2 ? '\n' : match === '\u2028' ? '\\u2028' : '\\u2029'
+  })
 }
 
 /** Whether `pos` in `source` sits inside a string, template text, regular expression or comment. */
@@ -49,11 +70,22 @@ function isInsideLiteral(tree: Tree, pos: number): boolean {
   return false
 }
 
-/** Whether only spaces, tabs or the end of a block comment precede `index` on its line. */
-function startsLine(source: string, index: number): boolean {
+/**
+ * Whether a `-->` at `index` starts a line for HTML-comment purposes: only spaces, tabs and block
+ * comments precede it on its line, or a preceding block comment spans a line break.
+ */
+function startsLine(source: string, tree: Tree, index: number): boolean {
   let i = index
-  while (i > 0 && /[^\S\n]/.test(source[i - 1])) i--
-  return i === 0 || source[i - 1] === '\n' || source.startsWith('*/', i - 2)
+  for (;;) {
+    while (i > 0 && /[^\S\n]/.test(source[i - 1])) i--
+    if (i === 0 || source[i - 1] === '\n') return true
+    if (!source.startsWith('*/', i - 2)) return false
+    const comment = tree.resolveInner(i - 1, -1)
+    // When unsure what the `*/` closes, assume a comment, which rejects the body.
+    if (comment.name !== 'BlockComment' || comment.to !== i) return true
+    if (source.slice(comment.from, comment.to).includes('\n')) return true
+    i = comment.from
+  }
 }
 
 /**
@@ -64,7 +96,7 @@ function startsLine(source: string, index: number): boolean {
 function hasHtmlComment(source: string, tree: Tree): boolean {
   for (const match of source.matchAll(/<!--|-->/g)) {
     const index = match.index!
-    if (match[0] === '-->' && !startsLine(source, index)) continue
+    if (match[0] === '-->' && !startsLine(source, tree, index)) continue
     if (!isInsideLiteral(tree, index)) return true
   }
   return false

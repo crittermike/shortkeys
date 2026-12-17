@@ -128,6 +128,18 @@ describe('syncUserScript', () => {
     expect(sources(api)[0]).toContain('() => {// note\nwindow.__bm = 1\n}')
   })
 
+  it.each([
+    ['a string', 'document.title = "a\u2028b\u2029c"', 'document.title = "a\\u2028b\\u2029c"'],
+    ['a template', 'document.title = `a\u2028b`', 'document.title = `a\\u2028b`'],
+    ['a string line continuation', 'document.title = "a\\\u2028b"', 'document.title = "a\\\nb"'],
+    ['a string in an interpolation', 'x = `${"\u2028"}`', 'x = `${"\\u2028"}`'],
+    ['a comment, ending it', '// note\u2028window.x = 1', '// note\nwindow.x = 1'],
+  ])('registers a bookmarklet with line separators in %s, keeping their value', async (_label, body, expected) => {
+    const api = mockApi([])
+    await syncUserScript(api, [{ id: 'open', action: 'openbookmark', bookmark: 'bm' }], async () => body)
+    expect(sources(api)[0]).toContain(`() => {${expected}\n}`)
+  })
+
   it('also injects into file:// pages, like the content script', async () => {
     const api = mockApi([])
     await syncUserScript(api, [jsKey])
@@ -334,6 +346,7 @@ describe('isValidFunctionBody', () => {
     ['an HTML open comment in a regular expression', 'var re = /<!--/; re.test("x")'],
     ['an HTML close comment in a string on its own line', 'var s = "a\\\n--> b"'],
     ['a decrement compared with >', 'var i = 3; while (i-->0) {}'],
+    ['a decrement after an inline block comment', 'var i = 3; while (i /* count */-->0) {}'],
     ['await in an async arrow', '(async () => { await fetch("/") })()'],
     ['await in an async function expression', '(async function () { await 1 })()'],
     ['await in an async object method', 'var o = { async m() { await 1 } }; o.m()'],
@@ -347,6 +360,8 @@ describe('isValidFunctionBody', () => {
   it('rejects an HTML comment marker outside literals', () => {
     expect(isValidFunctionBody('var y = 0; y <!-- x')).toBe(false)
     expect(isValidFunctionBody('var y = 0\n--> x')).toBe(false)
+    expect(isValidFunctionBody('var y = 0\n/* a */ /* b */ --> x')).toBe(false)
+    expect(isValidFunctionBody('var y = 0; y /*\n*/ --> x')).toBe(false)
   })
 
   it.each([
