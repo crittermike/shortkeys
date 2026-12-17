@@ -225,15 +225,15 @@ export function clipboardTextToUrl(text: string): string | null {
   }
 }
 
+const OPAQUE_URL_SCHEMES = new Set([
+  'about', 'blob', 'callto', 'data', 'fax', 'geo', 'javascript', 'mailto', 'sms', 'tel', 'urn', 'view-source',
+])
+
 /**
  * Normalize a configured URL for the tabs API: trim it and prepend https:// when
  * it has no scheme, so `example.com` or `localhost:3000` don't resolve relative
  * to the extension. URLs with a scheme (`javascript:`, `about:`, ...) are kept.
  */
-const OPAQUE_URL_SCHEMES = new Set([
-  'about', 'blob', 'callto', 'data', 'fax', 'geo', 'javascript', 'mailto', 'sms', 'tel', 'urn', 'view-source',
-])
-
 export function normalizeConfiguredUrl(url: string | undefined): string | undefined {
   const trimmed = url?.trim()
   if (!trimmed) return undefined
