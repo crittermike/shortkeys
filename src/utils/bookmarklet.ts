@@ -14,7 +14,3 @@ export async function getBookmarkletCode(title: string | undefined): Promise<str
   }
 }
 
-/** Key a macro's bookmarklet step is registered under in the MAIN-world user script. */
-export function macroStepScriptId(shortcutId: string, stepIndex: number): string {
-  return `${shortcutId}#${stepIndex}`
-}

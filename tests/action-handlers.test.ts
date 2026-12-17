@@ -1231,7 +1231,7 @@ describe('handleAction', () => {
 
         await handleAction('openbookmark', { key: 'a', id: 'bm-shortcut', action: 'openbookmark', bookmark: 'Script' })
 
-        expect(executeScript).toHaveBeenCalledWith(expect.any(Function), ['bm-shortcut'])
+        expect(executeScript).toHaveBeenCalledWith(expect.any(Function), ['["bm-shortcut"]'])
         expect(mockTabsUpdate).not.toHaveBeenCalled()
         expect(mockTabsCreate).not.toHaveBeenCalled()
         expect(mockShowPageToast).not.toHaveBeenCalled()
@@ -1247,7 +1247,7 @@ describe('handleAction', () => {
           vi.unstubAllGlobals()
         }
         expect(dispatched).toHaveLength(1)
-        expect((dispatched[0] as CustomEvent).detail).toBe('bm-shortcut')
+        expect((dispatched[0] as CustomEvent).detail).toBe('["bm-shortcut"]')
       })
 
       it('explains why a bookmarklet cannot run when user scripts are not allowed', async () => {
@@ -1279,7 +1279,7 @@ describe('handleAction', () => {
           macroSteps: [{ action: 'newtab' }, { action: 'openbookmark', bookmark: 'Script' }],
         })
 
-        expect(executeScript).toHaveBeenCalledWith(expect.any(Function), ['parent#1'])
+        expect(executeScript).toHaveBeenCalledWith(expect.any(Function), ['["parent",1]'])
       })
     })
 
@@ -2677,7 +2677,7 @@ describe('handleAction', () => {
       } finally {
         delete (chrome as any).userScripts
       }
-      expect(executeScript).toHaveBeenCalledWith(expect.any(Function), ['m:0'])
+      expect(executeScript).toHaveBeenCalledWith(expect.any(Function), ['["m",0]'])
       expect(mockTabsCreate).toHaveBeenCalled()
       expect(executeFirefoxUserScript).not.toHaveBeenCalled()
     })
@@ -3105,7 +3105,7 @@ describe('handleAction', () => {
       }
 
       expect(getScripts).toHaveBeenCalledWith({ ids: ['shortkeys-actions'] })
-      expect(ran).toEqual(['m:0'])
+      expect(ran).toEqual(['["m",0]'])
       expect(dom.window.document.body.dataset.ran).toBeUndefined()
       expect(executeFirefoxUserScript).not.toHaveBeenCalled()
     })

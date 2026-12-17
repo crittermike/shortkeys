@@ -1,7 +1,17 @@
-import { getBookmarkletCode, macroStepScriptId } from './bookmarklet'
-import { isValidFunctionBody } from './function-body-syntax'
+import { getBookmarkletCode } from './bookmarklet'
+import { isValidFunctionBody, normalizeLineTerminators } from './function-body-syntax'
+import { macroStepHandlerId, shortcutHandlerId } from './user-script-handler-id'
 
 export const USER_SCRIPT_ID = 'shortkeys-actions'
+
+// Listener each MAIN-world handler source installs. Written as source text, since bundlers drop a
+// redundant 'use strict' from functions in ES modules. Strict, so a page that patches
+// addEventListener can't read the id and `run` through its caller's `arguments`; the wrapper around
+// it stays sloppy so handlers still get `this === window`. The page controls prototypes, so it
+// compares ids directly instead of using a map and calls `run` plainly instead of through a
+// patchable Function.prototype.call.
+const LISTEN =
+  "function(id,run){'use strict';document.addEventListener('shortkeys_js_run',function(e){if(e.detail===id)run()})}"
 
 type UserScriptsApi = Pick<typeof chrome.userScripts, 'getScripts' | 'register' | 'update' | 'unregister'>
 
@@ -34,11 +44,6 @@ export function serialize(task: () => Promise<void>): () => Promise<void> {
   }
 }
 
-/** Handler ID for a macro's JavaScript step in the MAIN-world user script. */
-export function macroStepHandlerId(shortcutId: string, stepIndex: number): string {
-  return `${shortcutId}:${stepIndex}`
-}
-
 /**
  * Collect [handler id, code] pairs for everything the user script runs: JavaScript shortcuts and
  * macro steps, plus Open bookmark shortcuts (or macro steps) that point to bookmarklets.
@@ -49,25 +54,26 @@ async function collectHandlers(
 ): Promise<[string, string][]> {
   // One bad bookmark lookup shouldn't drop every other handler. Bookmarklet bodies are spliced into
   // a wrapper function, so skip any that don't parse as one function body: they would run code
-  // when the page loads instead of when the shortcut is pressed.
+  // when the page loads instead of when the shortcut is pressed. Validate and register the same
+  // normalized source, so line terminators Lezer doesn't know can't end a comment early.
   const resolveBookmarklet = async (title: string | undefined) => {
-    const code = await resolve(title).catch(() => '')
+    const code = normalizeLineTerminators(await resolve(title).catch(() => ''))
     return code && isValidFunctionBody(code) ? code : ''
   }
   const entries: [string, string][] = []
   for (const k of keys) {
     if (k.action === 'javascript') {
-      entries.push([k.id, k.code])
+      entries.push([shortcutHandlerId(k.id), k.code])
     } else if (k.action === 'openbookmark' && k.id) {
       const code = await resolveBookmarklet(k.bookmark)
-      if (code) entries.push([k.id, code])
+      if (code) entries.push([shortcutHandlerId(k.id), code])
     } else if (k.action === 'macro' && k.id && Array.isArray(k.macroSteps)) {
       for (const [index, step] of k.macroSteps.entries()) {
         if (step?.action === 'javascript' && step.code) {
           entries.push([macroStepHandlerId(k.id, index), step.code])
         } else if (step?.action === 'openbookmark') {
           const code = await resolveBookmarklet(step.bookmark)
-          if (code) entries.push([macroStepScriptId(k.id, index), code])
+          if (code) entries.push([macroStepHandlerId(k.id, index), code])
         }
       }
     }
@@ -95,24 +101,12 @@ export async function syncUserScript(
       return
     }
 
-    // Serialized via toString(); it only runs after serialization, so v8 can't map its coverage
-    // back here. The eval-based tests in tests/user-script-registration.test.ts cover it.
-    /* v8 ignore start */
-    function listen(id: string, run: () => void) {
-      // The page controls prototypes in the MAIN world, so compare ids directly instead of looking
-      // them up in a map, and call `run` plainly instead of through a patchable Function.prototype.call.
-      document.addEventListener('shortkeys_js_run', function (e: any) {
-        if (e.detail === id) run()
-      })
-    }
-    /* v8 ignore stop */
-
     // One source per handler: each is compiled as its own script, so a body the browser rejects
     // (for example duplicate `let` declarations) only disables its own shortcut. The arrow function
     // takes `this` from the sloppy-mode wrapper, so even a "use strict" body sees the window.
     const js = jsActions.map(([id, code]) => ({
       // Newline so a trailing // comment can't swallow the closing brace.
-      code: `(function(){(${listen.toString()})(${JSON.stringify(id)}, () => {${code}\n});})();`,
+      code: `(function(){(${LISTEN})(${JSON.stringify(id)}, () => {${code}\n});})();`,
     }))
 
     const scripts = [

@@ -162,7 +162,7 @@ test('Open bookmark runs a bookmarklet in the page and still opens regular bookm
   ])
   // Registered user scripts only inject into pages loaded afterwards.
   await expect.poll(() => worker.evaluate(async () =>
-    (await chrome.userScripts.getScripts()).some((s) => s.js?.some((js) => js.code?.includes('"bookmarklet"'))),
+    (await chrome.userScripts.getScripts()).some((s) => s.js?.some((js) => js.code?.includes(JSON.stringify(JSON.stringify(['bookmarklet']))))),
   )).toBe(true)
 
   const page = await openPage(context, server.url('/a'))

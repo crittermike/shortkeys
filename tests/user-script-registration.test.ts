@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { describe, it, expect, vi } from 'vitest'
 import { serialize, syncUserScript, USER_SCRIPT_ID } from '../src/utils/user-script-registration'
+import { isValidFunctionBody } from '../src/utils/function-body-syntax'
 
 function sources(api: any): string[] {
   return api.register.mock.calls[0][0][0].js.map((js: { code: string }) => js.code)
@@ -50,7 +51,7 @@ describe('syncUserScript', () => {
     expect(api.register).not.toHaveBeenCalled()
   })
 
-  it('registers macro JavaScript steps under <shortcutId>:<stepIndex>', async () => {
+  it('registers macro JavaScript steps under [shortcutId, stepIndex]', async () => {
     const api = mockApi([])
     await syncUserScript(api, [{
       id: 'm', action: 'macro',
@@ -58,7 +59,7 @@ describe('syncUserScript', () => {
     }])
     const code = sources(api)
     expect(code).toHaveLength(1)
-    expect(code[0]).toContain('"m:1", () => {window.__step = 1\n}')
+    expect(code[0]).toContain('"[\\"m\\",1]", () => {window.__step = 1\n}')
   })
 
   it('unregisters the script when the only macro with JavaScript is deleted', async () => {
@@ -82,9 +83,9 @@ describe('syncUserScript', () => {
       { id: 'mac', action: 'macro', macroSteps: [{ action: 'newtab' }, { action: 'openbookmark', bookmark: 'bm' }] },
     ], resolve)
     const code = sources(api).join('\n')
-    expect(code).toContain('"open", () => {window.__bm = 1\n}')
-    expect(code).toContain('"mac#1", () => {window.__bm = 1\n}')
-    expect(code).not.toContain('"site"')
+    expect(code).toContain('"[\\"open\\"]", () => {window.__bm = 1\n}')
+    expect(code).toContain('"[\\"mac\\",1]", () => {window.__bm = 1\n}')
+    expect(code).not.toContain('\\"site\\"')
   })
 
   it('unregisters when no shortcut points to a bookmarklet', async () => {
@@ -107,12 +108,21 @@ describe('syncUserScript', () => {
     ['a body that adds top-level statements', '}; window.__escaped = 1; function g(){'],
     ['an HTML open comment hiding its escape', 'var y=0; y <!-- /*\n}),auto:(window.__escaped=1),tail:(function(){\n--> */ y'],
     ['an HTML close comment hiding its escape', 'var y=0; y /*\n*/--> /*\n}); window.__escaped=1; (function(){ /*\n*/ 1'],
+    ['a line separator ending a // comment', '//\u2028}); window.__escaped=1; (() => {'],
+    ['a paragraph separator ending a // comment', '//\u2029}); window.__escaped=1; (() => {'],
+    ['a bare carriage return ending a // comment', '//\r}); window.__escaped=1; (() => {'],
   ])('skips a bookmarklet with %s and keeps the other handlers', async (_label, body) => {
     const api = mockApi([])
     await syncUserScript(api, [jsKey, { id: 'open', action: 'openbookmark', bookmark: 'bm' }], async () => body)
     const code = sources(api).join('\n')
     expect(code).toContain('window.__ran = true')
-    expect(code).not.toContain('"open"')
+    expect(code).not.toContain('\\"open\\"')
+  })
+
+  it('registers a bookmarklet with CRLF line endings, normalized to \\n', async () => {
+    const api = mockApi([])
+    await syncUserScript(api, [{ id: 'open', action: 'openbookmark', bookmark: 'bm' }], async () => '// note\r\nwindow.__bm = 1')
+    expect(sources(api)[0]).toContain('() => {// note\nwindow.__bm = 1\n}')
   })
 
   it('also injects into file:// pages, like the content script', async () => {
@@ -136,8 +146,8 @@ describe('syncUserScript', () => {
       }
     }
 
-    function fire(id: string) {
-      document.dispatchEvent(new CustomEvent('shortkeys_js_run', { detail: id }))
+    function fire(...parts: [string] | [string, number]) {
+      document.dispatchEvent(new CustomEvent('shortkeys_js_run', { detail: JSON.stringify(parts) }))
     }
 
     it('runs the matching shortcut code on shortkeys_js_run', async () => {
@@ -154,13 +164,13 @@ describe('syncUserScript', () => {
       expect((window as any).__hits2).toEqual([])
     })
 
-    it('runs a macro step by its <shortcutId>:<stepIndex> handler id', async () => {
+    it('runs a macro step by its [shortcutId, stepIndex] handler id', async () => {
       ;(window as any).__hits4 = []
       await runGenerated([
         { id: 'js', action: 'javascript', code: 'window.__hits4.push("js")' },
         { id: 'mac', action: 'macro', macroSteps: [{ action: 'javascript', code: 'window.__hits4.push("step0")' }] },
       ])
-      fire('mac:0')
+      fire('mac', 0)
       expect((window as any).__hits4).toEqual(['step0'])
     })
 
@@ -174,7 +184,7 @@ describe('syncUserScript', () => {
       expect((window as any).__hits3).toEqual(['second'])
     })
 
-    it('keeps macro JavaScript steps and macro bookmarklet steps under separate ids', async () => {
+    it('keeps macro JavaScript and bookmarklet steps under their own step ids', async () => {
       ;(window as any).__hits5 = []
       await runGenerated(
         [{ id: 'mac', action: 'macro', macroSteps: [
@@ -183,8 +193,8 @@ describe('syncUserScript', () => {
         ] }],
         async () => 'window.__hits5.push("bm")',
       )
-      fire('mac:0')
-      fire('mac#1')
+      fire('mac', 0)
+      fire('mac', 1)
       expect((window as any).__hits5).toEqual(['js', 'bm'])
     })
 
@@ -234,6 +244,45 @@ describe('syncUserScript', () => {
       expect((window as any).__hits9).toEqual(['good'])
     })
 
+    it('never shares a handler between a shortcut and a macro step whose ids look alike', async () => {
+      ;(window as any).__hits11 = []
+      await runGenerated(
+        [
+          { id: 'm', action: 'macro', macroSteps: [{ action: 'openbookmark', bookmark: 'bm' }, { action: 'javascript', code: 'window.__hits11.push("step1")' }] },
+          { id: 'm#0', action: 'javascript', code: 'window.__hits11.push("m#0")' },
+          { id: 'm:1', action: 'javascript', code: 'window.__hits11.push("m:1")' },
+          { id: '["m",0]', action: 'javascript', code: 'window.__hits11.push("json")' },
+        ],
+        async () => 'window.__hits11.push("step0")',
+      )
+      fire('m', 0)
+      fire('m', 1)
+      fire('m#0')
+      fire('m:1')
+      fire('["m",0]')
+      expect((window as any).__hits11).toEqual(['step0', 'step1', 'm#0', 'm:1', 'json'])
+    })
+
+    it('does not expose the id or handler to a page that patches addEventListener', async () => {
+      ;(window as any).__hits12 = []
+      const leaks: unknown[] = []
+      ;(window as any).__leaks = leaks
+      ;(window as any).__originalAdd = document.addEventListener
+      // Sloppy, like a page script, so it can read its caller's arguments when the caller is sloppy.
+      document.addEventListener = (0, eval)(`(function patched(type, listener, options) {
+        try { var caller = patched.caller; if (caller) window.__leaks.push([].slice.call(caller.arguments)) } catch (e) {}
+        return window.__originalAdd.call(this, type, listener, options)
+      })`)
+      try {
+        await runGenerated([{ id: 'secret', action: 'javascript', code: 'window.__hits12.push(this === window)' }])
+      } finally {
+        document.addEventListener = (window as any).__originalAdd
+      }
+      fire('secret')
+      expect(leaks).toEqual([])
+      expect((window as any).__hits12).toEqual([true])
+    })
+
     it('runs a shortcut whose id is __proto__', async () => {
       ;(window as any).__hits10 = []
       await runGenerated([
@@ -272,6 +321,29 @@ describe('syncUserScript', () => {
       expect(seen).toEqual([])
       expect((window as any).__hits7).toEqual([true])
     })
+  })
+})
+
+describe('isValidFunctionBody', () => {
+  it.each([
+    ['an HTML open comment in a string', 'document.body.innerHTML = "<!-- placeholder -->"'],
+    ['an HTML open comment in a template', 'const html = `<!-- ${1} -->`'],
+    ['an HTML open comment in a regular expression', 'var re = /<!--/; re.test("x")'],
+    ['an HTML close comment in a string on its own line', 'var s = "a\\\n--> b"'],
+    ['a decrement compared with >', 'var i = 3; while (i-->0) {}'],
+  ])('accepts %s', (_label, body) => {
+    expect(isValidFunctionBody(body)).toBe(true)
+  })
+
+  it('rejects an HTML comment marker outside literals', () => {
+    expect(isValidFunctionBody('var y = 0; y <!-- x')).toBe(false)
+    expect(isValidFunctionBody('var y = 0\n--> x')).toBe(false)
+  })
+
+  it('checks long runs of blank lines in linear time', () => {
+    const start = performance.now()
+    expect(isValidFunctionBody('\n'.repeat(200_000) + 'var x = 1')).toBe(true)
+    expect(performance.now() - start).toBeLessThan(2000)
   })
 })
 

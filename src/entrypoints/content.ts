@@ -6,6 +6,7 @@ import type { KeySetting } from '@/utils/url-matching'
 import { IS_FIREFOX } from '@/utils/firefox-consent'
 import { createCaptureMousetrap } from '@/utils/capture-mousetrap'
 import { formatKeyParts } from '@/utils/format-key'
+import { shortcutHandlerId } from '@/utils/user-script-handler-id'
 
 export default defineContentScript({
   matches: ['<all_urls>', 'file:///*'],
@@ -36,7 +37,7 @@ export default defineContentScript({
 
       // Custom JS runs via event dispatch to MAIN world
       if (action === 'javascript' && !IS_FIREFOX) {
-        document.dispatchEvent(new CustomEvent('shortkeys_js_run', { detail: keySetting.id }))
+        document.dispatchEvent(new CustomEvent('shortkeys_js_run', { detail: shortcutHandlerId(keySetting.id) }))
         trackContentAction(keySetting)
         return
       }
@@ -309,7 +310,7 @@ export default defineContentScript({
       } else if (message.action === 'trigger' && message.trigger) {
         mousetrap.trigger(normalizeTriggerKey(message.trigger))
       } else if (message.action === 'javascript') {
-        document.dispatchEvent(new CustomEvent('shortkeys_js_run', { detail: message.id }))
+        document.dispatchEvent(new CustomEvent('shortkeys_js_run', { detail: shortcutHandlerId(message.id) }))
       }
     })
 
