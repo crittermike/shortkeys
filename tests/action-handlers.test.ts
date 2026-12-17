@@ -69,6 +69,7 @@ const browserMock = {
     reload: mockTabsReload,
     discard: mockTabsDiscard,
     onUpdated: { addListener: vi.fn(), removeListener: vi.fn() },
+    onRemoved: { addListener: vi.fn(), removeListener: vi.fn() },
     sendMessage: mockTabsSendMessage,
   },
   windows: {
@@ -1315,12 +1316,14 @@ describe('handleAction', () => {
     describe('openbookmarkbackgroundtabandclose auto-close', () => {
       const request = { key: 'a', action: 'openbookmarkbackgroundtabandclose', bookmark: 'Ping' }
       const onUpdated = browserMock.tabs.onUpdated
+      const onRemoved = browserMock.tabs.onRemoved
 
       async function openAndCaptureListener() {
         mockBookmarksSearch.mockResolvedValue([{ title: 'Ping', url: 'https://ping.example/' }])
         mockTabsCreate.mockResolvedValue({ id: 42 })
         await handleAction('openbookmarkbackgroundtabandclose', request)
         expect(onUpdated.addListener).toHaveBeenCalledTimes(1)
+        expect(onRemoved.addListener).toHaveBeenCalledTimes(1)
         return onUpdated.addListener.mock.calls[0][0] as (tabId: number, info: { status?: string }) => void
       }
 
@@ -1335,6 +1338,24 @@ describe('handleAction', () => {
         listener(42, { status: 'complete' })
         expect(mockTabsRemove).toHaveBeenCalledWith(42)
         expect(onUpdated.removeListener).toHaveBeenCalledWith(listener)
+        expect(onRemoved.removeListener).toHaveBeenCalledWith(onRemoved.addListener.mock.calls[0][0])
+      })
+
+      it('unregisters both listeners without removing the tab when it is closed before completing', async () => {
+        const listener = await openAndCaptureListener()
+        const removed = onRemoved.addListener.mock.calls[0][0] as (tabId: number) => void
+        removed(42)
+        expect(onUpdated.removeListener).toHaveBeenCalledWith(listener)
+        expect(onRemoved.removeListener).toHaveBeenCalledWith(removed)
+        expect(mockTabsRemove).not.toHaveBeenCalled()
+      })
+
+      it('keeps both listeners when a different tab is closed', async () => {
+        await openAndCaptureListener()
+        const removed = onRemoved.addListener.mock.calls[0][0] as (tabId: number) => void
+        removed(7)
+        expect(onUpdated.removeListener).not.toHaveBeenCalled()
+        expect(onRemoved.removeListener).not.toHaveBeenCalled()
       })
 
       it.each([
