@@ -889,8 +889,10 @@ const actionHandlers: Record<string, ActionHandler> = {
       }
       if (tabs.length > 0) {
         await activateNextMatchingTab(tabs)
-      } else {
+      } else if (normalizeConfiguredUrl(request.openurl)) {
         await createNewTab()
+      } else {
+        await showPageToast(`No tab URL matches "${matchurl}"`)
       }
     } else {
       await createNewTab()
