@@ -523,12 +523,23 @@ const actionHandlers: Record<string, ActionHandler> = {
 
   audibletab: async () => {
     const tabs = await browser.tabs.query({ audible: true })
-    if (tabs.length > 0) {
-      await browser.tabs.update(tabs[0].id!, { active: true })
-      await browser.windows.update(tabs[0].windowId!, { focused: true })
-    } else {
+    if (tabs.length === 0) {
       showPageToast('No tabs playing audio')
+      return true
     }
+    const order = (t: { windowId?: number, index: number }) => [t.windowId ?? 0, t.index] as const
+    const compare = (a: readonly [number, number], b: readonly [number, number]) => a[0] - b[0] || a[1] - b[1]
+    const sorted = [...tabs].sort((a, b) => compare(order(a), order(b)))
+    const [current] = await browser.tabs.query({ currentWindow: true, active: true })
+    const target = current
+      ? sorted.find(t => compare(order(t), order(current)) > 0) ?? sorted[0]
+      : sorted[0]
+    if (current && target.id === current.id) {
+      showPageToast('Already on the tab playing audio')
+      return true
+    }
+    await browser.tabs.update(target.id!, { active: true })
+    await browser.windows.update(target.windowId!, { focused: true })
     return true
   },
 
