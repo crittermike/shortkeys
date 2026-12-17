@@ -1513,15 +1513,53 @@ describe('handleAction', () => {
   describe('audible tab (#487)', () => {
     it('switches to first audible tab', async () => {
       mockTabsQuery
-        .mockResolvedValueOnce([{ id: 7, windowId: 2 }]) // audible query
+        .mockResolvedValueOnce([{ id: 7, windowId: 2, index: 0 }]) // audible query
       await handleAction('audibletab')
       expect(mockTabsUpdate).toHaveBeenCalledWith(7, { active: true })
       expect(mockWindowsUpdate).toHaveBeenCalledWith(2, { focused: true })
     })
 
+    it('cycles from the active audible tab to the next one and wraps around (#1500)', async () => {
+      const a = { id: 1, windowId: 1, index: 2 }
+      const b = { id: 9, windowId: 1, index: 5 }
+      mockTabsQuery.mockResolvedValueOnce([b, a]).mockResolvedValueOnce([a])
+      await handleAction('audibletab')
+      expect(mockTabsUpdate).toHaveBeenCalledWith(9, { active: true })
+
+      mockTabsUpdate.mockClear()
+      mockTabsQuery.mockResolvedValueOnce([a, b]).mockResolvedValueOnce([b])
+      await handleAction('audibletab')
+      expect(mockTabsUpdate).toHaveBeenCalledWith(1, { active: true })
+    })
+
+    it('orders audible tabs by window then index (#1500)', async () => {
+      const current = { id: 1, windowId: 1, index: 4 }
+      mockTabsQuery
+        .mockResolvedValueOnce([{ id: 5, windowId: 2, index: 0 }, { id: 3, windowId: 1, index: 1 }])
+        .mockResolvedValueOnce([current])
+      await handleAction('audibletab')
+      expect(mockTabsUpdate).toHaveBeenCalledWith(5, { active: true })
+      expect(mockWindowsUpdate).toHaveBeenCalledWith(2, { focused: true })
+    })
+
+    it('switches to the first audible tab when there is no active tab (#1500)', async () => {
+      mockTabsQuery.mockResolvedValueOnce([{ id: 8, index: 3 }, { id: 6, index: 1 }]).mockResolvedValueOnce([])
+      await handleAction('audibletab')
+      expect(mockTabsUpdate).toHaveBeenCalledWith(6, { active: true })
+    })
+
+    it('shows a toast when already on the only audible tab (#1500)', async () => {
+      mockTabsQuery.mockResolvedValueOnce([defaultTab]).mockResolvedValueOnce([defaultTab])
+      await handleAction('audibletab')
+      expect(mockShowPageToast).toHaveBeenCalledWith('Already on the tab playing audio')
+      expect(mockTabsUpdate).not.toHaveBeenCalled()
+      expect(mockWindowsUpdate).not.toHaveBeenCalled()
+    })
+
     it('shows toast when no audible tabs', async () => {
       mockTabsQuery.mockResolvedValueOnce([]) // no audible tabs
       await handleAction('audibletab')
+      expect(mockShowPageToast).toHaveBeenCalledWith('No tabs playing audio')
       expect(mockTabsUpdate).not.toHaveBeenCalled()
     })
   })
