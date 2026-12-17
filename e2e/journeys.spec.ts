@@ -184,6 +184,31 @@ test('a macro runs each of its steps', async ({ context, server }) => {
   await expect.poll(async () => { const s = await scroll(page); return s.x > 0 && s.y > 0 }).toBe(true)
 })
 
+test('a macro runs its JavaScript step and later steps', async ({ context, extensionId, server }) => {
+  const extensions = await context.newPage()
+  await extensions.goto('chrome://extensions')
+  await extensions.evaluate(
+    // @ts-expect-error developerPrivate is only exposed to chrome://extensions
+    (id) => chrome.developerPrivate.updateExtensionConfiguration({ extensionId: id, userScriptsAccess: true }),
+    extensionId,
+  )
+  await extensions.close()
+
+  await seedChrome(context, [
+    CONTROL,
+    {
+      id: 'macro-js', key: 'm', action: 'macro',
+      macroSteps: [{ action: 'javascript', code: "document.body.dataset.ran = '1'" }, { action: 'scrolldown' }],
+    },
+  ])
+  const page = await openPage(context, server.url('/scroll'))
+  await expect.poll(async () => {
+    await page.keyboard.press('m')
+    return page.evaluate(() => document.body.dataset.ran)
+  }).toBe('1')
+  await expect.poll(async () => (await scroll(page)).y).toBeGreaterThan(0)
+})
+
 test('a trigger shortcut fires the shortcut it points to', async ({ context, extensionId, server }) => {
   const options = await openOptions(context, extensionId)
   await addShortcut(options, { key: 'j', action: 'Scroll down' })

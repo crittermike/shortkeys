@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { describe, it, expect, vi } from 'vitest'
-import { syncUserScript, USER_SCRIPT_ID } from '../src/utils/user-script-registration'
+import { serialize, syncUserScript, USER_SCRIPT_ID } from '../src/utils/user-script-registration'
 
 function mockApi(existing: { id: string }[]) {
   return {
@@ -44,6 +44,23 @@ describe('syncUserScript', () => {
     await syncUserScript(api, [jsKey])
     expect(api.update).toHaveBeenCalledTimes(1)
     expect(api.register).not.toHaveBeenCalled()
+  })
+
+  it('registers macro JavaScript steps under <shortcutId>:<stepIndex>', async () => {
+    const api = mockApi([])
+    await syncUserScript(api, [{
+      id: 'm', action: 'macro',
+      macroSteps: [{ action: 'scrolldown' }, { action: 'javascript', code: 'window.__step = 1' }],
+    }])
+    const code = api.register.mock.calls[0][0][0].js[0].code
+    expect(code).toContain('"m:1":function() {window.__step = 1\n}')
+    expect(code).not.toContain('"m:0"')
+  })
+
+  it('unregisters the script when the only macro with JavaScript is deleted', async () => {
+    const api = mockApi([{ id: USER_SCRIPT_ID }])
+    await syncUserScript(api, [{ id: 'm', action: 'macro', macroSteps: [{ action: 'scrolldown' }] }])
+    expect(api.unregister).toHaveBeenCalledWith({ ids: [USER_SCRIPT_ID] })
   })
 
   it('swallows userScripts API errors', async () => {
@@ -107,6 +124,16 @@ describe('syncUserScript', () => {
       expect((window as any).__hits2).toEqual([])
     })
 
+    it('runs a macro step by its <shortcutId>:<stepIndex> handler id', async () => {
+      ;(window as any).__hits4 = []
+      await runGenerated([
+        { id: 'js', action: 'javascript', code: 'window.__hits4.push("js")' },
+        { id: 'mac', action: 'macro', macroSteps: [{ action: 'javascript', code: 'window.__hits4.push("step0")' }] },
+      ])
+      fire('mac:0')
+      expect((window as any).__hits4).toEqual(['step0'])
+    })
+
     it('runs only the shortcut whose id matches', async () => {
       ;(window as any).__hits3 = []
       await runGenerated([
@@ -115,6 +142,20 @@ describe('syncUserScript', () => {
       ])
       fire('second')
       expect((window as any).__hits3).toEqual(['second'])
+    })
+
+    it('keeps macro JavaScript steps and macro bookmarklet steps under separate ids', async () => {
+      ;(window as any).__hits5 = []
+      await runGenerated(
+        [{ id: 'mac', action: 'macro', macroSteps: [
+          { action: 'javascript', code: 'window.__hits5.push("js")' },
+          { action: 'openbookmark', bookmark: 'bm' },
+        ] }],
+        async () => 'window.__hits5.push("bm")',
+      )
+      fire('mac:0')
+      fire('mac#1')
+      expect((window as any).__hits5).toEqual(['js', 'bm'])
     })
 
     it('runs a bookmarklet when its Open bookmark shortcut id is fired', async () => {
@@ -126,5 +167,43 @@ describe('syncUserScript', () => {
       fire('bm-1')
       expect((window as any).__hits4).toEqual(['bm'])
     })
+  })
+})
+
+describe('serialize', () => {
+  it('never overlaps runs and reruns once after a burst of calls', async () => {
+    let active = 0
+    let maxActive = 0
+    let runs = 0
+    const release: (() => void)[] = []
+    const run = serialize(async () => {
+      runs++
+      active++
+      maxActive = Math.max(maxActive, active)
+      await new Promise<void>((r) => release.push(r))
+      active--
+    })
+
+    const first = run()
+    run()
+    run()
+    await Promise.resolve()
+    expect(runs).toBe(1)
+    release.shift()!()
+    await vi.waitFor(() => expect(runs).toBe(2))
+    release.shift()!()
+    await first
+    expect(runs).toBe(2)
+    expect(maxActive).toBe(1)
+  })
+
+  it('keeps running after a failed run', async () => {
+    const errors = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const task = vi.fn().mockRejectedValueOnce(new Error('boom')).mockResolvedValue(undefined)
+    const run = serialize(task)
+    await run()
+    await run()
+    expect(task).toHaveBeenCalledTimes(2)
+    errors.mockRestore()
   })
 })

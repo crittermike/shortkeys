@@ -6,7 +6,44 @@ export const USER_SCRIPT_ID = 'shortkeys-actions'
 
 type UserScriptsApi = Pick<typeof chrome.userScripts, 'getScripts' | 'register' | 'update' | 'unregister'>
 
-/** Collect [handler id, code] pairs for JavaScript shortcuts and Open bookmark shortcuts (or macro steps) that point to bookmarklets. */
+/**
+ * Wrap `task` so overlapping calls never run it concurrently: a call during a run queues one
+ * rerun, which starts after the current run finishes. Bursts (bulk bookmark imports, sync) collapse
+ * into at most one extra run, and the last run always sees the newest state.
+ */
+export function serialize(task: () => Promise<void>): () => Promise<void> {
+  let running: Promise<void> | null = null
+  let rerun = false
+  const loop = async () => {
+    do {
+      rerun = false
+      try {
+        await task()
+      } catch (e) {
+        console.error(e)
+      }
+    } while (rerun)
+    running = null
+  }
+  return () => {
+    if (running) {
+      rerun = true
+      return running
+    }
+    running = loop()
+    return running
+  }
+}
+
+/** Handler ID for a macro's JavaScript step in the MAIN-world user script. */
+export function macroStepHandlerId(shortcutId: string, stepIndex: number): string {
+  return `${shortcutId}:${stepIndex}`
+}
+
+/**
+ * Collect [handler id, code] pairs for everything the user script runs: JavaScript shortcuts and
+ * macro steps, plus Open bookmark shortcuts (or macro steps) that point to bookmarklets.
+ */
 async function collectHandlers(
   keys: any[],
   resolve: (title: string | undefined) => Promise<string>,
@@ -22,9 +59,12 @@ async function collectHandlers(
       if (code) entries.push([k.id, code])
     } else if (k.action === 'macro' && k.id && Array.isArray(k.macroSteps)) {
       for (const [index, step] of k.macroSteps.entries()) {
-        if (step?.action !== 'openbookmark') continue
-        const code = await resolveBookmarklet(step.bookmark)
-        if (code) entries.push([macroStepScriptId(k.id, index), code])
+        if (step?.action === 'javascript' && step.code) {
+          entries.push([macroStepHandlerId(k.id, index), step.code])
+        } else if (step?.action === 'openbookmark') {
+          const code = await resolveBookmarklet(step.bookmark)
+          if (code) entries.push([macroStepScriptId(k.id, index), code])
+        }
       }
     }
   }
@@ -32,7 +72,7 @@ async function collectHandlers(
 }
 
 /**
- * Keep the MAIN-world user script in sync with the saved JavaScript shortcuts and bookmarklets.
+ * Keep the MAIN-world user script in sync with the saved JavaScript shortcuts, macro steps and bookmarklets.
  * Removes the script when nothing is left to run, so deleted code stops running.
  */
 export async function syncUserScript(
