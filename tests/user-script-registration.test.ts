@@ -378,6 +378,19 @@ describe('isValidFunctionBody', () => {
     expect(isValidFunctionBody('var y = 0\n--> x')).toBe(false)
     expect(isValidFunctionBody('var y = 0\n/* a */ /* b */ --> x')).toBe(false)
     expect(isValidFunctionBody('var y = 0; y /*\n*/ --> x')).toBe(false)
+    expect(isValidFunctionBody('x = `${a <!-- b}`')).toBe(false)
+  })
+
+  it('rejects a line-leading --> after a */ that closes a regular expression, not a comment', () => {
+    expect(isValidFunctionBody('x = /a*/ -->0')).toBe(false)
+  })
+
+  it('rejects await after the body closes the wrapping function', () => {
+    expect(isValidFunctionBody('}; await x; {')).toBe(false)
+  })
+
+  it('rejects a raw carriage return, which must be normalized first', () => {
+    expect(isValidFunctionBody('a\rb')).toBe(false)
   })
 
   it.each([
@@ -400,6 +413,7 @@ describe('isValidFunctionBody', () => {
   it('rejects line separators outside string and template text', () => {
     expect(isValidFunctionBody('var x = 1\u2028x')).toBe(false)
     expect(isValidFunctionBody('var x = "a\u2028b"')).toBe(true)
+    expect(isValidFunctionBody('`${a\u2028}`')).toBe(false)
   })
 
   it('checks long runs of blank lines in linear time', () => {
