@@ -2,6 +2,7 @@ import { executeScript, showPageToast } from '../utils/execute-script'
 import { JS_SNIPPETS } from '../utils/js-snippets'
 import { IS_FIREFOX, getActionDataTypes, hasFirefoxDataConsent } from '../utils/firefox-consent'
 import { executeFirefoxUserScript, getFirefoxScriptCode } from '../utils/firefox-user-scripts'
+import { USER_SCRIPT_ID, macroStepHandlerId } from '../utils/user-script-registration'
 import type { KeySetting } from '../utils/url-matching'
 import { copyActionParameters } from '../utils/action-parameters'
 import type { Browser } from 'wxt/browser'
@@ -1442,6 +1443,18 @@ actionHandlers.buttonnexttab = async request => {
 }
 
 // -- Macro (chained actions) --
+const USER_SCRIPTS_REQUIRED_MESSAGE =
+  'Allow User Scripts in the Shortkeys extension details to run JavaScript steps, then save your shortcuts again.'
+
+async function isUserScriptRegistered(): Promise<boolean> {
+  try {
+    const scripts = await chrome.userScripts?.getScripts({ ids: [USER_SCRIPT_ID] })
+    return !!scripts?.length
+  } catch {
+    return false
+  }
+}
+
 actionHandlers.macro = async (request) => {
   const steps = request.macroSteps
   if (!steps || steps.length === 0) return true
@@ -1456,15 +1469,21 @@ actionHandlers.macro = async (request) => {
 
     if (step.action === 'javascript' ||
       (IS_FIREFOX && step.action === 'openbookmark' && await getFirefoxScriptCode(step.action, step))) {
-      // Run JS macro step directly via executeScript (step carries its own code)
+      // Run the JS step's code: Firefox executes it directly, Chrome via the MAIN-world user script
       const code = IS_FIREFOX ? await getFirefoxScriptCode(step.action, step) : step.code || ''
       if (code) {
         if (IS_FIREFOX) {
           const [tab] = await browser.tabs.query({ active: true, currentWindow: true })
           if (tab?.id === undefined) throw new Error('No active tab is available for this script.')
           await executeFirefoxUserScript(tab.id, request, stepIndex)
+        } else if (request.id && await isUserScriptRegistered()) {
+          // The MAIN-world user script holds the step's code; MV3's isolated-world CSP blocks eval.
+          await executeScript(
+            (id: string) => document.dispatchEvent(new CustomEvent('shortkeys_js_run', { detail: id })),
+            [macroStepHandlerId(request.id, stepIndex)],
+          )
         } else {
-          await executeScript((c: string) => new Function(c)(), [code])
+          await showPageToast(USER_SCRIPTS_REQUIRED_MESSAGE)
         }
       }
     } else {

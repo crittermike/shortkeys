@@ -4,12 +4,34 @@ export const USER_SCRIPT_ID = 'shortkeys-actions'
 
 type UserScriptsApi = Pick<typeof chrome.userScripts, 'getScripts' | 'register' | 'update' | 'unregister'>
 
+/** Handler ID for a macro's JavaScript step in the MAIN-world user script. */
+export function macroStepHandlerId(shortcutId: string, stepIndex: number): string {
+  return `${shortcutId}:${stepIndex}`
+}
+
+/** Collect every JavaScript snippet the user script runs: top-level shortcuts and macro steps. */
+function collectHandlers(keys: any[]): { id: string; code: string }[] {
+  const handlers: { id: string; code: string }[] = []
+  for (const k of keys) {
+    if (k.action === 'javascript') {
+      handlers.push({ id: k.id, code: k.code })
+    } else if (k.action === 'macro' && k.id && Array.isArray(k.macroSteps)) {
+      k.macroSteps.forEach((step: any, i: number) => {
+        if (step?.action === 'javascript' && step.code) {
+          handlers.push({ id: macroStepHandlerId(k.id, i), code: step.code })
+        }
+      })
+    }
+  }
+  return handlers
+}
+
 /**
- * Keep the MAIN-world user script in sync with the saved JavaScript shortcuts.
- * Removes the script when no JavaScript shortcuts remain, so deleted code stops running.
+ * Keep the MAIN-world user script in sync with the saved JavaScript shortcuts and macro steps.
+ * Removes the script when no JavaScript remains, so deleted code stops running.
  */
 export async function syncUserScript(api: UserScriptsApi, keys: any[]): Promise<void> {
-  const jsActions = keys.filter((k: any) => k.action === 'javascript')
+  const jsActions = collectHandlers(keys)
 
   try {
     const existingScripts = await api.getScripts({ ids: [USER_SCRIPT_ID] })
