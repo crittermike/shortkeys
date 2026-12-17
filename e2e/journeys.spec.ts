@@ -442,7 +442,7 @@ test('a built-in pack installs as a group and its shortcuts fire', async ({ cont
   await flush(page)
 })
 
-test('the edit-URL bar navigates to http(s) URLs and keeps typed keys from the page', async ({ context, server }) => {
+test('the edit-URL bar navigates to http(s) URLs, flags other text and keeps typed keys from the page', async ({ context, server }) => {
   await seedChrome(context, [
     CONTROL,
     { id: 'editurl', key: 'alt+e', action: 'editurl' },
@@ -460,10 +460,27 @@ test('the edit-URL bar navigates to http(s) URLs and keeps typed keys from the p
   await page.keyboard.type('jjj')
   await expect(input).toHaveValue('jjj')
 
+  const error = bar.locator('[role="alert"]')
+  await expect(error).toBeHidden()
+
   await input.fill('javascript://%0Adocument.title=1')
   await input.press('Enter')
   await expect(bar).toBeAttached()
+  await expect(input).toHaveAttribute('aria-invalid', 'true')
   expect(page.url()).toBe(server.url('/scroll'))
+
+  await input.fill('hello world')
+  await expect(input).not.toHaveAttribute('aria-invalid')
+  await expect(error).toBeHidden()
+  await input.press('Enter')
+  await expect(input).toHaveAttribute('aria-invalid', 'true')
+  await expect(error).toHaveText('Enter an http or https URL')
+  await expect(error).toBeVisible()
+  expect(page.url()).toBe(server.url('/scroll'))
+
+  await input.press('Backspace')
+  await expect(input).not.toHaveAttribute('aria-invalid')
+  await expect(error).toBeHidden()
 
   await input.press('Escape')
   await expect(bar).not.toBeAttached()
