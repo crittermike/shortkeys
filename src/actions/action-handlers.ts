@@ -225,6 +225,17 @@ export function clipboardTextToUrl(text: string): string | null {
   }
 }
 
+/**
+ * Normalize a configured URL for the tabs API: trim it and prepend https:// when
+ * it has no scheme, so `example.com` or `localhost:3000` don't resolve relative
+ * to the extension. URLs with a scheme (`javascript:`, `about:`, ...) are kept.
+ */
+export function normalizeConfiguredUrl(url: string | undefined): string | undefined {
+  const trimmed = url?.trim()
+  if (!trimmed) return undefined
+  return /^[a-z][a-z0-9+.-]*:(?!\d+(?:[/?#]|$))/i.test(trimmed) ? trimmed : `https://${trimmed}`
+}
+
 async function copyToClipboard(text: string): Promise<boolean> {
   try {
     const results = await executeScript(
@@ -757,8 +768,9 @@ const actionHandlers: Record<string, ActionHandler> = {
   },
 
   openurl: async (request) => {
-    if (request.openurl) {
-      await browser.tabs.update(undefined as any, { url: request.openurl })
+    const url = normalizeConfiguredUrl(request.openurl)
+    if (url) {
+      await browser.tabs.update(undefined as any, { url })
     }
     return true
   },
@@ -844,7 +856,7 @@ const actionHandlers: Record<string, ActionHandler> = {
 
   // -- Jump to tab --
   gototab: async (request) => {
-    const createNewTab = () => browser.tabs.create({ url: request.openurl })
+    const createNewTab = () => browser.tabs.create({ url: normalizeConfiguredUrl(request.openurl) })
     const matchurl = request.matchurl?.trim()
     if (matchurl) {
       const queryOption: Browser.tabs.QueryInfo = { url: matchurl }

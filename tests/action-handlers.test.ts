@@ -1462,6 +1462,39 @@ describe('handleAction', () => {
     })
   })
 
+  describe('configured URLs without a scheme (#1507)', () => {
+    it.each([
+      ['example.com', 'https://example.com'],
+      ['  https://example.com  ', 'https://example.com'],
+      ['example.com/a', 'https://example.com/a'],
+      ['localhost:3000', 'https://localhost:3000'],
+      ['example.com:8080/x', 'https://example.com:8080/x'],
+      ['javascript:alert(1)', 'javascript:alert(1)'],
+      ['https://x.com', 'https://x.com'],
+      ['about:blank', 'about:blank'],
+      ['chrome://settings', 'chrome://settings'],
+    ])('openurl %j opens %s', async (openurl, expected) => {
+      await handleAction('openurl', { openurl } as any)
+      expect(mockTabsUpdate).toHaveBeenCalledWith(undefined, { url: expected })
+    })
+
+    it('openurl does nothing for a blank URL', async () => {
+      await handleAction('openurl', { openurl: '   ' } as any)
+      expect(mockTabsUpdate).not.toHaveBeenCalled()
+    })
+
+    it('gototab with no matching tab opens openurl with https://', async () => {
+      mockTabsQuery.mockResolvedValueOnce([])
+      await handleAction('gototab', { matchurl: '*example*', openurl: 'example.com' } as any)
+      expect(mockTabsCreate).toHaveBeenCalledWith({ url: 'https://example.com' })
+    })
+
+    it('gototab with no matchurl opens openurl with https://', async () => {
+      await handleAction('gototab', { openurl: ' example.com ' } as any)
+      expect(mockTabsCreate).toHaveBeenCalledWith({ url: 'https://example.com' })
+    })
+  })
+
   describe('go to tab by title', () => {
     it('activates and focuses the first matching tab', async () => {
       mockTabsQuery.mockResolvedValueOnce([{ id: 7, windowId: 3 }, { id: 8, windowId: 4 }])
