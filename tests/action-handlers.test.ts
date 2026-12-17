@@ -525,15 +525,37 @@ describe('handleAction', () => {
     })
 
     it('gototabbyindex activates the tab at the 1-based matchindex', async () => {
-      mockWindowTabs(threeTabs, 11)
+      mockTabsQuery.mockResolvedValueOnce(threeTabs)
       await handleAction('gototabbyindex', { matchindex: '2' } as any)
       expect(mockTabsUpdate).toHaveBeenCalledExactlyOnceWith(12, { active: true })
+      expect(showPageToast).not.toHaveBeenCalled()
     })
 
-    it.each(['0', '4', 'abc'])('gototabbyindex ignores invalid matchindex %s', async (matchindex) => {
-      mockWindowTabs(threeTabs)
+    it.each([
+      ['9', 'No tab 9 in this window (3 tabs)'],
+      ['4', 'No tab 4 in this window (3 tabs)'],
+      ['0', '"0" is not a valid tab number'],
+      ['abc', '"abc" is not a valid tab number'],
+      ['2.5', '"2.5" is not a valid tab number'],
+    ])('gototabbyindex shows a toast for out-of-range matchindex %s', async (matchindex, message) => {
+      mockTabsQuery.mockResolvedValueOnce(threeTabs)
       await handleAction('gototabbyindex', { matchindex } as any)
       expect(mockTabsUpdate).not.toHaveBeenCalled()
+      expect(showPageToast).toHaveBeenCalledExactlyOnceWith(message)
+    })
+
+    it('gototabbyindex shows a toast for index 2 in a single-tab window', async () => {
+      mockTabsQuery.mockResolvedValueOnce([{ id: 11, index: 0 }])
+      await handleAction('gototabbyindex', { matchindex: '2' } as any)
+      expect(mockTabsUpdate).not.toHaveBeenCalled()
+      expect(showPageToast).toHaveBeenCalledExactlyOnceWith('No tab 2 in this window (1 tab)')
+    })
+
+    it('gototabbyindex does nothing when the target tab is already active', async () => {
+      mockTabsQuery.mockResolvedValueOnce([{ id: 11, index: 0 }, { id: 12, index: 1, active: true }])
+      await handleAction('gototabbyindex', { matchindex: '2' } as any)
+      expect(mockTabsUpdate).not.toHaveBeenCalled()
+      expect(showPageToast).not.toHaveBeenCalled()
     })
 
     it.each([
