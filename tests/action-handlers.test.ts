@@ -1261,6 +1261,19 @@ describe('handleAction', () => {
         expect(mockShowPageToast).toHaveBeenCalledWith(expect.stringContaining('Allow User Scripts'))
       })
 
+      it('explains why a bookmarklet cannot run when reading chrome.userScripts throws', async () => {
+        Object.defineProperty(globalThis.chrome, 'userScripts', {
+          configurable: true,
+          get() { throw new Error('User scripts are disabled') },
+        })
+        mockBookmarksSearch.mockResolvedValue([{ title: 'Script', url: 'javascript:void 0' }])
+
+        await handleAction('openbookmark', { key: 'a', id: 'bm-shortcut', action: 'openbookmark', bookmark: 'Script' })
+
+        expect(executeScript).not.toHaveBeenCalled()
+        expect(mockShowPageToast).toHaveBeenCalledWith(expect.stringContaining('Allow User Scripts'))
+      })
+
       it('asks to save the shortcut when a bookmarklet runs without a shortcut id', async () => {
         mockBookmarksSearch.mockResolvedValue([{ title: 'Script', url: 'javascript:void 0' }])
 
@@ -2816,6 +2829,34 @@ describe('handleAction', () => {
         ],
       })
 
+      expect(executeScript).not.toHaveBeenCalled()
+      expect(mockShowPageToast).toHaveBeenCalledWith(expect.stringContaining('Allow User Scripts'))
+      expect(mockTabsCreate).toHaveBeenCalled()
+    })
+
+    it('shows a toast for a Chrome JS macro step when userScripts.getScripts rejects, then runs later steps', async () => {
+      const { executeScript } = await import('../src/utils/execute-script')
+      vi.mocked(executeScript).mockClear()
+      mockShowPageToast.mockClear()
+      mockTabsCreate.mockClear()
+      const getScripts = vi.fn().mockRejectedValue(new Error('User scripts are disabled'))
+      ;(chrome as any).userScripts = { getScripts }
+
+      try {
+        await handleAction('macro', {
+          id: 'm',
+          key: 'a',
+          action: 'macro',
+          macroSteps: [
+            { action: 'javascript', code: 'console.log("hello")' },
+            { action: 'newtab' },
+          ],
+        })
+      } finally {
+        delete (chrome as any).userScripts
+      }
+
+      expect(getScripts).toHaveBeenCalled()
       expect(executeScript).not.toHaveBeenCalled()
       expect(mockShowPageToast).toHaveBeenCalledWith(expect.stringContaining('Allow User Scripts'))
       expect(mockTabsCreate).toHaveBeenCalled()
