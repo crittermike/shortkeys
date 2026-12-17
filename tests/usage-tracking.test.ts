@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { localDateKey } from '../src/utils/date-key'
 
 const mockLocalGet = vi.fn()
@@ -280,6 +280,40 @@ describe('concurrent updates', () => {
     expect(store.usage.a.count).toBe(1)
   })
 
+  it('rejects without an unhandled rejection when reading the tracking flag fails', async () => {
+    const store = useAsyncStore()
+    const get = mockLocalGet.getMockImplementation()!
+    let release!: () => void
+    const gate = new Promise<void>((r) => { release = r })
+    const error = new Error('storage unavailable')
+    mockLocalGet.mockImplementation(async (key: string) => {
+      if (key === 'usageEnabled') throw error
+      if (key === 'usage') await gate
+      return get(key)
+    })
+    const unhandled = vi.fn()
+    process.on('unhandledRejection', unhandled)
+    try {
+      const backlog = cleanupOrphanedUsage([])
+      const failedUse = trackUsage('a')
+      failedUse.catch(() => {})
+      // Let the flag read reject while the update is still queued behind the backlog.
+      await new Promise((r) => setTimeout(r, 5))
+      mockLocalGet.mockImplementation(get)
+      release()
+      await backlog
+      await expect(failedUse).rejects.toBe(error)
+      expect(mockLocalSet).not.toHaveBeenCalled()
+      await new Promise((r) => setTimeout(r, 0))
+      expect(unhandled).not.toHaveBeenCalled()
+
+      await trackUsage('a')
+      expect(store.usage.a.count).toBe(1)
+    } finally {
+      process.off('unhandledRejection', unhandled)
+    }
+  })
+
   it('uses the shared Web Lock when available', async () => {
     useAsyncStore()
     const request = vi.fn((_name: string, op: () => Promise<unknown>) => op())
@@ -290,6 +324,28 @@ describe('concurrent updates', () => {
     } finally {
       vi.unstubAllGlobals()
     }
+  })
+
+  describe('without Web Locks', () => {
+    beforeEach(() => { vi.stubGlobal('navigator', {}) })
+    afterEach(() => { vi.unstubAllGlobals() })
+
+    it('counts every overlapping trackUsage call', async () => {
+      const store = useAsyncStore()
+      await Promise.all(Array.from({ length: 5 }, () => trackUsage('a')))
+      expect(store.usage.a.count).toBe(5)
+      expect(store.usageDaily.find((d: any) => d.date === localDateKey()).counts.a).toBe(5)
+    })
+
+    it('applies the next update after one rejects', async () => {
+      const store = useAsyncStore()
+      const set = mockLocalSet.getMockImplementation()!
+      mockLocalSet.mockImplementationOnce(async () => { throw new Error('quota') })
+      mockLocalSet.mockImplementation(set)
+      const results = await Promise.allSettled([trackUsage('a'), trackUsage('a')])
+      expect(results.map((r) => r.status)).toEqual(['rejected', 'fulfilled'])
+      expect(store.usage.a.count).toBe(1)
+    })
   })
 })
 

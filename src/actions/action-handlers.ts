@@ -2,13 +2,17 @@ import { executeScript, showPageToast } from '../utils/execute-script'
 import { JS_SNIPPETS } from '../utils/js-snippets'
 import { IS_FIREFOX, getActionDataTypes, hasFirefoxDataConsent } from '../utils/firefox-consent'
 import { executeFirefoxUserScript, getFirefoxScriptCode } from '../utils/firefox-user-scripts'
+import { USER_SCRIPT_ID } from '../utils/user-script-registration'
+import { macroStepHandlerId, shortcutHandlerId } from '../utils/user-script-handler-id'
 import type { KeySetting } from '../utils/url-matching'
 import { copyActionParameters } from '../utils/action-parameters'
 import type { Browser } from 'wxt/browser'
 import { switchToLastUsedTab } from './last-used-tab'
 import captureScreenshot from './capture-screenshot'
 
-type ActionHandler = (request: KeySetting) => Promise<boolean> | boolean
+/** A request may carry the user-script handler ID to run, for a macro step's bookmarklet. */
+type ActionRequest = KeySetting & { handlerId?: string }
+type ActionHandler = (request: ActionRequest) => Promise<boolean> | boolean
 
 /** Actions handled in the content script, not the background action registry. */
 const CONTENT_SCRIPT_ACTIONS = ['javascript', 'showcheatsheet', 'toggledarkmode', 'trigger', 'editurl', 'linkhints', 'linkhintsnew']
@@ -94,14 +98,16 @@ export function initFullscreenStateTracking(): void {
   })
 }
 
-/** Select a tab by direction or index. */
-async function selectTab(direction: string): Promise<void> {
+type TabDirection = 'next' | 'previous' | 'first' | 'last'
+
+/** Select the next, previous, first or last tab in the current window. */
+async function selectTab(direction: TabDirection): Promise<void> {
   const tabs = await browser.tabs.query({ currentWindow: true })
   if (tabs.length <= 1) return
 
   const [currentTab] = await browser.tabs.query({ currentWindow: true, active: true })
   const currentIndex = tabs.findIndex((t) => t.id === currentTab.id)
-  let target: Browser.tabs.Tab | undefined
+  let target: Browser.tabs.Tab
 
   switch (direction) {
     case 'next':
@@ -116,17 +122,32 @@ async function selectTab(direction: string): Promise<void> {
     case 'last':
       target = tabs[tabs.length - 1]
       break
-    default: {
-      const index = parseInt(direction) || 0
-      if (index >= 1 && index <= tabs.length) {
-        target = tabs[index - 1]
-      }
-    }
   }
 
-  if (target?.id) {
+  if (target.id) {
     await browser.tabs.update(target.id, { active: true })
   }
+}
+
+type TabPosition = { windowId: number, index: number }
+
+function compareTabPosition(a: TabPosition, b: TabPosition): number {
+  return a.windowId - b.windowId || a.index - b.index
+}
+
+function sortTabsByPosition<T extends TabPosition>(tabs: T[]): T[] {
+  return [...tabs].sort(compareTabPosition)
+}
+
+// Cycles through matches in window/tab order: from a matching active tab to the next match, otherwise to the first.
+async function activateNextMatchingTab(tabs: Browser.tabs.Tab[]): Promise<void> {
+  const sorted = sortTabsByPosition(tabs)
+  const [current] = await browser.tabs.query({ currentWindow: true, active: true })
+  const currentIndex = current ? sorted.findIndex(t => t.id === current.id) : -1
+  const target = currentIndex === -1 ? sorted[0] : sorted[(currentIndex + 1) % sorted.length]
+  if (current && target.id === current.id) return
+  await browser.tabs.update(target.id!, { active: true })
+  await browser.windows.update(target.windowId!, { focused: true })
 }
 
 /**
@@ -144,6 +165,39 @@ function readSelectedText(): string {
     }
   }
   return window.getSelection()?.toString() ?? ''
+}
+
+/** Whether Chrome's userScripts API is usable (it throws or is missing until "Allow User Scripts" is on). */
+function hasUserScriptsApi(): boolean {
+  try {
+    return typeof (globalThis as any).chrome?.userScripts?.register === 'function'
+  } catch {
+    return false
+  }
+}
+
+/** Find the most recent bookmark with a URL titled exactly `title`, or toast when none matches. */
+async function findBookmark(title: string | undefined): Promise<{ url: string } | undefined> {
+  const nodes = title ? await browser.bookmarks.search({ title }) : []
+  const node = nodes.reverse().find((n) => n.url && n.title === title)
+  if (!node?.url) {
+    showPageToast(`No bookmark named "${title ?? ''}"`)
+    return undefined
+  }
+  return { url: node.url }
+}
+
+/** Open a search for the trimmed page selection in a tab to the right, or toast when nothing is selected. */
+async function searchSelection(buildUrl: (query: string) => string): Promise<boolean> {
+  const results = await executeScript(readSelectedText)
+  const selection = String(results?.[0]?.result ?? '').trim()
+  if (!selection) {
+    await showPageToast('Select some text to search')
+    return true
+  }
+  const [tab] = await browser.tabs.query({ currentWindow: true, active: true })
+  await browser.tabs.create({ url: buildUrl(encodeURIComponent(selection)), index: tab.index + 1 })
+  return true
 }
 
 /** Check if a URL is safe to navigate to (block data: and vbscript: schemes). */
@@ -180,15 +234,52 @@ export function clipboardTextToUrl(text: string): string | null {
   }
 }
 
-function copyToClipboard(text: string): void {
-  executeScript(
-    (text: string) => {
-      const blob = new Blob([text], { type: 'text/plain' })
-      const data = [new ClipboardItem({ 'text/plain': blob })]
-      navigator.clipboard.write(data)
-    },
-    [text],
-  )
+const OPAQUE_URL_SCHEMES = new Set([
+  'about', 'blob', 'callto', 'data', 'fax', 'geo', 'javascript', 'mailto', 'sms', 'tel', 'urn', 'view-source',
+])
+
+/**
+ * Normalize a configured URL for the tabs API: trim it and prepend https:// when
+ * it has no scheme, so `example.com` or `localhost:3000` don't resolve relative
+ * to the extension. URLs with a scheme (`javascript:`, `about:`, ...) are kept.
+ */
+export function normalizeConfiguredUrl(url: string | undefined): string | undefined {
+  const trimmed = url?.trim()
+  if (!trimmed) return undefined
+  const scheme = /^([a-z][a-z0-9+.-]*):/i.exec(trimmed)?.[1].toLowerCase()
+  if (scheme && OPAQUE_URL_SCHEMES.has(scheme)) return trimmed
+  // `host:port` (e.g. localhost:3000) parses as a scheme, so only a non-numeric payload counts as one.
+  return /^[a-z][a-z0-9+.-]*:(?!\d+(?:[/?#]|$))/i.test(trimmed) ? trimmed : `https://${trimmed}`
+}
+
+async function copyToClipboard(text: string): Promise<boolean> {
+  try {
+    const results = await executeScript(
+      (text: string) => {
+        const blob = new Blob([text], { type: 'text/plain' })
+        const data = [new ClipboardItem({ 'text/plain': blob })]
+        return navigator.clipboard.write(data).then(() => true, () => false)
+      },
+      [text],
+    )
+    return results?.[0]?.result === true
+  } catch {
+    return false
+  }
+}
+
+function formatMarkdownLink(title: string | undefined, url: string | undefined): string {
+  const href = (url || '').trim()
+  const text = (title || '').trim() || href
+  const escapedText = text.replace(/[\\[\]]/g, (c) => `\\${c}`)
+  const urlEscapes: Record<string, string> = { ' ': '%20', '(': '%28', ')': '%29' }
+  const escapedHref = href.replace(/[ ()]/g, (c) => urlEscapes[c])
+  return `[${escapedText}](${escapedHref})`
+}
+
+async function copyWithToast(text: string, successMessage: string): Promise<void> {
+  const copied = await copyToClipboard(text)
+  showPageToast(copied ? successMessage : 'Could not copy to clipboard')
 }
 
 function isSavedTabGroupError(error: unknown): boolean {
@@ -223,12 +314,41 @@ function showTabGroupCollapseError(result: 'saved' | 'failed'): void {
   showPageToast('Chrome could not collapse this tab group')
 }
 
+function showVideoSpeedToast(rate: unknown, successMessage?: string): void {
+  if (typeof rate !== 'number') {
+    showPageToast('No video found on this page')
+    return
+  }
+  showPageToast(successMessage ?? `✓ Speed ${Number(rate.toFixed(2))}×`)
+}
+
+function showNoVideoToastUnlessFound(results: Array<{ result?: unknown }> | null | undefined): void {
+  if (results?.[0]?.result !== true) showPageToast('No video found on this page')
+}
+
 // Browsers reject zoom factors outside their range: Chrome 0.25-5, Firefox 0.3-5.
 const ZOOM_MAX = 5
 
 export function getNextZoom(current: number, step: number, min = IS_FIREFOX ? 0.3 : 0.25): number {
   const next = Math.round((current + step) * 100) / 100
   return Math.min(ZOOM_MAX, Math.max(min, next))
+}
+
+function isFirefoxUserAgent(): boolean {
+  return navigator.userAgent.includes('Firefox')
+}
+
+function firefoxAddonsShortcut(): string {
+  return navigator.userAgent.includes('Mac') ? 'Cmd+Shift+A' : 'Ctrl+Shift+A'
+}
+
+// Firefox rejects tabs.create for privileged about: URLs, so tell the user how to get there.
+async function openFirefoxPrivilegedPage(url: string, hint: string): Promise<void> {
+  try {
+    await browser.tabs.create({ url, active: true })
+  } catch {
+    showPageToast(`Firefox doesn't let extensions open ${url}. ${hint}`)
+  }
 }
 
 /**
@@ -253,18 +373,30 @@ const actionHandlers: Record<string, ActionHandler> = {
     return true
   },
   opensettings: async () => {
-    const isFirefox = navigator.userAgent.includes('Firefox')
-    await browser.tabs.create({ url: isFirefox ? 'about:preferences' : 'chrome://settings', active: true })
+    if (!isFirefoxUserAgent()) {
+      await browser.tabs.create({ url: 'chrome://settings', active: true })
+      return true
+    }
+    await openFirefoxPrivilegedPage('about:preferences', 'Open Settings from the ☰ menu instead')
     return true
   },
   openextensions: async () => {
-    const isFirefox = navigator.userAgent.includes('Firefox')
-    await browser.tabs.create({ url: isFirefox ? 'about:addons' : 'chrome://extensions', active: true })
+    if (!isFirefoxUserAgent()) {
+      await browser.tabs.create({ url: 'chrome://extensions', active: true })
+      return true
+    }
+    await openFirefoxPrivilegedPage('about:addons', `Press ${firefoxAddonsShortcut()} instead`)
     return true
   },
   openshortcuts: async () => {
-    const isFirefox = navigator.userAgent.includes('Firefox')
-    await browser.tabs.create({ url: isFirefox ? 'about:addons' : 'chrome://extensions/shortcuts', active: true })
+    if (!isFirefoxUserAgent()) {
+      await browser.tabs.create({ url: 'chrome://extensions/shortcuts', active: true })
+      return true
+    }
+    await openFirefoxPrivilegedPage(
+      'about:addons',
+      `Press ${firefoxAddonsShortcut()}, then choose Manage Extension Shortcuts from the gear menu`,
+    )
     return true
   },
 
@@ -321,8 +453,14 @@ const actionHandlers: Record<string, ActionHandler> = {
 
   reopentab: async () => {
     const sessions = await browser.sessions.getRecentlyClosed({ maxResults: 1 })
-    if (sessions[0]) {
+    if (!sessions[0]) {
+      showPageToast('No recently closed tabs to reopen')
+      return true
+    }
+    try {
       await browser.sessions.restore(sessions[0].tab?.sessionId || sessions[0].window?.sessionId)
+    } catch {
+      showPageToast('Could not reopen the last closed tab')
     }
     return true
   },
@@ -370,14 +508,20 @@ const actionHandlers: Record<string, ActionHandler> = {
 
   closeduplicatetabs: async () => {
     const tabs = await browser.tabs.query({ currentWindow: true })
-    // Keep the active tab when it is one of the copies, otherwise the first copy.
-    const keep = new Map<string, number>()
+    // Never close pinned tabs or the active tab. If a URL has neither, keep its first copy.
+    const kept = new Set<number>()
+    const seen = new Map<string, number>()
     for (const tab of tabs) {
       if (!tab.url) continue
-      if (!keep.has(tab.url) || tab.active) keep.set(tab.url, tab.id!)
+      if (tab.pinned || tab.active) kept.add(tab.id!)
+      if (!seen.has(tab.url)) seen.set(tab.url, tab.id!)
     }
+    for (const tab of tabs) {
+      if (tab.url && kept.has(tab.id!)) seen.delete(tab.url)
+    }
+    for (const id of seen.values()) kept.add(id)
     const toClose = tabs
-      .filter((tab) => tab.url && keep.get(tab.url) !== tab.id)
+      .filter((tab) => tab.url && !kept.has(tab.id!))
       .map((tab) => tab.id!)
     if (toClose.length > 0) await browser.tabs.remove(toClose)
     showPageToast(toClose.length > 0 ? `✓ Closed ${toClose.length} duplicate tab${toClose.length > 1 ? 's' : ''}` : '✓ No duplicates found')
@@ -388,6 +532,10 @@ const actionHandlers: Record<string, ActionHandler> = {
     const tabs = await browser.tabs.query({ currentWindow: true })
     const pinned = tabs.filter((t) => t.pinned)
     const unpinned = tabs.filter((t) => !t.pinned)
+    if (unpinned.length === 0) {
+      showPageToast('No tabs to sort')
+      return true
+    }
     // Sort within each contiguous run of tabs sharing a groupId, so moves never
     // pull a tab out of its tab group or drop an ungrouped tab into one.
     const groupOf = (t: (typeof tabs)[number]) => (t as { groupId?: number }).groupId ?? -1
@@ -402,7 +550,7 @@ const actionHandlers: Record<string, ActionHandler> = {
       }
       start = end
     }
-    showPageToast(`✓ Sorted ${unpinned.length} tabs`)
+    showPageToast(`✓ Sorted ${unpinned.length} tab${unpinned.length > 1 ? 's' : ''}`)
     return true
   },
 
@@ -423,12 +571,21 @@ const actionHandlers: Record<string, ActionHandler> = {
 
   audibletab: async () => {
     const tabs = await browser.tabs.query({ audible: true })
-    if (tabs.length > 0) {
-      await browser.tabs.update(tabs[0].id!, { active: true })
-      await browser.windows.update(tabs[0].windowId!, { focused: true })
-    } else {
+    if (tabs.length === 0) {
       showPageToast('No tabs playing audio')
+      return true
     }
+    const sorted = sortTabsByPosition(tabs)
+    const [current] = await browser.tabs.query({ currentWindow: true, active: true })
+    const target = current
+      ? sorted.find(t => compareTabPosition(t, current) > 0) ?? sorted[0]
+      : sorted[0]
+    if (current && target.id === current.id) {
+      showPageToast('Already on the tab playing audio')
+      return true
+    }
+    await browser.tabs.update(target.id!, { active: true })
+    await browser.windows.update(target.windowId!, { focused: true })
     return true
   },
 
@@ -561,29 +718,32 @@ const actionHandlers: Record<string, ActionHandler> = {
 
   copyurl: async () => {
     const [tab] = await browser.tabs.query({ currentWindow: true, active: true })
-    copyToClipboard(tab.url!.trim())
-    showPageToast('✓ URL copied')
+    await copyWithToast(tab.url!.trim(), '✓ URL copied')
     return true
   },
 
   copypagetitle: async () => {
     const [tab] = await browser.tabs.query({ currentWindow: true, active: true })
-    copyToClipboard(tab.title || '')
-    showPageToast('✓ Title copied')
+    const title = (tab.title || '').trim()
+    if (!title) {
+      showPageToast('This tab has no title')
+      return true
+    }
+    await copyWithToast(title, '✓ Title copied')
     return true
   },
 
   copytitleurl: async () => {
     const [tab] = await browser.tabs.query({ currentWindow: true, active: true })
-    copyToClipboard(`${tab.title} - ${tab.url}`)
-    showPageToast('✓ Title & URL copied')
+    const title = (tab.title || '').trim()
+    const url = (tab.url || '').trim()
+    await copyWithToast(title ? `${title} - ${url}` : url, '✓ Title & URL copied')
     return true
   },
 
   copytitleurlmarkdown: async () => {
     const [tab] = await browser.tabs.query({ currentWindow: true, active: true })
-    copyToClipboard(`[${tab.title}](${tab.url})`)
-    showPageToast('✓ Markdown link copied')
+    await copyWithToast(formatMarkdownLink(tab.title, tab.url), '✓ Markdown link copied')
     return true
   },
 
@@ -595,11 +755,13 @@ const actionHandlers: Record<string, ActionHandler> = {
     }
     const results = await executeScript(() => navigator.clipboard.readText())
     const url = results?.[0]?.result?.trim()
-    if (url) {
-      const fullUrl = clipboardTextToUrl(url)
-      if (fullUrl) await browser.tabs.update(undefined as any, { url: fullUrl })
-      else showPageToast('Clipboard text is not a URL that can be opened')
+    if (!url) {
+      showPageToast('Clipboard is empty')
+      return true
     }
+    const fullUrl = clipboardTextToUrl(url)
+    if (fullUrl) await browser.tabs.update(undefined as any, { url: fullUrl })
+    else showPageToast('Clipboard text is not a URL that can be opened')
     return true
   },
 
@@ -611,34 +773,25 @@ const actionHandlers: Record<string, ActionHandler> = {
     }
     const results = await executeScript(() => navigator.clipboard.readText())
     const url = results?.[0]?.result?.trim()
-    if (url) {
-      const fullUrl = clipboardTextToUrl(url)
-      if (fullUrl) await browser.tabs.create({ url: fullUrl })
-      else showPageToast('Clipboard text is not a URL that can be opened')
+    if (!url) {
+      showPageToast('Clipboard is empty')
+      return true
     }
+    const fullUrl = clipboardTextToUrl(url)
+    if (fullUrl) await browser.tabs.create({ url: fullUrl })
+    else showPageToast('Clipboard text is not a URL that can be opened')
     return true
   },
 
   openurl: async (request) => {
-    if (request.openurl) {
-      await browser.tabs.update(undefined as any, { url: request.openurl })
+    const url = normalizeConfiguredUrl(request.openurl)
+    if (url) {
+      await browser.tabs.update(undefined as any, { url })
     }
     return true
   },
 
-  searchgoogle: async () => {
-    const results = await executeScript(readSelectedText)
-    const selection = results?.[0]?.result
-    if (selection) {
-      const query = encodeURIComponent(selection)
-      const [tab] = await browser.tabs.query({ currentWindow: true, active: true })
-      await browser.tabs.create({
-        url: `https://www.google.com/search?q=${query}`,
-        index: tab.index + 1,
-      })
-    }
-    return true
-  },
+  searchgoogle: () => searchSelection((q) => `https://www.google.com/search?q=${q}`),
 
   // -- Tab movement --
   movetableft: async () => {
@@ -719,7 +872,7 @@ const actionHandlers: Record<string, ActionHandler> = {
 
   // -- Jump to tab --
   gototab: async (request) => {
-    const createNewTab = () => browser.tabs.create({ url: request.openurl })
+    const createNewTab = () => browser.tabs.create({ url: normalizeConfiguredUrl(request.openurl) })
     const matchurl = request.matchurl?.trim()
     if (matchurl) {
       const queryOption: Browser.tabs.QueryInfo = { url: matchurl }
@@ -735,8 +888,7 @@ const actionHandlers: Record<string, ActionHandler> = {
         return true
       }
       if (tabs.length > 0) {
-        await browser.tabs.update(tabs[0].id!, { active: true })
-        await browser.windows.update(tabs[0].windowId!, { focused: true })
+        await activateNextMatchingTab(tabs)
       } else {
         await createNewTab()
       }
@@ -753,8 +905,7 @@ const actionHandlers: Record<string, ActionHandler> = {
       if (request.currentWindow) queryOption.currentWindow = true
       const tabs = await browser.tabs.query(queryOption)
       if (tabs.length > 0) {
-        await browser.tabs.update(tabs[0].id!, { active: true })
-        await browser.windows.update(tabs[0].windowId!, { focused: true })
+        await activateNextMatchingTab(tabs)
       } else {
         await showPageToast(`No tab title matches "${matchtitle}"`)
       }
@@ -763,8 +914,20 @@ const actionHandlers: Record<string, ActionHandler> = {
   },
 
   gototabbyindex: async (request) => {
-    if (request.matchindex) {
-      await selectTab(request.matchindex)
+    if (!request.matchindex) return true
+    const raw = String(request.matchindex).trim()
+    const index = /^\d+$/.test(raw) ? Number(raw) : NaN
+    const tabs = await browser.tabs.query({ currentWindow: true })
+    if (!(index >= 1 && index <= tabs.length)) {
+      const count = `${tabs.length} ${tabs.length === 1 ? 'tab' : 'tabs'}`
+      showPageToast(Number.isInteger(index) && index >= 1
+        ? `No tab ${index} in this window (${count})`
+        : `"${raw}" is not a valid tab number`)
+      return true
+    }
+    const target = tabs[index - 1]
+    if (tabs.length > 1 && !target.active && target.id) {
+      await browser.tabs.update(target.id, { active: true })
     }
     return true
   },
@@ -1063,8 +1226,7 @@ const actionHandlers: Record<string, ActionHandler> = {
 
   // -- Bookmarks --
   openbookmark: async (request) => {
-    const nodes = await browser.bookmarks.search({ title: request.bookmark! })
-    const openNode = nodes.reverse().find((n) => n.url && n.title === request.bookmark)
+    const openNode = await findBookmark(request.bookmark)
     if (openNode?.url) {
       if (new URL(openNode.url).protocol === 'javascript:') {
         if (IS_FIREFOX) {
@@ -1073,18 +1235,19 @@ const actionHandlers: Record<string, ActionHandler> = {
           await executeFirefoxUserScript(tab.id, request)
           return true
         }
-        // Use try/catch for decodeURIComponent — bare % signs cause URIError (#628)
-        const body = openNode.url.slice(openNode.url.indexOf(':') + 1)
-        let code: string
-        try {
-          code = decodeURIComponent(body)
-        } catch {
-          code = body
+        // The MAIN-world user script registers each bookmarklet under its handler id (see syncUserScript).
+        if (!request.handlerId && !request.id) {
+          await showPageToast('Save this shortcut before running its bookmarklet')
+          return true
+        }
+        if (!hasUserScriptsApi()) {
+          await showPageToast('Allow User Scripts in the Shortkeys extension details to run bookmarklets, then save your shortcuts again and reload the page.')
+          return true
         }
         await executeScript(
-          (code: string) =>
-            document.dispatchEvent(new CustomEvent('shortkeys_js_run', { detail: code })),
-          [code],
+          (id: string) =>
+            document.dispatchEvent(new CustomEvent('shortkeys_js_run', { detail: id })),
+          [request.handlerId ?? shortcutHandlerId(request.id)],
         )
       } else if (isSafeUrl(openNode.url)) {
         await browser.tabs.update(undefined as any, { url: openNode.url })
@@ -1094,8 +1257,7 @@ const actionHandlers: Record<string, ActionHandler> = {
   },
 
   openbookmarknewtab: async (request) => {
-    const nodes = await browser.bookmarks.search({ title: request.bookmark! })
-    const openNode = nodes.reverse().find((n) => n.url && n.title === request.bookmark)
+    const openNode = await findBookmark(request.bookmark)
     if (openNode?.url && isSafeUrl(openNode.url)) {
       await browser.tabs.create({ url: openNode.url })
     }
@@ -1103,8 +1265,7 @@ const actionHandlers: Record<string, ActionHandler> = {
   },
 
   openbookmarkbackgroundtab: async (request) => {
-    const nodes = await browser.bookmarks.search({ title: request.bookmark! })
-    const openNode = nodes.reverse().find((n) => n.url && n.title === request.bookmark)
+    const openNode = await findBookmark(request.bookmark)
     if (openNode?.url && isSafeUrl(openNode.url)) {
       await browser.tabs.create({ url: openNode.url, active: false })
     }
@@ -1112,17 +1273,25 @@ const actionHandlers: Record<string, ActionHandler> = {
   },
 
   openbookmarkbackgroundtabandclose: async (request) => {
-    const nodes = await browser.bookmarks.search({ title: request.bookmark! })
-    const openNode = nodes.reverse().find((n) => n.url && n.title === request.bookmark)
+    const openNode = await findBookmark(request.bookmark)
     if (openNode?.url && isSafeUrl(openNode.url)) {
       const createdTab = await browser.tabs.create({ url: openNode.url, active: false })
+      const cleanup = () => {
+        browser.tabs.onUpdated.removeListener(closeListener)
+        browser.tabs.onRemoved.removeListener(removedListener)
+      }
       const closeListener = (tabId: number, changeInfo: Browser.tabs.OnUpdatedInfo) => {
         if (tabId === createdTab.id && changeInfo.status === 'complete') {
+          cleanup()
           browser.tabs.remove(createdTab.id!)
-          browser.tabs.onUpdated.removeListener(closeListener)
         }
       }
+      // If the tab is closed before it finishes loading, stop listening for it.
+      const removedListener = (tabId: number) => {
+        if (tabId === createdTab.id) cleanup()
+      }
       browser.tabs.onUpdated.addListener(closeListener)
+      browser.tabs.onRemoved.addListener(removedListener)
     }
     return true
   },
@@ -1161,9 +1330,20 @@ const actionHandlers: Record<string, ActionHandler> = {
       await executeScript((text: string) => {
         const el = document.activeElement as HTMLInputElement | HTMLTextAreaElement | null
         if (el && ('value' in el)) {
+          // execCommand fires a native input event that controlled inputs (React) see, and keeps undo working
+          if (typeof document.execCommand === 'function' && document.execCommand('insertText', false, text)) return
           const start = el.selectionStart ?? el.value.length
           const end = el.selectionEnd ?? el.value.length
-          el.value = el.value.slice(0, start) + text + el.value.slice(end)
+          const newValue = el.value.slice(0, start) + text + el.value.slice(end)
+          // Use the prototype setter so value trackers patched onto the instance (React) see a change
+          let proto = Object.getPrototypeOf(el)
+          let setter: ((v: string) => void) | undefined
+          while (proto && !setter) {
+            setter = Object.getOwnPropertyDescriptor(proto, 'value')?.set
+            proto = Object.getPrototypeOf(proto)
+          }
+          if (setter) setter.call(el, newValue)
+          else el.value = newValue
           // Inputs like type="email" have no selection API; setting it throws
           if (el.selectionStart !== null) el.selectionStart = el.selectionEnd = start + text.length
           el.dispatchEvent(new Event('input', { bubbles: true }))
@@ -1178,7 +1358,9 @@ const actionHandlers: Record<string, ActionHandler> = {
   // -- Focus input --
   focusinput: async () => {
     const results = await executeScript(() => {
-      const selector = 'input:not([type=hidden]):not([type=checkbox]):not([type=radio]):not([type=submit]):not([type=button]):not([type=image]):not([type=file]):not([type=reset]):not([disabled]), textarea:not([disabled]), [contenteditable="true"], [contenteditable=""]'
+      const skippedTypes = ['hidden', 'checkbox', 'radio', 'submit', 'button', 'image', 'file', 'reset', 'range', 'color']
+      const inputSelector = 'input' + skippedTypes.map((t) => `:not([type=${t}])`).join('') + ':not([disabled]):not([readonly])'
+      const selector = `${inputSelector}, textarea:not([disabled]):not([readonly]), [contenteditable="true"], [contenteditable=""], [contenteditable="plaintext-only"]`
       const elements = document.querySelectorAll<HTMLElement>(selector)
       for (const el of elements) {
         const rect = el.getBoundingClientRect()
@@ -1200,69 +1382,65 @@ const actionHandlers: Record<string, ActionHandler> = {
 
   // -- Video controls --
   videoplaypause: async () => {
-    await executeScript(() => { const v = document.querySelector('video'); if (v) v.paused ? v.play() : v.pause() })
+    const results = await executeScript(() => { const v = document.querySelector('video'); if (!v) return false; v.paused ? v.play() : v.pause(); return true })
+    showNoVideoToastUnlessFound(results)
     return true
   },
   videomute: async () => {
-    await executeScript(() => { const v = document.querySelector('video'); if (v) v.muted = !v.muted })
+    const results = await executeScript(() => { const v = document.querySelector('video'); if (!v) return false; v.muted = !v.muted; return true })
+    showNoVideoToastUnlessFound(results)
     return true
   },
   videofullscreen: async () => {
-    await executeScript(() => { const v = document.querySelector('video'); if (v) document.fullscreenElement ? document.exitFullscreen() : v.requestFullscreen() })
+    const results = await executeScript(() => { const v = document.querySelector('video'); if (!v) return false; document.fullscreenElement ? document.exitFullscreen() : v.requestFullscreen(); return true })
+    showNoVideoToastUnlessFound(results)
     return true
   },
   videospeedup: async () => {
-    await executeScript(() => { const v = document.querySelector('video'); if (v) { v.playbackRate = Math.min(v.playbackRate + 0.25, 16) } })
-    showPageToast('✓ Speed up')
+    const results = await executeScript(() => {
+      const v = document.querySelector('video')
+      if (!v) return null
+      v.playbackRate = Math.min(v.playbackRate + 0.25, 16)
+      return v.playbackRate
+    })
+    showVideoSpeedToast(results?.[0]?.result)
     return true
   },
   videospeeddown: async () => {
-    await executeScript(() => { const v = document.querySelector('video'); if (v) { v.playbackRate = Math.max(v.playbackRate - 0.25, 0.25) } })
-    showPageToast('✓ Speed down')
+    const results = await executeScript(() => {
+      const v = document.querySelector('video')
+      if (!v) return null
+      v.playbackRate = Math.max(v.playbackRate - 0.25, 0.25)
+      return v.playbackRate
+    })
+    showVideoSpeedToast(results?.[0]?.result)
     return true
   },
   videospeedreset: async () => {
-    await executeScript(() => { const v = document.querySelector('video'); if (v) v.playbackRate = 1 })
-    showPageToast('✓ Speed reset to 1×')
+    const results = await executeScript(() => {
+      const v = document.querySelector('video')
+      if (!v) return null
+      v.playbackRate = 1
+      return v.playbackRate
+    })
+    showVideoSpeedToast(results?.[0]?.result, '✓ Speed reset to 1×')
     return true
   },
   videoskipforward: async () => {
-    await executeScript(() => { const v = document.querySelector('video'); if (v) v.currentTime += 10 })
+    const results = await executeScript(() => { const v = document.querySelector('video'); if (!v) return false; v.currentTime += 10; return true })
+    showNoVideoToastUnlessFound(results)
     return true
   },
   videoskipback: async () => {
-    await executeScript(() => { const v = document.querySelector('video'); if (v) v.currentTime -= 10 })
+    const results = await executeScript(() => { const v = document.querySelector('video'); if (!v) return false; v.currentTime -= 10; return true })
+    showNoVideoToastUnlessFound(results)
     return true
   },
 
   // -- Search providers --
-  searchyoutube: async () => {
-    const results = await executeScript(readSelectedText)
-    const selection = results?.[0]?.result
-    if (selection) {
-      const [tab] = await browser.tabs.query({ currentWindow: true, active: true })
-      await browser.tabs.create({ url: `https://www.youtube.com/results?search_query=${encodeURIComponent(selection)}`, index: tab.index + 1 })
-    }
-    return true
-  },
-  searchwikipedia: async () => {
-    const results = await executeScript(readSelectedText)
-    const selection = results?.[0]?.result
-    if (selection) {
-      const [tab] = await browser.tabs.query({ currentWindow: true, active: true })
-      await browser.tabs.create({ url: `https://en.wikipedia.org/w/index.php?search=${encodeURIComponent(selection)}`, index: tab.index + 1 })
-    }
-    return true
-  },
-  searchgithub: async () => {
-    const results = await executeScript(readSelectedText)
-    const selection = results?.[0]?.result
-    if (selection) {
-      const [tab] = await browser.tabs.query({ currentWindow: true, active: true })
-      await browser.tabs.create({ url: `https://github.com/search?q=${encodeURIComponent(selection)}&type=repositories`, index: tab.index + 1 })
-    }
-    return true
-  },
+  searchyoutube: () => searchSelection((q) => `https://www.youtube.com/results?search_query=${q}`),
+  searchwikipedia: () => searchSelection((q) => `https://en.wikipedia.org/w/index.php?search=${q}`),
+  searchgithub: () => searchSelection((q) => `https://github.com/search?q=${q}&type=repositories`),
 }
 
 actionHandlers.lastusedtab = async () => { await switchToLastUsedTab(); return true }
@@ -1278,6 +1456,18 @@ actionHandlers.buttonnexttab = async request => {
 }
 
 // -- Macro (chained actions) --
+const USER_SCRIPTS_REQUIRED_MESSAGE =
+  'Allow User Scripts in the Shortkeys extension details to run JavaScript steps, then save your shortcuts again.'
+
+async function isUserScriptRegistered(): Promise<boolean> {
+  try {
+    const scripts = await chrome.userScripts?.getScripts({ ids: [USER_SCRIPT_ID] })
+    return !!scripts?.length
+  } catch {
+    return false
+  }
+}
+
 actionHandlers.macro = async (request) => {
   const steps = request.macroSteps
   if (!steps || steps.length === 0) return true
@@ -1285,22 +1475,29 @@ actionHandlers.macro = async (request) => {
   const capped = steps.slice(0, MAX_MACRO_STEPS)
   for (const [stepIndex, step] of capped.entries()) {
     if (!step.action || step.action === 'macro') continue
-    const stepRequest: KeySetting = { key: request.key, action: step.action, ...copyActionParameters(step.action, step) }
+    const stepRequest: ActionRequest = { key: request.key, action: step.action, ...copyActionParameters(step.action, step) }
+    if (!IS_FIREFOX && step.action === 'openbookmark' && request.id) stepRequest.handlerId = macroStepHandlerId(request.id, stepIndex)
     if (step.delay && step.delay > 0) {
       await new Promise((resolve) => setTimeout(resolve, step.delay))
     }
 
     if (step.action === 'javascript' ||
       (IS_FIREFOX && step.action === 'openbookmark' && await getFirefoxScriptCode(step.action, step))) {
-      // Run JS macro step directly via executeScript (step carries its own code)
+      // Run the JS step's code: Firefox executes it directly, Chrome via the MAIN-world user script
       const code = IS_FIREFOX ? await getFirefoxScriptCode(step.action, step) : step.code || ''
       if (code) {
         if (IS_FIREFOX) {
           const [tab] = await browser.tabs.query({ active: true, currentWindow: true })
           if (tab?.id === undefined) throw new Error('No active tab is available for this script.')
           await executeFirefoxUserScript(tab.id, request, stepIndex)
+        } else if (request.id && await isUserScriptRegistered()) {
+          // The MAIN-world user script holds the step's code; MV3's isolated-world CSP blocks eval.
+          await executeScript(
+            (id: string) => document.dispatchEvent(new CustomEvent('shortkeys_js_run', { detail: id })),
+            [macroStepHandlerId(request.id, stepIndex)],
+          )
         } else {
-          await executeScript((c: string) => new Function(c)(), [code])
+          await showPageToast(USER_SCRIPTS_REQUIRED_MESSAGE)
         }
       }
     } else {

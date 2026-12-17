@@ -137,6 +137,43 @@ test('custom JavaScript runs in the page', async ({ context, extensionId, server
   }).toBe('ran')
 })
 
+test('Open bookmark runs a bookmarklet in the page and still opens regular bookmarks', async ({ context, extensionId, server }) => {
+  const extensions = await context.newPage()
+  await extensions.goto('chrome://extensions')
+  await extensions.evaluate(
+    // @ts-expect-error developerPrivate is only exposed to chrome://extensions
+    (id) => chrome.developerPrivate.updateExtensionConfiguration({ extensionId: id, userScriptsAccess: true }),
+    extensionId,
+  )
+  await extensions.close()
+
+  const worker = await serviceWorker(context)
+  await worker.evaluate(async (siteUrl) => {
+    // Passes the service worker's parse check but has an early error the browser rejects.
+    await chrome.bookmarks.create({ title: 'broken', url: 'javascript:let x; let x;' })
+    await chrome.bookmarks.create({ title: 'bm', url: "javascript:document.body.dataset.ran='1';void 0" })
+    await chrome.bookmarks.create({ title: 'site', url: siteUrl })
+  }, server.url('/b'))
+  await seedChrome(context, [
+    CONTROL,
+    { id: 'broken', key: 'x', action: 'openbookmark', bookmark: 'broken' },
+    { id: 'bookmarklet', key: 'b', action: 'openbookmark', bookmark: 'bm' },
+    { id: 'regular', key: 'r', action: 'openbookmark', bookmark: 'site' },
+  ])
+  // Registered user scripts only inject into pages loaded afterwards.
+  await expect.poll(() => worker.evaluate(async () =>
+    (await chrome.userScripts.getScripts()).some((s) => s.js?.some((js) => js.code?.includes(JSON.stringify(JSON.stringify(['bookmarklet']))))),
+  )).toBe(true)
+
+  const page = await openPage(context, server.url('/a'))
+  await page.keyboard.press('b')
+  await expect.poll(() => page.evaluate(() => document.body.dataset.ran)).toBe('1')
+  expect(page.url()).toBe(server.url('/a'))
+
+  await page.keyboard.press('r')
+  await expect(page).toHaveURL(server.url('/b'))
+})
+
 test('a macro runs each of its steps', async ({ context, server }) => {
   await seedChrome(context, [
     CONTROL,
@@ -148,6 +185,31 @@ test('a macro runs each of its steps', async ({ context, server }) => {
   const page = await openPage(context, server.url('/scroll'))
   await page.keyboard.press('m')
   await expect.poll(async () => { const s = await scroll(page); return s.x > 0 && s.y > 0 }).toBe(true)
+})
+
+test('a macro runs its JavaScript step and later steps', async ({ context, extensionId, server }) => {
+  const extensions = await context.newPage()
+  await extensions.goto('chrome://extensions')
+  await extensions.evaluate(
+    // @ts-expect-error developerPrivate is only exposed to chrome://extensions
+    (id) => chrome.developerPrivate.updateExtensionConfiguration({ extensionId: id, userScriptsAccess: true }),
+    extensionId,
+  )
+  await extensions.close()
+
+  await seedChrome(context, [
+    CONTROL,
+    {
+      id: 'macro-js', key: 'm', action: 'macro',
+      macroSteps: [{ action: 'javascript', code: "document.body.dataset.ran = '1'" }, { action: 'scrolldown' }],
+    },
+  ])
+  const page = await openPage(context, server.url('/scroll'))
+  await expect.poll(async () => {
+    await page.keyboard.press('m')
+    return page.evaluate(() => document.body.dataset.ran)
+  }).toBe('1')
+  await expect.poll(async () => (await scroll(page)).y).toBeGreaterThan(0)
 })
 
 test('a trigger shortcut fires the shortcut it points to', async ({ context, extensionId, server }) => {

@@ -117,35 +117,18 @@ describe('useSearch', () => {
       expect(s.filteredIndices.value).toEqual([])
     })
 
-    describe('group names (options-search-groups flag)', () => {
+    describe('group names', () => {
       const groupedKeys = [
         { id: '1', key: 'j', action: 'scrolldown', group: 'Vim navigation' },
         { id: '2', key: 'k', action: 'scrollup' },
       ]
 
-      afterEach(() => {
-        vi.unstubAllGlobals()
-      })
-
-      it('ignores group names while the flag is off', () => {
-        setKeys(groupedKeys)
-        const s = useSearch()
-        s.searchQuery.value = 'vim'
-        expect(s.filteredIndices.value).toEqual([])
-      })
-
-      it('matches group names case-insensitively when the flag is on', () => {
-        vi.stubGlobal('localStorage', { getItem: (k: string) => (k === 'shortkeys-flag-options-search-groups' ? 'on' : null) })
+      it('matches group names and the default group case-insensitively', () => {
         setKeys(groupedKeys)
         const s = useSearch()
         s.searchQuery.value = 'VIM NAV'
         expect(s.filteredIndices.value).toEqual([0])
-      })
-
-      it('matches ungrouped shortcuts by the default group header when the flag is on', () => {
-        vi.stubGlobal('localStorage', { getItem: (k: string) => (k === 'shortkeys-flag-options-search-groups' ? 'on' : null) })
-        setKeys(groupedKeys)
-        const s = useSearch()
+        s.searchQuery.value = ''
         s.searchQuery.value = DEFAULT_GROUP.toLowerCase()
         expect(s.filteredIndices.value).toEqual([1])
       })

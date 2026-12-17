@@ -69,6 +69,7 @@ const browserMock = {
     reload: mockTabsReload,
     discard: mockTabsDiscard,
     onUpdated: { addListener: vi.fn(), removeListener: vi.fn() },
+    onRemoved: { addListener: vi.fn(), removeListener: vi.fn() },
     sendMessage: mockTabsSendMessage,
   },
   windows: {
@@ -265,10 +266,18 @@ describe('handleAction', () => {
       expect(mockSessionsRestore).toHaveBeenCalledWith('win1')
     })
 
-    it('does nothing when there are no recently closed sessions', async () => {
+    it('shows a toast when there are no recently closed sessions', async () => {
       mockSessionsGetRecentlyClosed.mockResolvedValueOnce([])
       expect(await handleAction('reopentab')).toBe(true)
       expect(mockSessionsRestore).not.toHaveBeenCalled()
+      expect(mockShowPageToast).toHaveBeenCalledWith('No recently closed tabs to reopen')
+    })
+
+    it('shows a toast when restoring the closed session fails', async () => {
+      mockSessionsGetRecentlyClosed.mockResolvedValueOnce([{ tab: { sessionId: 'tab1' } }])
+      mockSessionsRestore.mockRejectedValueOnce(new Error('already restored'))
+      expect(await handleAction('reopentab')).toBe(true)
+      expect(mockShowPageToast).toHaveBeenCalledWith('Could not reopen the last closed tab')
     })
 
     it('closes other tabs', async () => {
@@ -359,6 +368,29 @@ describe('handleAction', () => {
       expect(mockShowPageToast).toHaveBeenCalledWith('✓ Closed 1 duplicate tab')
     })
 
+    it('closeduplicatetabs never closes a pinned copy when the active tab is another copy', async () => {
+      useWindowTabs([
+        { id: 1, index: 0, pinned: true, active: false, url: 'https://a.test' },
+        { id: 2, index: 1, pinned: false, active: true, url: 'https://a.test' },
+      ])
+      await handleAction('closeduplicatetabs')
+      expect(mockTabsRemove).not.toHaveBeenCalled()
+      expect(mockShowPageToast).toHaveBeenCalledWith('✓ No duplicates found')
+    })
+
+    it('closeduplicatetabs keeps pinned tabs and closes their unpinned copies', async () => {
+      useWindowTabs([
+        { id: 1, index: 0, pinned: true, active: false, url: 'https://a.test' },
+        { id: 2, index: 1, pinned: true, active: false, url: 'https://a.test' },
+        { id: 3, index: 2, pinned: false, active: false, url: 'https://a.test' },
+        { id: 4, index: 3, pinned: false, active: true, url: 'https://b.test' },
+        { id: 5, index: 4, pinned: false, active: false, url: 'https://a.test' },
+      ])
+      await handleAction('closeduplicatetabs')
+      expect(mockTabsRemove).toHaveBeenCalledWith([3, 5])
+      expect(mockShowPageToast).toHaveBeenCalledWith('✓ Closed 2 duplicate tabs')
+    })
+
     it('closeduplicatetabs closes nothing when there are no duplicates', async () => {
       useWindowTabs([
         { id: 1, index: 0, pinned: false, active: true, url: 'https://a.test' },
@@ -434,6 +466,25 @@ describe('handleAction', () => {
         [5, { index: 4 }],
       ])
     })
+
+    it('sorttabs uses the singular when one unpinned tab is sorted', async () => {
+      useWindowTabs([
+        { id: 1, index: 0, pinned: true, active: false, title: 'Pinned' },
+        { id: 2, index: 1, pinned: false, active: true, title: 'Only' },
+      ])
+      await handleAction('sorttabs')
+      expect(mockShowPageToast).toHaveBeenCalledWith('✓ Sorted 1 tab')
+    })
+
+    it('sorttabs reports nothing to sort when every tab is pinned', async () => {
+      useWindowTabs([
+        { id: 1, index: 0, pinned: true, active: true, title: 'A' },
+        { id: 2, index: 1, pinned: true, active: false, title: 'B' },
+      ])
+      await handleAction('sorttabs')
+      expect(mockTabsMove).not.toHaveBeenCalled()
+      expect(mockShowPageToast).toHaveBeenCalledWith('No tabs to sort')
+    })
   })
 
   describe('tab navigation', () => {
@@ -473,16 +524,46 @@ describe('handleAction', () => {
       expect(mockTabsUpdate).toHaveBeenCalledExactlyOnceWith(13, { active: true })
     })
 
-    it('gototabbyindex activates the tab at the 1-based matchindex', async () => {
-      mockWindowTabs(threeTabs, 11)
-      await handleAction('gototabbyindex', { matchindex: '2' } as any)
-      expect(mockTabsUpdate).toHaveBeenCalledExactlyOnceWith(12, { active: true })
+    it('nexttab does nothing when the target tab has no id', async () => {
+      mockTabsQuery
+        .mockResolvedValueOnce([{ id: 11, index: 0 }, { index: 1 }])
+        .mockResolvedValueOnce([{ id: 11, index: 0 }])
+      await handleAction('nexttab')
+      expect(mockTabsUpdate).not.toHaveBeenCalled()
     })
 
-    it.each(['0', '4', 'abc'])('gototabbyindex ignores invalid matchindex %s', async (matchindex) => {
-      mockWindowTabs(threeTabs)
+    it('gototabbyindex activates the tab at the 1-based matchindex', async () => {
+      mockTabsQuery.mockResolvedValueOnce(threeTabs)
+      await handleAction('gototabbyindex', { matchindex: '2' } as any)
+      expect(mockTabsUpdate).toHaveBeenCalledExactlyOnceWith(12, { active: true })
+      expect(showPageToast).not.toHaveBeenCalled()
+    })
+
+    it.each([
+      ['9', 'No tab 9 in this window (3 tabs)'],
+      ['4', 'No tab 4 in this window (3 tabs)'],
+      ['0', '"0" is not a valid tab number'],
+      ['abc', '"abc" is not a valid tab number'],
+      ['2.5', '"2.5" is not a valid tab number'],
+    ])('gototabbyindex shows a toast for out-of-range matchindex %s', async (matchindex, message) => {
+      mockTabsQuery.mockResolvedValueOnce(threeTabs)
       await handleAction('gototabbyindex', { matchindex } as any)
       expect(mockTabsUpdate).not.toHaveBeenCalled()
+      expect(showPageToast).toHaveBeenCalledExactlyOnceWith(message)
+    })
+
+    it('gototabbyindex shows a toast for index 2 in a single-tab window', async () => {
+      mockTabsQuery.mockResolvedValueOnce([{ id: 11, index: 0 }])
+      await handleAction('gototabbyindex', { matchindex: '2' } as any)
+      expect(mockTabsUpdate).not.toHaveBeenCalled()
+      expect(showPageToast).toHaveBeenCalledExactlyOnceWith('No tab 2 in this window (1 tab)')
+    })
+
+    it('gototabbyindex does nothing when the target tab is already active', async () => {
+      mockTabsQuery.mockResolvedValueOnce([{ id: 11, index: 0 }, { id: 12, index: 1, active: true }])
+      await handleAction('gototabbyindex', { matchindex: '2' } as any)
+      expect(mockTabsUpdate).not.toHaveBeenCalled()
+      expect(showPageToast).not.toHaveBeenCalled()
     })
 
     it.each([
@@ -1006,6 +1087,28 @@ describe('handleAction', () => {
         await handleAction(action)
         expect(mockTabsCreate).toHaveBeenCalledWith({ url, active: true })
       })
+
+      it.each([
+        ['opensettings', "Firefox doesn't let extensions open about:preferences. Open Settings from the ☰ menu instead"],
+        ['openextensions', "Firefox doesn't let extensions open about:addons. Press Ctrl+Shift+A instead"],
+        ['openshortcuts', "Firefox doesn't let extensions open about:addons. Press Ctrl+Shift+A, then choose Manage Extension Shortcuts from the gear menu"],
+      ])('%s shows a toast when Firefox rejects the privileged URL', async (action, message) => {
+        mockTabsCreate.mockRejectedValueOnce(new Error('Illegal URL'))
+        await expect(handleAction(action)).resolves.toBe(true)
+        expect(showPageToast).toHaveBeenCalledWith(message)
+      })
+
+      it('uses the Mac shortcut in the toast on macOS', async () => {
+        vi.stubGlobal('navigator', { userAgent: 'Mozilla/5.0 (Macintosh; Intel Mac OS X 14.0; rv:153.0) Gecko/20100101 Firefox/153.0' })
+        mockTabsCreate.mockRejectedValueOnce(new Error('Illegal URL'))
+        await handleAction('openextensions')
+        expect(showPageToast).toHaveBeenCalledWith("Firefox doesn't let extensions open about:addons. Press Cmd+Shift+A instead")
+      })
+
+      it('shows no toast when Firefox opens the page', async () => {
+        await handleAction('opensettings')
+        expect(showPageToast).not.toHaveBeenCalled()
+      })
     })
 
     it('views source', async () => {
@@ -1109,32 +1212,75 @@ describe('handleAction', () => {
       expect(mockShowPageToast).toHaveBeenCalledWith('✓ 2 bookmarks removed')
     })
 
-    it.each([
-      ['javascript:document.title%20%3D%20%22Done%22', 'document.title = "Done"'],
-      [' \tJaVaScRiPt:document.title = "100%"', 'document.title = "100%"'],
-      ['java\nscript:document.title = "Done"', 'document.title = "Done"'],
-    ])('executes the bookmarklet body from %j without navigating', async (url, code) => {
-      mockBookmarksSearch.mockResolvedValue([{ title: 'Script', url }])
+    describe('bookmarklets on Chromium', () => {
+      beforeEach(() => {
+        // @ts-ignore
+        globalThis.chrome.userScripts = { register: vi.fn() }
+      })
+      afterEach(() => {
+        // @ts-ignore
+        delete globalThis.chrome.userScripts
+      })
 
-      await handleAction('openbookmark', { key: 'a', action: 'openbookmark', bookmark: 'Script' })
+      it.each([
+        'javascript:document.title%20%3D%20%22Done%22',
+        ' \tJaVaScRiPt:document.title = "100%"',
+        'java\nscript:document.title = "Done"',
+      ])('runs the bookmarklet registered under the shortcut id for %j without navigating', async (url) => {
+        mockBookmarksSearch.mockResolvedValue([{ title: 'Script', url }])
 
-      expect(executeScript).toHaveBeenCalledWith(expect.any(Function), [code])
-      expect(mockTabsUpdate).not.toHaveBeenCalled()
-      expect(mockTabsCreate).not.toHaveBeenCalled()
+        await handleAction('openbookmark', { key: 'a', id: 'bm-shortcut', action: 'openbookmark', bookmark: 'Script' })
 
-      const [fn, args] = vi.mocked(executeScript).mock.calls[0]
-      const fakeDocument = new EventTarget()
-      const dispatched: Event[] = []
-      fakeDocument.addEventListener('shortkeys_js_run', (e) => dispatched.push(e))
-      vi.stubGlobal('document', fakeDocument)
-      try {
-        ;(fn as (code: string) => void)(...(args as [string]))
-      } finally {
-        vi.unstubAllGlobals()
-      }
-      expect(dispatched).toHaveLength(1)
-      expect(dispatched[0]).toBeInstanceOf(CustomEvent)
-      expect((dispatched[0] as CustomEvent).detail).toBe(code)
+        expect(executeScript).toHaveBeenCalledWith(expect.any(Function), ['["bm-shortcut"]'])
+        expect(mockTabsUpdate).not.toHaveBeenCalled()
+        expect(mockTabsCreate).not.toHaveBeenCalled()
+        expect(mockShowPageToast).not.toHaveBeenCalled()
+
+        const [fn, args] = vi.mocked(executeScript).mock.calls[0]
+        const fakeDocument = new EventTarget()
+        const dispatched: Event[] = []
+        fakeDocument.addEventListener('shortkeys_js_run', (e) => dispatched.push(e))
+        vi.stubGlobal('document', fakeDocument)
+        try {
+          ;(fn as (id: string) => void)(...(args as [string]))
+        } finally {
+          vi.unstubAllGlobals()
+        }
+        expect(dispatched).toHaveLength(1)
+        expect((dispatched[0] as CustomEvent).detail).toBe('["bm-shortcut"]')
+      })
+
+      it('explains why a bookmarklet cannot run when user scripts are not allowed', async () => {
+        // @ts-ignore
+        delete globalThis.chrome.userScripts
+        mockBookmarksSearch.mockResolvedValue([{ title: 'Script', url: 'javascript:void 0' }])
+
+        await handleAction('openbookmark', { key: 'a', id: 'bm-shortcut', action: 'openbookmark', bookmark: 'Script' })
+
+        expect(executeScript).not.toHaveBeenCalled()
+        expect(mockShowPageToast).toHaveBeenCalledWith(expect.stringContaining('Allow User Scripts'))
+      })
+
+      it('asks to save the shortcut when a bookmarklet runs without a shortcut id', async () => {
+        mockBookmarksSearch.mockResolvedValue([{ title: 'Script', url: 'javascript:void 0' }])
+
+        await handleAction('openbookmark', { key: 'a', action: 'openbookmark', bookmark: 'Script' })
+
+        expect(executeScript).not.toHaveBeenCalled()
+        expect(mockShowPageToast).toHaveBeenCalledWith(expect.stringContaining('Save this shortcut'))
+        expect(mockShowPageToast).not.toHaveBeenCalledWith(expect.stringContaining('Allow User Scripts'))
+      })
+
+      it('dispatches a macro bookmarklet step under its step id', async () => {
+        mockBookmarksSearch.mockResolvedValue([{ title: 'Script', url: 'javascript:void 0' }])
+
+        await handleAction('macro', {
+          key: 'a', id: 'parent', action: 'macro',
+          macroSteps: [{ action: 'newtab' }, { action: 'openbookmark', bookmark: 'Script' }],
+        })
+
+        expect(executeScript).toHaveBeenCalledWith(expect.any(Function), ['["parent",1]'])
+      })
     })
 
     describe.each([
@@ -1155,6 +1301,34 @@ describe('handleAction', () => {
         expect(mockTabsUpdate).not.toHaveBeenCalled()
         expect(mockTabsCreate).not.toHaveBeenCalled()
         expect(executeScript).not.toHaveBeenCalled()
+      })
+    })
+
+    describe.each([
+      'openbookmark', 'openbookmarknewtab',
+      'openbookmarkbackgroundtab', 'openbookmarkbackgroundtabandclose',
+    ])('%s with no matching bookmark', (action) => {
+      it.each([
+        ['no results', []],
+        ['a non-matching title', [{ title: 'Docs (old)', url: 'https://docs.test' }]],
+        ['a folder with the title', [{ title: 'Docs' }]],
+      ])('toasts and opens nothing for %s', async (_, results) => {
+        mockBookmarksSearch.mockResolvedValue(results)
+
+        expect(await handleAction(action, { key: 'a', action, bookmark: 'Docs' })).toBe(true)
+
+        expect(mockShowPageToast).toHaveBeenCalledWith('No bookmark named "Docs"')
+        expect(mockTabsUpdate).not.toHaveBeenCalled()
+        expect(mockTabsCreate).not.toHaveBeenCalled()
+        expect(executeScript).not.toHaveBeenCalled()
+      })
+
+      it('toasts without searching when no bookmark title is saved', async () => {
+        expect(await handleAction(action, { key: 'a', action })).toBe(true)
+
+        expect(mockBookmarksSearch).not.toHaveBeenCalled()
+        expect(mockShowPageToast).toHaveBeenCalledWith('No bookmark named ""')
+        expect(mockTabsCreate).not.toHaveBeenCalled()
       })
     })
 
@@ -1215,12 +1389,14 @@ describe('handleAction', () => {
     describe('openbookmarkbackgroundtabandclose auto-close', () => {
       const request = { key: 'a', action: 'openbookmarkbackgroundtabandclose', bookmark: 'Ping' }
       const onUpdated = browserMock.tabs.onUpdated
+      const onRemoved = browserMock.tabs.onRemoved
 
       async function openAndCaptureListener() {
         mockBookmarksSearch.mockResolvedValue([{ title: 'Ping', url: 'https://ping.example/' }])
         mockTabsCreate.mockResolvedValue({ id: 42 })
         await handleAction('openbookmarkbackgroundtabandclose', request)
         expect(onUpdated.addListener).toHaveBeenCalledTimes(1)
+        expect(onRemoved.addListener).toHaveBeenCalledTimes(1)
         return onUpdated.addListener.mock.calls[0][0] as (tabId: number, info: { status?: string }) => void
       }
 
@@ -1235,6 +1411,24 @@ describe('handleAction', () => {
         listener(42, { status: 'complete' })
         expect(mockTabsRemove).toHaveBeenCalledWith(42)
         expect(onUpdated.removeListener).toHaveBeenCalledWith(listener)
+        expect(onRemoved.removeListener).toHaveBeenCalledWith(onRemoved.addListener.mock.calls[0][0])
+      })
+
+      it('unregisters both listeners without removing the tab when it is closed before completing', async () => {
+        const listener = await openAndCaptureListener()
+        const removed = onRemoved.addListener.mock.calls[0][0] as (tabId: number) => void
+        removed(42)
+        expect(onUpdated.removeListener).toHaveBeenCalledWith(listener)
+        expect(onRemoved.removeListener).toHaveBeenCalledWith(removed)
+        expect(mockTabsRemove).not.toHaveBeenCalled()
+      })
+
+      it('keeps both listeners when a different tab is closed', async () => {
+        await openAndCaptureListener()
+        const removed = onRemoved.addListener.mock.calls[0][0] as (tabId: number) => void
+        removed(7)
+        expect(onUpdated.removeListener).not.toHaveBeenCalled()
+        expect(onRemoved.removeListener).not.toHaveBeenCalled()
       })
 
       it.each([
@@ -1341,6 +1535,42 @@ describe('handleAction', () => {
     })
   })
 
+  describe('configured URLs without a scheme (#1507)', () => {
+    it.each([
+      ['example.com', 'https://example.com'],
+      ['  https://example.com  ', 'https://example.com'],
+      ['example.com/a', 'https://example.com/a'],
+      ['localhost:3000', 'https://localhost:3000'],
+      ['example.com:8080/x', 'https://example.com:8080/x'],
+      ['javascript:alert(1)', 'javascript:alert(1)'],
+      ['https://x.com', 'https://x.com'],
+      ['about:blank', 'about:blank'],
+      ['chrome://settings', 'chrome://settings'],
+      ['tel:15551234567', 'tel:15551234567'],
+      ['javascript:1/2', 'javascript:1/2'],
+      ['SMS:5551234', 'SMS:5551234'],
+    ])('openurl %j opens %s', async (openurl, expected) => {
+      await handleAction('openurl', { openurl } as any)
+      expect(mockTabsUpdate).toHaveBeenCalledWith(undefined, { url: expected })
+    })
+
+    it('openurl does nothing for a blank URL', async () => {
+      await handleAction('openurl', { openurl: '   ' } as any)
+      expect(mockTabsUpdate).not.toHaveBeenCalled()
+    })
+
+    it('gototab with no matching tab opens openurl with https://', async () => {
+      mockTabsQuery.mockResolvedValueOnce([])
+      await handleAction('gototab', { matchurl: '*example*', openurl: 'example.com' } as any)
+      expect(mockTabsCreate).toHaveBeenCalledWith({ url: 'https://example.com' })
+    })
+
+    it('gototab with no matchurl opens openurl with https://', async () => {
+      await handleAction('gototab', { openurl: ' example.com ' } as any)
+      expect(mockTabsCreate).toHaveBeenCalledWith({ url: 'https://example.com' })
+    })
+  })
+
   describe('go to tab by title', () => {
     it('activates and focuses the first matching tab', async () => {
       mockTabsQuery.mockResolvedValueOnce([{ id: 7, windowId: 3 }, { id: 8, windowId: 4 }])
@@ -1383,6 +1613,51 @@ describe('handleAction', () => {
     })
   })
 
+  describe.each([
+    ['gototab', { matchurl: '*example*', openurl: 'https://example.com' }],
+    ['gototabbytitle', { matchtitle: '*Inbox*' }],
+  ])('%s cycles through matching tabs (#1503)', (action, params) => {
+    const a = { id: 11, windowId: 1, index: 0 }
+    const b = { id: 12, windowId: 1, index: 3 }
+    const c = { id: 13, windowId: 2, index: 1 }
+
+    it('moves from the active match to the next one in window/tab order', async () => {
+      mockTabsQuery.mockResolvedValueOnce([c, b, a]).mockResolvedValueOnce([b])
+      await handleAction(action, params as any)
+      expect(mockTabsUpdate).toHaveBeenCalledWith(13, { active: true })
+      expect(mockWindowsUpdate).toHaveBeenCalledWith(2, { focused: true })
+    })
+
+    it('wraps from the last match to the first', async () => {
+      mockTabsQuery.mockResolvedValueOnce([b, c, a]).mockResolvedValueOnce([c])
+      await handleAction(action, params as any)
+      expect(mockTabsUpdate).toHaveBeenCalledWith(11, { active: true })
+      expect(mockWindowsUpdate).toHaveBeenCalledWith(1, { focused: true })
+    })
+
+    it('goes to the first match when the active tab is not a match', async () => {
+      mockTabsQuery.mockResolvedValueOnce([c, b, a]).mockResolvedValueOnce([{ id: 99, windowId: 1, index: 1 }])
+      await handleAction(action, params as any)
+      expect(mockTabsUpdate).toHaveBeenCalledWith(11, { active: true })
+    })
+
+    it('goes to the first match when there is no active tab', async () => {
+      mockTabsQuery.mockResolvedValueOnce([c, b, a]).mockResolvedValueOnce([])
+      await handleAction(action, params as any)
+      expect(mockTabsUpdate).toHaveBeenCalledWith(11, { active: true })
+      expect(mockWindowsUpdate).toHaveBeenCalledWith(1, { focused: true })
+    })
+
+    it('changes nothing when the only match is already active', async () => {
+      mockTabsQuery.mockResolvedValueOnce([a]).mockResolvedValueOnce([a])
+      await handleAction(action, params as any)
+      expect(mockTabsUpdate).not.toHaveBeenCalled()
+      expect(mockWindowsUpdate).not.toHaveBeenCalled()
+      expect(mockTabsCreate).not.toHaveBeenCalled()
+      expect(mockShowPageToast).not.toHaveBeenCalled()
+    })
+  })
+
   describe('app launch', () => {
     it('launches app by ID', async () => {
       await handleAction('openapp', { openappid: 'app123' } as any)
@@ -1413,15 +1688,53 @@ describe('handleAction', () => {
   describe('audible tab (#487)', () => {
     it('switches to first audible tab', async () => {
       mockTabsQuery
-        .mockResolvedValueOnce([{ id: 7, windowId: 2 }]) // audible query
+        .mockResolvedValueOnce([{ id: 7, windowId: 2, index: 0 }]) // audible query
       await handleAction('audibletab')
       expect(mockTabsUpdate).toHaveBeenCalledWith(7, { active: true })
       expect(mockWindowsUpdate).toHaveBeenCalledWith(2, { focused: true })
     })
 
+    it('cycles from the active audible tab to the next one and wraps around (#1500)', async () => {
+      const a = { id: 1, windowId: 1, index: 2 }
+      const b = { id: 9, windowId: 1, index: 5 }
+      mockTabsQuery.mockResolvedValueOnce([b, a]).mockResolvedValueOnce([a])
+      await handleAction('audibletab')
+      expect(mockTabsUpdate).toHaveBeenCalledWith(9, { active: true })
+
+      mockTabsUpdate.mockClear()
+      mockTabsQuery.mockResolvedValueOnce([a, b]).mockResolvedValueOnce([b])
+      await handleAction('audibletab')
+      expect(mockTabsUpdate).toHaveBeenCalledWith(1, { active: true })
+    })
+
+    it('orders audible tabs by window then index (#1500)', async () => {
+      const current = { id: 1, windowId: 1, index: 4 }
+      mockTabsQuery
+        .mockResolvedValueOnce([{ id: 5, windowId: 2, index: 0 }, { id: 3, windowId: 1, index: 1 }])
+        .mockResolvedValueOnce([current])
+      await handleAction('audibletab')
+      expect(mockTabsUpdate).toHaveBeenCalledWith(5, { active: true })
+      expect(mockWindowsUpdate).toHaveBeenCalledWith(2, { focused: true })
+    })
+
+    it('switches to the first audible tab when there is no active tab (#1500)', async () => {
+      mockTabsQuery.mockResolvedValueOnce([{ id: 8, index: 3 }, { id: 6, index: 1 }]).mockResolvedValueOnce([])
+      await handleAction('audibletab')
+      expect(mockTabsUpdate).toHaveBeenCalledWith(6, { active: true })
+    })
+
+    it('shows a toast when already on the only audible tab (#1500)', async () => {
+      mockTabsQuery.mockResolvedValueOnce([defaultTab]).mockResolvedValueOnce([defaultTab])
+      await handleAction('audibletab')
+      expect(mockShowPageToast).toHaveBeenCalledWith('Already on the tab playing audio')
+      expect(mockTabsUpdate).not.toHaveBeenCalled()
+      expect(mockWindowsUpdate).not.toHaveBeenCalled()
+    })
+
     it('shows toast when no audible tabs', async () => {
       mockTabsQuery.mockResolvedValueOnce([]) // no audible tabs
       await handleAction('audibletab')
+      expect(mockShowPageToast).toHaveBeenCalledWith('No tabs playing audio')
       expect(mockTabsUpdate).not.toHaveBeenCalled()
     })
   })
@@ -1792,6 +2105,63 @@ describe('handleAction', () => {
       expect(executeScript).toHaveBeenCalled()
     })
 
+    describe('copied link text (#1487)', () => {
+      async function copiedText(action: string, tab: Record<string, unknown>) {
+        mockTabsQuery.mockResolvedValue([{ ...defaultTab, ...tab }])
+        const { executeScript } = await import('../src/utils/execute-script')
+        vi.mocked(executeScript).mockClear()
+        await handleAction(action)
+        return vi.mocked(executeScript).mock.calls[0][1]![0]
+      }
+
+      it('uses the URL as link text for an untitled tab', async () => {
+        expect(await copiedText('copytitleurlmarkdown', { title: '', url: 'https://example.com' }))
+          .toBe('[https://example.com](https://example.com)')
+        expect(await copiedText('copytitleurlmarkdown', { title: undefined, url: 'https://example.com' }))
+          .toBe('[https://example.com](https://example.com)')
+      })
+
+      it('escapes brackets and backslashes in the title', async () => {
+        expect(await copiedText('copytitleurlmarkdown', { title: 'a [b', url: 'https://example.com' }))
+          .toBe('[a \\[b](https://example.com)')
+        expect(await copiedText('copytitleurlmarkdown', { title: 'x\\] y', url: 'https://example.com' }))
+          .toBe('[x\\\\\\] y](https://example.com)')
+      })
+
+      it('percent-encodes spaces and parentheses in the URL', async () => {
+        expect(await copiedText('copytitleurlmarkdown', { title: 'T', url: 'https://example.com/a b)(' }))
+          .toBe('[T](https://example.com/a%20b%29%28)')
+      })
+
+      it('copytitleurl copies just the URL when there is no title', async () => {
+        expect(await copiedText('copytitleurl', { title: undefined, url: 'https://example.com' }))
+          .toBe('https://example.com')
+        expect(await copiedText('copytitleurl', { title: 'Example', url: 'https://example.com' }))
+          .toBe('Example - https://example.com')
+      })
+
+      it('copypagetitle copies the trimmed title (#1492)', async () => {
+        expect(await copiedText('copypagetitle', { title: '  Example  ' })).toBe('Example')
+      })
+
+      it.each([undefined, '', '   '])('copypagetitle skips the clipboard for title %j (#1492)', async (title) => {
+        mockTabsQuery.mockResolvedValue([{ ...defaultTab, title }])
+        vi.mocked(executeScript).mockClear()
+        mockShowPageToast.mockClear()
+        expect(await handleAction('copypagetitle')).toBe(true)
+        expect(executeScript).not.toHaveBeenCalled()
+        expect(mockShowPageToast).toHaveBeenCalledWith('This tab has no title')
+        expect(mockShowPageToast).not.toHaveBeenCalledWith('✓ Title copied')
+      })
+
+      it('handles a tab with no URL', async () => {
+        expect(await copiedText('copytitleurl', { title: 'Example', url: undefined }))
+          .toBe('Example - ')
+        expect(await copiedText('copytitleurlmarkdown', { title: 'Example', url: undefined }))
+          .toBe('[Example]()')
+      })
+    })
+
     describe('injected copyToClipboard function (#1216)', () => {
       afterEach(() => { vi.unstubAllGlobals() })
 
@@ -1818,6 +2188,52 @@ describe('handleAction', () => {
         const blob = data[0].items['text/plain'] as Blob
         expect(blob.type).toBe('text/plain')
         expect(await blob.text()).toBe('https://example.com/page')
+      })
+
+      it.each([
+        ['resolves', vi.fn().mockResolvedValue(undefined), true],
+        ['rejects', vi.fn().mockRejectedValue(new Error('Document is not focused')), false],
+      ])('resolves the write result when clipboard.write %s (#1483)', async (_label, write, expected) => {
+        vi.stubGlobal('ClipboardItem', class { constructor(public items: Record<string, Blob>) {} })
+        vi.stubGlobal('navigator', { clipboard: { write } })
+
+        await handleAction('copyurl')
+        const [fn, args] = vi.mocked(executeScript).mock.calls[0]
+        await expect((fn as (text: string) => Promise<boolean>)(...(args as [string]))).resolves.toBe(expected)
+      })
+    })
+
+    const copyCases = [
+      ['copyurl', '✓ URL copied'],
+      ['copypagetitle', '✓ Title copied'],
+      ['copytitleurl', '✓ Title & URL copied'],
+      ['copytitleurlmarkdown', '✓ Markdown link copied'],
+    ] as const
+
+    describe.each(copyCases)('%s clipboard result (#1483)', (action, successToast) => {
+      beforeEach(() => {
+        mockTabsQuery.mockResolvedValue([{ ...defaultTab, title: 'Example' }])
+      })
+
+      it('shows the success toast when the copy worked', async () => {
+        vi.mocked(executeScript).mockResolvedValueOnce([{ result: true }] as any)
+        expect(await handleAction(action)).toBe(true)
+        expect(mockShowPageToast).toHaveBeenCalledWith(successToast)
+        expect(mockShowPageToast).not.toHaveBeenCalledWith('Could not copy to clipboard')
+      })
+
+      it('shows the failure toast when the clipboard write fails', async () => {
+        vi.mocked(executeScript).mockResolvedValueOnce([{ result: false }] as any)
+        expect(await handleAction(action)).toBe(true)
+        expect(mockShowPageToast).toHaveBeenCalledWith('Could not copy to clipboard')
+        expect(mockShowPageToast).not.toHaveBeenCalledWith(successToast)
+      })
+
+      it('shows the failure toast without throwing when executeScript rejects', async () => {
+        vi.mocked(executeScript).mockRejectedValueOnce(new Error('Cannot access contents of the page'))
+        await expect(handleAction(action)).resolves.toBe(true)
+        expect(mockShowPageToast).toHaveBeenCalledWith('Could not copy to clipboard')
+        expect(mockShowPageToast).not.toHaveBeenCalledWith(successToast)
       })
     })
   })
@@ -1882,11 +2298,17 @@ describe('handleAction', () => {
           },
         )
 
-        it('opens nothing when the clipboard is empty', async () => {
-          vi.mocked(executeScript).mockResolvedValueOnce([{ result: '   ' }] as any)
-          await handleAction(action)
+        it.each([
+          ['whitespace', [{ result: '   ' }]],
+          ['an empty string', [{ result: '' }]],
+          ['no result', [{}]],
+          ['an empty result list', []],
+          ['undefined', undefined],
+        ])('shows a toast and opens nothing when the clipboard read gives %s (#1499)', async (_label, results) => {
+          vi.mocked(executeScript).mockResolvedValueOnce(results as any)
+          expect(await handleAction(action)).toBe(true)
           expect(opener).not.toHaveBeenCalled()
-          expect(mockShowPageToast).not.toHaveBeenCalled()
+          expect(mockShowPageToast).toHaveBeenCalledWith('Clipboard is empty')
         })
 
         it('injects a reader that resolves to the clipboard text', async () => {
@@ -1947,6 +2369,53 @@ describe('handleAction', () => {
       await handleAction('videospeedup')
       expect(executeScript).toHaveBeenCalled()
     })
+
+    it.each([
+      ['videospeedup', 1.25, '✓ Speed 1.25×'],
+      ['videospeeddown', 0.75, '✓ Speed 0.75×'],
+      ['videospeedreset', 1, '✓ Speed reset to 1×'],
+    ])('%s shows the resulting speed', async (action, rate, toast) => {
+      const { executeScript, showPageToast } = await import('../src/utils/execute-script')
+      vi.mocked(executeScript).mockResolvedValueOnce([{ result: rate }] as any)
+      vi.mocked(showPageToast).mockClear()
+      await handleAction(action)
+      expect(showPageToast).toHaveBeenCalledWith(toast)
+    })
+
+    it.each(['videospeedup', 'videospeeddown', 'videospeedreset'])(
+      '%s says no video was found when the page has none',
+      async (action) => {
+        const { executeScript, showPageToast } = await import('../src/utils/execute-script')
+        vi.mocked(executeScript).mockResolvedValueOnce([{ result: null }] as any)
+        vi.mocked(showPageToast).mockClear()
+        await handleAction(action)
+        expect(showPageToast).toHaveBeenCalledWith('No video found on this page')
+        expect(showPageToast).toHaveBeenCalledTimes(1)
+      },
+    )
+
+    it.each(['videoplaypause', 'videomute', 'videofullscreen', 'videoskipforward', 'videoskipback'])(
+      '%s says no video was found when the page has none',
+      async (action) => {
+        const { executeScript, showPageToast } = await import('../src/utils/execute-script')
+        vi.mocked(executeScript).mockResolvedValueOnce([{ result: false }] as any)
+        vi.mocked(showPageToast).mockClear()
+        await handleAction(action)
+        expect(showPageToast).toHaveBeenCalledWith('No video found on this page')
+        expect(showPageToast).toHaveBeenCalledTimes(1)
+      },
+    )
+
+    it.each(['videoplaypause', 'videomute', 'videofullscreen', 'videoskipforward', 'videoskipback'])(
+      '%s shows no toast when a video is found',
+      async (action) => {
+        const { executeScript, showPageToast } = await import('../src/utils/execute-script')
+        vi.mocked(executeScript).mockResolvedValueOnce([{ result: true }] as any)
+        vi.mocked(showPageToast).mockClear()
+        await handleAction(action)
+        expect(showPageToast).not.toHaveBeenCalled()
+      },
+    )
 
     it('videoskipforward calls executeScript', async () => {
       const { executeScript } = await import('../src/utils/execute-script')
@@ -2009,12 +2478,29 @@ describe('handleAction', () => {
       ['searchwikipedia', undefined],
       ['searchgithub', ''],
       ['searchgithub', undefined],
+      ['searchgoogle', '  \n '],
+      ['searchyoutube', '  \n '],
+      ['searchwikipedia', '  \n '],
+      ['searchgithub', '  \n '],
     ])('%s does not open a tab when selection is %j', async (action, selection) => {
       const { executeScript } = await import('../src/utils/execute-script')
       vi.mocked(executeScript).mockResolvedValueOnce([{ result: selection }])
       mockTabsQuery.mockResolvedValue([{ ...defaultTab, index: 2 }])
       await handleAction(action)
       expect(mockTabsCreate).not.toHaveBeenCalled()
+      expect(mockShowPageToast).toHaveBeenCalledWith('Select some text to search')
+    })
+
+    it('trims surrounding whitespace from the selection in the search URL', async () => {
+      const { executeScript } = await import('../src/utils/execute-script')
+      vi.mocked(executeScript).mockResolvedValueOnce([{ result: '  test query\n ' }])
+      mockTabsQuery.mockResolvedValue([{ ...defaultTab, index: 2 }])
+      await handleAction('searchgoogle')
+      expect(mockTabsCreate).toHaveBeenCalledWith({
+        url: 'https://www.google.com/search?q=test%20query',
+        index: 3,
+      })
+      expect(mockShowPageToast).not.toHaveBeenCalled()
     })
 
     describe('injected selection reader', () => {
@@ -2181,11 +2667,18 @@ describe('handleAction', () => {
       })).rejects.toThrow('No receiver')
     })
 
-    it('runs a javascript step with its own code via executeScript on Chrome', async () => {
-      await handleAction('macro', {
-        key: 'a', action: 'macro', macroSteps: [{ action: 'javascript', code: 'window.x = 1' }],
-      })
-      expect(executeScript).toHaveBeenCalledWith(expect.any(Function), ['window.x = 1'])
+    it('runs a Chrome javascript step through its user script handler, then later steps', async () => {
+      ;(chrome as any).userScripts = { getScripts: vi.fn().mockResolvedValue([{ id: 'shortkeys-actions' }]) }
+      try {
+        await handleAction('macro', {
+          id: 'm', key: 'a', action: 'macro',
+          macroSteps: [{ action: 'javascript', code: 'window.x = 1' }, { action: 'newtab' }],
+        })
+      } finally {
+        delete (chrome as any).userScripts
+      }
+      expect(executeScript).toHaveBeenCalledWith(expect.any(Function), ['["m",0]'])
+      expect(mockTabsCreate).toHaveBeenCalled()
       expect(executeFirefoxUserScript).not.toHaveBeenCalled()
     })
 
@@ -2308,20 +2801,24 @@ describe('handleAction', () => {
       expect(mockTabsCreate).toHaveBeenCalled()
     })
 
-    it('executes JS macro step code via executeScript', async () => {
+    it('shows a toast for a Chrome JS macro step when user scripts are unavailable, then runs later steps', async () => {
       const { executeScript } = await import('../src/utils/execute-script')
       vi.mocked(executeScript).mockClear()
+      mockShowPageToast.mockClear()
 
       await handleAction('macro', {
+        id: 'm',
         key: 'a',
         action: 'macro',
         macroSteps: [
           { action: 'javascript', code: 'console.log("hello")' },
+          { action: 'newtab' },
         ],
       })
 
-      expect(executeScript).toHaveBeenCalledTimes(1)
-      expect(executeScript).toHaveBeenCalledWith(expect.any(Function), ['console.log("hello")'])
+      expect(executeScript).not.toHaveBeenCalled()
+      expect(mockShowPageToast).toHaveBeenCalledWith(expect.stringContaining('Allow User Scripts'))
+      expect(mockTabsCreate).toHaveBeenCalled()
     })
 
     it('skips JS macro step with no code', async () => {
@@ -2592,13 +3089,24 @@ describe('handleAction', () => {
       expect(mockTabsUpdate).toHaveBeenCalledWith(2, { active: true })
     })
 
-    it('runs the code of a Chrome macro javascript step', async () => {
-      await handleAction('macro', {
-        key: 'a', action: 'macro',
-        macroSteps: [{ action: 'javascript', code: "document.body.dataset.ran = '1'" }],
-      })
+    it('runs a Chrome macro javascript step through the MAIN-world user script', async () => {
+      const getScripts = vi.fn().mockResolvedValue([{ id: 'shortkeys-actions' }])
+      ;(chrome as any).userScripts = { getScripts }
+      vi.stubGlobal('CustomEvent', dom.window.CustomEvent)
+      const ran: string[] = []
+      dom.window.document.addEventListener('shortkeys_js_run', (e: any) => ran.push(e.detail))
+      try {
+        await handleAction('macro', {
+          id: 'm', key: 'a', action: 'macro',
+          macroSteps: [{ action: 'javascript', code: "document.body.dataset.ran = '1'" }],
+        })
+      } finally {
+        delete (chrome as any).userScripts
+      }
 
-      expect(dom.window.document.body.dataset.ran).toBe('1')
+      expect(getScripts).toHaveBeenCalledWith({ ids: ['shortkeys-actions'] })
+      expect(ran).toEqual(['["m",0]'])
+      expect(dom.window.document.body.dataset.ran).toBeUndefined()
       expect(executeFirefoxUserScript).not.toHaveBeenCalled()
     })
   })

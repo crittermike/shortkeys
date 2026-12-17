@@ -145,6 +145,69 @@ describe('inserttext injected function', () => {
     expect(document.execCommand).toHaveBeenCalledWith('insertText', false, 'editable text')
   })
 
+  it('uses execCommand insertText for inputs when the browser supports it', async () => {
+    const input = document.createElement('input')
+    input.value = 'abc'
+    document.body.appendChild(input)
+    input.focus()
+    const exec = vi.fn(() => true)
+    document.execCommand = exec
+    const handler = vi.fn()
+    input.addEventListener('input', handler)
+
+    await insertTextFn('xyz')
+
+    expect(exec).toHaveBeenCalledWith('insertText', false, 'xyz')
+    // The browser applies the edit and fires input itself
+    expect(input.value).toBe('abc')
+    expect(handler).not.toHaveBeenCalled()
+  })
+
+  it('falls back to the native value setter so React-style value trackers see the change', async () => {
+    const input = document.createElement('input')
+    document.body.appendChild(input)
+    input.focus()
+    input.selectionStart = input.selectionEnd = 0
+    document.execCommand = vi.fn(() => false)
+    const nativeSetter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!
+    const nativeSpy = vi.fn((v: string) => nativeSetter.call(input, v))
+    const protoDesc = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!
+    Object.defineProperty(HTMLInputElement.prototype, 'value', { ...protoDesc, set(v: string) { nativeSpy(v) } })
+    // React's tracker: an instance-level setter that records the value as already seen
+    let tracked = ''
+    Object.defineProperty(input, 'value', {
+      configurable: true,
+      get() { return protoDesc.get!.call(this) },
+      set(v: string) { tracked = v; nativeSetter.call(this, v) },
+    })
+    let seenByReact: string | null = null
+    input.addEventListener('input', () => { if (input.value !== tracked) seenByReact = input.value })
+
+    try {
+      await insertTextFn('hi')
+    } finally {
+      Object.defineProperty(HTMLInputElement.prototype, 'value', protoDesc)
+    }
+
+    expect(nativeSpy).toHaveBeenCalledWith('hi')
+    expect(input.value).toBe('hi')
+    expect(input.selectionStart).toBe(2)
+    expect(seenByReact).toBe('hi')
+  })
+
+  it('assigns value directly when no prototype setter exists', async () => {
+    const el = document.createElement('div')
+    el.tabIndex = 0
+    Object.defineProperty(el, 'value', { value: 'a', writable: true })
+    document.body.appendChild(el)
+    el.focus()
+    document.execCommand = vi.fn(() => false)
+
+    await insertTextFn('b')
+
+    expect((el as unknown as { value: string }).value).toBe('ab')
+  })
+
   it('does nothing when focused element is not an input', async () => {
     const div = document.createElement('div')
     document.body.appendChild(div)
@@ -199,6 +262,28 @@ describe('focusinput injected function', () => {
   it('skips zero-size elements', async () => {
     add('<input type="text">', false)
     const target = add('<input type="search">')
+    expect(await focusInputFn()).toBe(true)
+    expect(document.activeElement).toBe(target)
+  })
+
+  it('skips range, color and read-only fields', async () => {
+    add('<input type="range">')
+    add('<input type="color">')
+    add('<input type="text" readonly>')
+    add('<textarea readonly></textarea>')
+    const target = add('<input type="text">')
+    expect(await focusInputFn()).toBe(true)
+    expect(document.activeElement).toBe(target)
+  })
+
+  it('returns false when only a range input exists', async () => {
+    add('<input type="range">')
+    expect(await focusInputFn()).toBe(false)
+    expect(document.activeElement).toBe(document.body)
+  })
+
+  it('focuses a plaintext-only contenteditable element', async () => {
+    const target = add('<div contenteditable="plaintext-only" tabindex="0"></div>')
     expect(await focusInputFn()).toBe(true)
     expect(document.activeElement).toBe(target)
   })
@@ -277,35 +362,42 @@ describe('video control injected functions', () => {
   })
 
   it('speed up steps by 0.25 and clamps at 16', async () => {
-    const fn = await injected('videospeedup')
+    const fn = await injected('videospeedup') as () => number | null
     video.playbackRate = 1
-    fn()
+    expect(fn()).toBe(1.25)
     expect(video.playbackRate).toBe(1.25)
     video.playbackRate = 15.9
-    fn()
-    expect(video.playbackRate).toBe(16)
-    fn()
+    expect(fn()).toBe(16)
+    expect(fn()).toBe(16)
     expect(video.playbackRate).toBe(16)
   })
 
   it('speed down steps by 0.25 and clamps at 0.25', async () => {
-    const fn = await injected('videospeeddown')
+    const fn = await injected('videospeeddown') as () => number | null
     video.playbackRate = 1
-    fn()
+    expect(fn()).toBe(0.75)
     expect(video.playbackRate).toBe(0.75)
     video.playbackRate = 0.3
-    fn()
-    expect(video.playbackRate).toBe(0.25)
-    fn()
+    expect(fn()).toBe(0.25)
+    expect(fn()).toBe(0.25)
     expect(video.playbackRate).toBe(0.25)
   })
 
   it('speed reset sets 1x', async () => {
-    const fn = await injected('videospeedreset')
+    const fn = await injected('videospeedreset') as () => number | null
     video.playbackRate = 2.5
-    fn()
+    expect(fn()).toBe(1)
     expect(video.playbackRate).toBe(1)
   })
+
+  it.each(['videospeedup', 'videospeeddown', 'videospeedreset'])(
+    '%s returns null without a video element',
+    async (action) => {
+      const fn = await injected(action) as () => number | null
+      document.body.innerHTML = ''
+      expect(fn()).toBeNull()
+    },
+  )
 
   it('skip forward and back move currentTime by 10 seconds', async () => {
     Object.defineProperty(video, 'currentTime', { value: 30, writable: true })

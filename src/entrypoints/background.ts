@@ -9,7 +9,7 @@ import { importSharedShortcuts } from '@/utils/import-shortcuts'
 import { getKeysForUrl } from '@/utils/get-keys'
 import { trackUsage, loadUsageData } from '@/utils/usage-tracking'
 import { IS_FIREFOX } from '@/utils/firefox-consent'
-import { syncUserScript } from '@/utils/user-script-registration'
+import { serialize, syncUserScript } from '@/utils/user-script-registration'
 import {
   initReviewPromptState,
   loadReviewPromptState,
@@ -38,13 +38,30 @@ export default defineBackground(() => {
     await saveKeys(keys)
   }
 
-  async function registerUserScript(): Promise<void> {
+  // Serialized so concurrent triggers (a bookmark import fires one event per bookmark) can't
+  // let an older, slower sync overwrite a newer one.
+  const registerUserScript = serialize(async () => {
     if (IS_FIREFOX) return
     // userScripts API requires "Allow User Scripts" to be enabled in extension details
     if (!chrome.userScripts) return
 
     const raw = await loadKeys()
     await syncUserScript(chrome.userScripts, JSON.parse(raw || '[]'))
+  })
+
+  // Bookmarklet code lives in the bookmark, so re-register when a bookmark's title or URL changes.
+  if (!IS_FIREFOX && chrome.bookmarks) {
+    // A bookmark import fires one event per bookmark, so wait for it to end and sync once.
+    let importing = false
+    const resync = () => { if (!importing) void registerUserScript() }
+    chrome.bookmarks.onCreated.addListener(resync)
+    chrome.bookmarks.onChanged.addListener(resync)
+    chrome.bookmarks.onRemoved.addListener(resync)
+    chrome.bookmarks.onImportBegan?.addListener(() => { importing = true })
+    chrome.bookmarks.onImportEnded?.addListener(() => {
+      importing = false
+      void registerUserScript()
+    })
   }
 
   onKeysChanged(() => {

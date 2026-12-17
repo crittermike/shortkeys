@@ -7,7 +7,12 @@ function applyTheme() {
 }
 
 function initTheme() {
-  const saved = localStorage.getItem('shortkeys-theme')
+  let saved: string | null = null
+  try {
+    saved = localStorage.getItem('shortkeys-theme')
+  } catch {
+    // Storage can be unavailable (e.g. blocked); fall back to the system preference.
+  }
   if (saved === 'dark') {
     darkMode.value = true
   } else if (saved === 'light') {

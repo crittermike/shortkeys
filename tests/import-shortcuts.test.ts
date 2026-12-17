@@ -59,6 +59,13 @@ describe('importSharedShortcuts', () => {
     expect(result).toEqual({ error: 'QUOTA_BYTES quota exceeded' })
   })
 
+  it.each(['null', '{}'])('imports when the stored value %s is not an array', async (stored) => {
+    const saveKeys = vi.fn().mockResolvedValue('sync')
+    const result = await importSharedShortcuts([{ key: 'a', action: 'newtab' }], { loadKeys: async () => stored, saveKeys })
+    expect(result).toEqual({ success: true, count: 1 })
+    expect(saveKeys.mock.calls[0][0]).toEqual([expect.objectContaining({ key: 'a', action: 'newtab' })])
+  })
+
   it('responds with an error when stored data is corrupt or loading fails', async () => {
     const saveKeys = vi.fn()
     expect(await importSharedShortcuts([], { loadKeys: async () => '{bad', saveKeys })).toHaveProperty('error')
