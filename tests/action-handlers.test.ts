@@ -524,6 +524,14 @@ describe('handleAction', () => {
       expect(mockTabsUpdate).toHaveBeenCalledExactlyOnceWith(13, { active: true })
     })
 
+    it('nexttab does nothing when the target tab has no id', async () => {
+      mockTabsQuery
+        .mockResolvedValueOnce([{ id: 11, index: 0 }, { index: 1 }])
+        .mockResolvedValueOnce([{ id: 11, index: 0 }])
+      await handleAction('nexttab')
+      expect(mockTabsUpdate).not.toHaveBeenCalled()
+    })
+
     it('gototabbyindex activates the tab at the 1-based matchindex', async () => {
       mockTabsQuery.mockResolvedValueOnce(threeTabs)
       await handleAction('gototabbyindex', { matchindex: '2' } as any)

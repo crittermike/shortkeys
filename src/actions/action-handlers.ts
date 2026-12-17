@@ -94,14 +94,16 @@ export function initFullscreenStateTracking(): void {
   })
 }
 
-/** Select a tab by direction or index. */
-async function selectTab(direction: string): Promise<void> {
+type TabDirection = 'next' | 'previous' | 'first' | 'last'
+
+/** Select the next, previous, first or last tab in the current window. */
+async function selectTab(direction: TabDirection): Promise<void> {
   const tabs = await browser.tabs.query({ currentWindow: true })
   if (tabs.length <= 1) return
 
   const [currentTab] = await browser.tabs.query({ currentWindow: true, active: true })
   const currentIndex = tabs.findIndex((t) => t.id === currentTab.id)
-  let target: Browser.tabs.Tab | undefined
+  let target: Browser.tabs.Tab
 
   switch (direction) {
     case 'next':
@@ -116,15 +118,9 @@ async function selectTab(direction: string): Promise<void> {
     case 'last':
       target = tabs[tabs.length - 1]
       break
-    default: {
-      const index = parseInt(direction) || 0
-      if (index >= 1 && index <= tabs.length) {
-        target = tabs[index - 1]
-      }
-    }
   }
 
-  if (target?.id) {
+  if (target.id) {
     await browser.tabs.update(target.id, { active: true })
   }
 }
