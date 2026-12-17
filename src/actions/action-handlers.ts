@@ -129,6 +129,27 @@ async function selectTab(direction: string): Promise<void> {
   }
 }
 
+type TabPosition = { windowId: number, index: number }
+
+function compareTabPosition(a: TabPosition, b: TabPosition): number {
+  return a.windowId - b.windowId || a.index - b.index
+}
+
+function sortTabsByPosition<T extends TabPosition>(tabs: T[]): T[] {
+  return [...tabs].sort(compareTabPosition)
+}
+
+// Cycles through matches in window/tab order: from a matching active tab to the next match, otherwise to the first.
+async function activateNextMatchingTab(tabs: Browser.tabs.Tab[]): Promise<void> {
+  const sorted = sortTabsByPosition(tabs)
+  const [current] = await browser.tabs.query({ currentWindow: true, active: true })
+  const currentIndex = current ? sorted.findIndex(t => t.id === current.id) : -1
+  const target = currentIndex === -1 ? sorted[0] : sorted[(currentIndex + 1) % sorted.length]
+  if (current && target.id === current.id) return
+  await browser.tabs.update(target.id!, { active: true })
+  await browser.windows.update(target.windowId!, { focused: true })
+}
+
 /**
  * Injected into the page: returns the selected text, including a selection inside a text
  * input or textarea, which window.getSelection() does not report. Must stay self-contained.
@@ -527,12 +548,10 @@ const actionHandlers: Record<string, ActionHandler> = {
       showPageToast('No tabs playing audio')
       return true
     }
-    const order = (t: { windowId?: number, index: number }) => [t.windowId ?? 0, t.index] as const
-    const compare = (a: readonly [number, number], b: readonly [number, number]) => a[0] - b[0] || a[1] - b[1]
-    const sorted = [...tabs].sort((a, b) => compare(order(a), order(b)))
+    const sorted = sortTabsByPosition(tabs)
     const [current] = await browser.tabs.query({ currentWindow: true, active: true })
     const target = current
-      ? sorted.find(t => compare(order(t), order(current)) > 0) ?? sorted[0]
+      ? sorted.find(t => compareTabPosition(t, current) > 0) ?? sorted[0]
       : sorted[0]
     if (current && target.id === current.id) {
       showPageToast('Already on the tab playing audio')
@@ -841,8 +860,7 @@ const actionHandlers: Record<string, ActionHandler> = {
         return true
       }
       if (tabs.length > 0) {
-        await browser.tabs.update(tabs[0].id!, { active: true })
-        await browser.windows.update(tabs[0].windowId!, { focused: true })
+        await activateNextMatchingTab(tabs)
       } else {
         await createNewTab()
       }
@@ -859,8 +877,7 @@ const actionHandlers: Record<string, ActionHandler> = {
       if (request.currentWindow) queryOption.currentWindow = true
       const tabs = await browser.tabs.query(queryOption)
       if (tabs.length > 0) {
-        await browser.tabs.update(tabs[0].id!, { active: true })
-        await browser.windows.update(tabs[0].windowId!, { focused: true })
+        await activateNextMatchingTab(tabs)
       } else {
         await showPageToast(`No tab title matches "${matchtitle}"`)
       }
