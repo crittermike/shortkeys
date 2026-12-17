@@ -233,28 +233,64 @@ export default defineContentScript({
         fontFamily: '-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif',
       })
 
+      const field = document.createElement('div')
+      Object.assign(field.style, { width: '100%', maxWidth: '700px' })
+
       const input = document.createElement('input')
       input.type = 'text'
       input.value = window.location.href
+      input.setAttribute('aria-label', 'Edit URL')
       Object.assign(input.style, {
-        width: '100%', maxWidth: '700px', padding: '10px 16px',
+        width: '100%', boxSizing: 'border-box', padding: '10px 16px',
         fontSize: '14px', fontFamily: 'SF Mono, Menlo, Consolas, monospace',
         border: '2px solid #4361ee', borderRadius: '10px', outline: 'none',
         background: '#1e293b', color: '#f1f5f9',
         boxShadow: '0 8px 32px rgba(0,0,0,0.3)',
       })
 
+      const error = document.createElement('div')
+      error.id = '__shortkeys-editurl-error'
+      error.setAttribute('role', 'alert')
+      error.textContent = 'Enter an http or https URL'
+      Object.assign(error.style, {
+        display: 'none', marginTop: '6px', padding: '4px 10px', width: 'fit-content',
+        fontSize: '13px', color: '#fff', background: '#dc2626', borderRadius: '6px',
+      })
+
+      const setInvalid = (invalid: boolean) => {
+        input.style.borderColor = invalid ? '#ef4444' : '#4361ee'
+        error.style.display = invalid ? 'block' : 'none'
+        if (invalid) {
+          input.setAttribute('aria-invalid', 'true')
+          input.setAttribute('aria-describedby', error.id)
+        } else {
+          input.removeAttribute('aria-invalid')
+          input.removeAttribute('aria-describedby')
+        }
+      }
+
+      const isNavigableUrl = (url: string) => {
+        try {
+          const parsed = new URL(url)
+          // Chromium percent-encodes spaces in hosts (`https://hello world`) instead of throwing
+          return ['http:', 'https:'].includes(parsed.protocol) && !parsed.hostname.includes('%')
+        } catch {
+          return false
+        }
+      }
+
+      input.addEventListener('input', () => setInvalid(false))
+
       input.addEventListener('keydown', (e) => {
+        e.stopPropagation()
         if (e.key === 'Enter') {
           e.preventDefault()
           let url = input.value.trim()
           if (url && !url.match(/^[a-zA-Z]+:\/\//)) {
             url = 'https://' + url
           }
-          try {
-            const parsed = new URL(url)
-            if (!['http:', 'https:'].includes(parsed.protocol)) return
-          } catch {
+          if (!isNavigableUrl(url)) {
+            setInvalid(true)
             return
           }
           window.location.href = url
@@ -262,7 +298,6 @@ export default defineContentScript({
         } else if (e.key === 'Escape') {
           overlay.remove()
         }
-        e.stopPropagation()
       })
 
       // Keep page handlers from seeing keys while editing
@@ -270,7 +305,9 @@ export default defineContentScript({
       input.addEventListener('keypress', (e) => e.stopPropagation())
 
       overlay.addEventListener('click', (e) => { if (e.target === overlay) overlay.remove() })
-      overlay.appendChild(input)
+      field.appendChild(input)
+      field.appendChild(error)
+      overlay.appendChild(field)
       document.body.appendChild(overlay)
 
       // Select all text and focus
