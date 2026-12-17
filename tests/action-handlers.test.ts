@@ -1483,6 +1483,44 @@ describe('handleAction', () => {
     })
   })
 
+  describe.each([
+    ['gototab', { matchurl: '*example*', openurl: 'https://example.com' }],
+    ['gototabbytitle', { matchtitle: '*Inbox*' }],
+  ])('%s cycles through matching tabs (#1503)', (action, params) => {
+    const a = { id: 11, windowId: 1, index: 0 }
+    const b = { id: 12, windowId: 1, index: 3 }
+    const c = { id: 13, windowId: 2, index: 1 }
+
+    it('moves from the active match to the next one in window/tab order', async () => {
+      mockTabsQuery.mockResolvedValueOnce([c, b, a]).mockResolvedValueOnce([b])
+      await handleAction(action, params as any)
+      expect(mockTabsUpdate).toHaveBeenCalledWith(13, { active: true })
+      expect(mockWindowsUpdate).toHaveBeenCalledWith(2, { focused: true })
+    })
+
+    it('wraps from the last match to the first', async () => {
+      mockTabsQuery.mockResolvedValueOnce([b, c, a]).mockResolvedValueOnce([c])
+      await handleAction(action, params as any)
+      expect(mockTabsUpdate).toHaveBeenCalledWith(11, { active: true })
+      expect(mockWindowsUpdate).toHaveBeenCalledWith(1, { focused: true })
+    })
+
+    it('goes to the first match when the active tab is not a match', async () => {
+      mockTabsQuery.mockResolvedValueOnce([c, b, a]).mockResolvedValueOnce([{ id: 99, windowId: 1, index: 1 }])
+      await handleAction(action, params as any)
+      expect(mockTabsUpdate).toHaveBeenCalledWith(11, { active: true })
+    })
+
+    it('changes nothing when the only match is already active', async () => {
+      mockTabsQuery.mockResolvedValueOnce([a]).mockResolvedValueOnce([a])
+      await handleAction(action, params as any)
+      expect(mockTabsUpdate).not.toHaveBeenCalled()
+      expect(mockWindowsUpdate).not.toHaveBeenCalled()
+      expect(mockTabsCreate).not.toHaveBeenCalled()
+      expect(mockShowPageToast).not.toHaveBeenCalled()
+    })
+  })
+
   describe('app launch', () => {
     it('launches app by ID', async () => {
       await handleAction('openapp', { openappid: 'app123' } as any)
