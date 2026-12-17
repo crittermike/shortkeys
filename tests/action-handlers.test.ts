@@ -1473,6 +1473,9 @@ describe('handleAction', () => {
       ['https://x.com', 'https://x.com'],
       ['about:blank', 'about:blank'],
       ['chrome://settings', 'chrome://settings'],
+      ['tel:15551234567', 'tel:15551234567'],
+      ['javascript:1/2', 'javascript:1/2'],
+      ['SMS:5551234', 'SMS:5551234'],
     ])('openurl %j opens %s', async (openurl, expected) => {
       await handleAction('openurl', { openurl } as any)
       expect(mockTabsUpdate).toHaveBeenCalledWith(undefined, { url: expected })

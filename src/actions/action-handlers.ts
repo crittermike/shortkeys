@@ -230,9 +230,16 @@ export function clipboardTextToUrl(text: string): string | null {
  * it has no scheme, so `example.com` or `localhost:3000` don't resolve relative
  * to the extension. URLs with a scheme (`javascript:`, `about:`, ...) are kept.
  */
+const OPAQUE_URL_SCHEMES = new Set([
+  'about', 'blob', 'callto', 'data', 'fax', 'geo', 'javascript', 'mailto', 'sms', 'tel', 'urn', 'view-source',
+])
+
 export function normalizeConfiguredUrl(url: string | undefined): string | undefined {
   const trimmed = url?.trim()
   if (!trimmed) return undefined
+  const scheme = /^([a-z][a-z0-9+.-]*):/i.exec(trimmed)?.[1].toLowerCase()
+  if (scheme && OPAQUE_URL_SCHEMES.has(scheme)) return trimmed
+  // `host:port` (e.g. localhost:3000) parses as a scheme, so only a non-numeric payload counts as one.
   return /^[a-z][a-z0-9+.-]*:(?!\d+(?:[/?#]|$))/i.test(trimmed) ? trimmed : `https://${trimmed}`
 }
 
