@@ -3388,6 +3388,25 @@ describe('handleAction', () => {
         expect(mockShowPageToast).toHaveBeenCalledWith('No root URL for this page')
       },
     )
+
+    it.each(['https://example.com/', 'file:///'])(
+      'urlroot shows a toast instead of reloading when already at the root on %s (#1556)',
+      async (url) => {
+        mockTabsQuery.mockResolvedValue([{ ...defaultTab, url }])
+        await handleAction('urlroot')
+        expect(mockTabsUpdate).not.toHaveBeenCalled()
+        expect(mockShowPageToast).toHaveBeenCalledWith('Already at the root')
+      },
+    )
+
+    it.each(['https://example.com/?q=1', 'https://example.com/#x'])(
+      'urlroot still navigates to the origin from %s (#1556)',
+      async (url) => {
+        mockTabsQuery.mockResolvedValue([{ ...defaultTab, url }])
+        await handleAction('urlroot')
+        expect(mockTabsUpdate).toHaveBeenCalledWith(1, { url: 'https://example.com' })
+      },
+    )
   })
 })
 
