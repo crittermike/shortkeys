@@ -30,6 +30,7 @@ const mockPermissionsRequest = vi.fn()
 const mockPermissionsContains = vi.fn()
 const mockReadingListQuery = vi.fn()
 const mockReadingListAddEntry = vi.fn()
+const mockIsAllowedIncognitoAccess = vi.fn()
 
 // Mock executeScript and showPageToast globally
 vi.mock('../src/utils/execute-script', () => ({
@@ -88,6 +89,7 @@ const browserMock = {
   scripting: { executeScript: vi.fn() },
   debugger: { attach: vi.fn(), detach: vi.fn(), sendCommand: vi.fn() },
   permissions: { request: mockPermissionsRequest, contains: mockPermissionsContains },
+  extension: { isAllowedIncognitoAccess: mockIsAllowedIncognitoAccess },
 }
 
 // @ts-ignore
@@ -140,6 +142,7 @@ beforeEach(() => {
   mockPermissionsContains.mockResolvedValue(true)
   mockReadingListQuery.mockResolvedValue([])
   mockReadingListAddEntry.mockResolvedValue(undefined)
+  mockIsAllowedIncognitoAccess.mockResolvedValue(true)
   vi.mocked(chrome.tabGroups.get).mockResolvedValue({ collapsed: false } as any)
   vi.mocked(chrome.tabGroups.update).mockImplementation(async (_groupId, changes: any) => ({
     collapsed: changes?.collapsed ?? false,
@@ -2396,6 +2399,37 @@ describe('handleAction', () => {
     it('open incognito opens maximized', async () => {
       await handleAction('openincognito')
       expect(mockWindowsCreate).toHaveBeenCalledWith({ url: 'https://example.com', incognito: true, state: 'maximized' })
+    })
+  })
+
+  describe('private windows on Firefox (#1534)', () => {
+    const hint = 'Allow Shortkeys to run in private windows (about:addons → Shortkeys → Run in Private Windows) to use this action'
+    beforeEach(() => { firefoxState.firefox = true })
+    afterEach(() => { firefoxState.firefox = false })
+
+    it.each(['newprivatewindow', 'openincognito'])('%s shows a hint instead of failing without private access', async (action) => {
+      mockIsAllowedIncognitoAccess.mockResolvedValueOnce(false)
+      await expect(handleAction(action)).resolves.toBe(true)
+      expect(mockWindowsCreate).not.toHaveBeenCalled()
+      expect(mockShowPageToast).toHaveBeenCalledWith(hint)
+    })
+
+    it('newprivatewindow opens a maximized private window with private access', async () => {
+      await handleAction('newprivatewindow')
+      expect(mockWindowsCreate).toHaveBeenCalledWith({ incognito: true, state: 'maximized' })
+      expect(mockShowPageToast).not.toHaveBeenCalled()
+    })
+
+    it('openincognito opens the tab URL in a maximized private window with private access', async () => {
+      await handleAction('openincognito')
+      expect(mockWindowsCreate).toHaveBeenCalledWith({ url: 'https://example.com', incognito: true, state: 'maximized' })
+    })
+
+    it('does not check private access on Chrome', async () => {
+      firefoxState.firefox = false
+      await handleAction('newprivatewindow')
+      expect(mockIsAllowedIncognitoAccess).not.toHaveBeenCalled()
+      expect(mockWindowsCreate).toHaveBeenCalled()
     })
   })
 

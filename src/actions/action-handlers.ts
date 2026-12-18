@@ -354,6 +354,16 @@ function firefoxAddonsShortcut(): string {
   return navigator.userAgent.includes('Mac') ? 'Cmd+Shift+A' : 'Ctrl+Shift+A'
 }
 
+const FIREFOX_PRIVATE_ACCESS_HINT = 'Allow Shortkeys to run in private windows (about:addons → Shortkeys → Run in Private Windows) to use this action'
+
+// Firefox throws on windows.create({ incognito: true }) unless the user allowed the extension in private windows.
+async function canOpenPrivateWindow(): Promise<boolean> {
+  if (!IS_FIREFOX) return true
+  if (await browser.extension.isAllowedIncognitoAccess()) return true
+  showPageToast(FIREFOX_PRIVATE_ACCESS_HINT)
+  return false
+}
+
 // Firefox rejects tabs.create for privileged about: URLs, so tell the user how to get there.
 async function openFirefoxPrivilegedPage(url: string, hint: string): Promise<void> {
   try {
@@ -956,7 +966,11 @@ const actionHandlers: Record<string, ActionHandler> = {
 
   // -- Windows --
   newwindow: async () => { await browser.windows.create({ state: 'maximized' }); return true },
-  newprivatewindow: async () => { await browser.windows.create({ incognito: true, state: 'maximized' }); return true },
+  newprivatewindow: async () => {
+    if (!await canOpenPrivateWindow()) return true
+    await browser.windows.create({ incognito: true, state: 'maximized' })
+    return true
+  },
 
   closewindow: async () => {
     const [tab] = await browser.tabs.query({ currentWindow: true, active: true })
@@ -1341,6 +1355,7 @@ const actionHandlers: Record<string, ActionHandler> = {
   },
 
   openincognito: async () => {
+    if (!await canOpenPrivateWindow()) return true
     const [tab] = await browser.tabs.query({ currentWindow: true, active: true })
     await browser.windows.create({ url: tab.url, incognito: true, state: 'maximized' })
     return true
