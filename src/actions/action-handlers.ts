@@ -195,11 +195,14 @@ async function findBookmark(title: string | undefined): Promise<{ url: string } 
 async function findTabBookmarkUrl(title: string | undefined): Promise<string | undefined> {
   const node = await findBookmark(title)
   if (!node) return undefined
-  if (new URL(node.url).protocol === 'javascript:') {
-    showPageToast("Bookmarklets can't open in a new tab. Use the Open bookmark action instead")
+  const { protocol } = new URL(node.url)
+  if (protocol === 'javascript:' || protocol === 'data:' || protocol === 'vbscript:') {
+    if (protocol === 'javascript:') {
+      showPageToast("Bookmarklets can't open in a new tab. Use the Open bookmark action instead")
+    }
     return undefined
   }
-  return isSafeUrl(node.url) ? node.url : undefined
+  return node.url
 }
 
 /** Open a search for the trimmed page selection in a tab to the right, or toast when nothing is selected. */
