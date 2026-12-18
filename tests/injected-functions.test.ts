@@ -529,13 +529,13 @@ describe('scroll action injected functions (#300, #1037)', () => {
 
   it('top scrolls the window to 0', async () => {
     await run('top', true)
-    expect(windowScrollTo).toHaveBeenCalledWith({ left: 0, top: 0, behavior: 'smooth' })
+    expect(windowScrollTo).toHaveBeenCalledWith({ top: 0, behavior: 'smooth' })
   })
 
   it('top scrolls a focused scrollable element to 0', async () => {
     const div = focusedBox(vertical)
     await run('top')
-    expect(div.scrollTo).toHaveBeenCalledWith({ left: 0, top: 0, behavior: 'auto' })
+    expect(div.scrollTo).toHaveBeenCalledWith({ top: 0, behavior: 'auto' })
     expect(windowScrollTo).not.toHaveBeenCalled()
   })
 
@@ -543,18 +543,18 @@ describe('scroll action injected functions (#300, #1037)', () => {
     const div = focusedBox({ scrollHeight: 20, clientHeight: 0 })
     await run('top')
     expect(div.scrollTo).not.toHaveBeenCalled()
-    expect(windowScrollTo).toHaveBeenCalledWith({ left: 0, top: 0, behavior: 'auto' })
+    expect(windowScrollTo).toHaveBeenCalledWith({ top: 0, behavior: 'auto' })
   })
 
   it('bottom scrolls the window to the body scrollHeight', async () => {
     await run('bottom')
-    expect(windowScrollTo).toHaveBeenCalledWith({ left: 0, top: 5000, behavior: 'auto' })
+    expect(windowScrollTo).toHaveBeenCalledWith({ top: 5000, behavior: 'auto' })
   })
 
   it('bottom scrolls a focused scrollable element to its scrollHeight', async () => {
     const div = focusedBox(vertical)
     await run('bottom', true)
-    expect(div.scrollTo).toHaveBeenCalledWith({ left: 0, top: 1000, behavior: 'smooth' })
+    expect(div.scrollTo).toHaveBeenCalledWith({ top: 1000, behavior: 'smooth' })
     expect(windowScrollTo).not.toHaveBeenCalled()
   })
 
@@ -562,7 +562,23 @@ describe('scroll action injected functions (#300, #1037)', () => {
     const div = focusedBox({ scrollHeight: 20, clientHeight: 0 })
     await run('bottom')
     expect(div.scrollTo).not.toHaveBeenCalled()
-    expect(windowScrollTo).toHaveBeenCalledWith({ left: 0, top: 5000, behavior: 'auto' })
+    expect(windowScrollTo).toHaveBeenCalledWith({ top: 5000, behavior: 'auto' })
+  })
+
+  describe.each(['top', 'bottom'])('%s keeps the horizontal offset (#1545)', (action) => {
+    it('on the window', async () => {
+      Object.defineProperty(window, 'scrollX', { value: 400, configurable: true })
+      await run(action)
+      expect(windowScrollTo).toHaveBeenCalledTimes(1)
+      expect(windowScrollTo.mock.calls[0][0]).not.toHaveProperty('left')
+    })
+
+    it('on a focused scrollable element', async () => {
+      const div = focusedBox({ ...vertical, ...horizontal, scrollLeft: 400 })
+      await run(action)
+      expect(div.scrollTo).toHaveBeenCalledTimes(1)
+      expect(vi.mocked(div.scrollTo).mock.calls[0][0]).not.toHaveProperty('left')
+    })
   })
 })
 
