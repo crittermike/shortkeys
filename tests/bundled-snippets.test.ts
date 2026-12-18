@@ -46,6 +46,45 @@ describe('content snippets', () => {
     expect(alert).toHaveBeenCalledWith('Page Outline:\n\nTitle\n  Section\n    Detail')
   })
 
+  describe('copy-all-links', () => {
+    const stubClipboard = () => {
+      const writeText = vi.fn().mockResolvedValue(undefined)
+      Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText } })
+      return writeText
+    }
+
+    it('leaves the clipboard alone and says so when the page has no links', () => {
+      document.body.innerHTML = '<p></p>'
+      const writeText = stubClipboard()
+      const alert = vi.spyOn(window, 'alert').mockImplementation(() => {})
+      run('copy-all-links')
+      expect(writeText).not.toHaveBeenCalled()
+      expect(alert).toHaveBeenCalledWith('No links found on this page.')
+    })
+
+    it('uses the singular for one link and the plural for several', () => {
+      const writeText = stubClipboard()
+      const alert = vi.spyOn(window, 'alert').mockImplementation(() => {})
+      document.body.innerHTML = '<a href="https://a.test/">a</a>'
+      run('copy-all-links')
+      expect(writeText).toHaveBeenLastCalledWith('https://a.test/')
+      expect(alert).toHaveBeenLastCalledWith('1 link copied!')
+
+      document.body.innerHTML = '<a href="https://a.test/">a</a><a href="https://b.test/">b</a>'
+      run('copy-all-links')
+      expect(writeText).toHaveBeenLastCalledWith('https://a.test/\nhttps://b.test/')
+      expect(alert).toHaveBeenLastCalledWith('2 links copied!')
+    })
+  })
+
+  it('word-count reports zero words for whitespace-only text', () => {
+    Object.defineProperty(document.body, 'innerText', { configurable: true, value: '   ' })
+    const alert = vi.spyOn(window, 'alert').mockImplementation(() => {})
+    run('word-count')
+    expect(alert).toHaveBeenCalledWith('Words: 0\nCharacters: 3')
+    delete (document.body as { innerText?: string }).innerText
+  })
+
   describe('scroll-progress', () => {
     let listeners: EventListenerOrEventListenerObject[]
 
