@@ -195,6 +195,35 @@ describe('inserttext injected function', () => {
     expect(seenByReact).toBe('hi')
   })
 
+  it('assigns value directly when no prototype exposes a value setter', async () => {
+    const input = document.createElement('input')
+    input.value = 'ad'
+    document.body.appendChild(input)
+    input.focus()
+    input.selectionStart = input.selectionEnd = 1
+    document.execCommand = vi.fn(() => false)
+    const realGetDescriptor = Object.getOwnPropertyDescriptor
+    let lookedUpInputProto = false
+    const descriptorSpy = vi.spyOn(Object, 'getOwnPropertyDescriptor').mockImplementation((obj, prop) => {
+      if (prop !== 'value') return realGetDescriptor(obj, prop)
+      if (obj === HTMLInputElement.prototype) lookedUpInputProto = true
+      return undefined
+    })
+    const handler = vi.fn()
+    input.addEventListener('input', handler)
+
+    try {
+      await insertTextFn('bc')
+    } finally {
+      descriptorSpy.mockRestore()
+    }
+
+    expect(lookedUpInputProto).toBe(true)
+    expect(input.value).toBe('abcd')
+    expect(input.selectionStart).toBe(3)
+    expect(handler).toHaveBeenCalledTimes(1)
+  })
+
   it('leaves a focused button value unchanged', async () => {
     document.body.innerHTML = '<form><button name="a" value="go">Go</button></form>'
     const button = document.querySelector('button')!
