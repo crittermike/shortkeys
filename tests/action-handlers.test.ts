@@ -1114,6 +1114,21 @@ describe('handleAction', () => {
     it('views source', async () => {
       await handleAction('viewsource')
       expect(mockTabsCreate).toHaveBeenCalledWith({ url: 'view-source:https://example.com' })
+      expect(showPageToast).not.toHaveBeenCalled()
+    })
+
+    it('does not nest view-source on a tab already showing source', async () => {
+      mockTabsQuery.mockResolvedValueOnce([{ ...defaultTab, url: 'view-source:https://example.com/' }])
+      await handleAction('viewsource')
+      expect(mockTabsCreate).not.toHaveBeenCalled()
+      expect(showPageToast).toHaveBeenCalledWith('Already viewing the page source')
+    })
+
+    it('does not open view-source:undefined on a tab without a URL', async () => {
+      mockTabsQuery.mockResolvedValueOnce([{ ...defaultTab, url: undefined }])
+      await handleAction('viewsource')
+      expect(mockTabsCreate).not.toHaveBeenCalled()
+      expect(showPageToast).toHaveBeenCalledWith("Can't view the source of this page")
     })
 
     describe('injected page functions (#1247)', () => {
