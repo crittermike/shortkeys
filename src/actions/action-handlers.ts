@@ -1400,8 +1400,10 @@ const actionHandlers: Record<string, ActionHandler> = {
   inserttext: async (request) => {
     if (request.inserttext) {
       await executeScript((text: string) => {
-        const el = document.activeElement as HTMLInputElement | HTMLTextAreaElement | null
-        if (el && ('value' in el)) {
+        const el = document.activeElement
+        // Buttons, selects, checkboxes etc. also have `value`; only edit text-entry controls
+        const textInputTypes = ['text', 'search', 'url', 'tel', 'email', 'password', 'number']
+        if (el instanceof HTMLTextAreaElement || (el instanceof HTMLInputElement && textInputTypes.includes(el.type))) {
           // execCommand fires a native input event that controlled inputs (React) see, and keeps undo working
           if (typeof document.execCommand === 'function' && document.execCommand('insertText', false, text)) return
           const start = el.selectionStart ?? el.value.length

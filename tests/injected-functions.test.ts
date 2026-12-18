@@ -195,17 +195,54 @@ describe('inserttext injected function', () => {
     expect(seenByReact).toBe('hi')
   })
 
-  it('assigns value directly when no prototype setter exists', async () => {
-    const el = document.createElement('div')
-    el.tabIndex = 0
-    Object.defineProperty(el, 'value', { value: 'a', writable: true })
-    document.body.appendChild(el)
-    el.focus()
+  it('leaves a focused button value unchanged', async () => {
+    document.body.innerHTML = '<form><button name="a" value="go">Go</button></form>'
+    const button = document.querySelector('button')!
+    button.focus()
+    const exec = vi.fn(() => false)
+    document.execCommand = exec
+
+    await insertTextFn('hi')
+
+    expect(button.value).toBe('go')
+    expect(exec).not.toHaveBeenCalled()
+  })
+
+  it('leaves a focused select selection unchanged', async () => {
+    document.body.innerHTML = '<select><option value="a">A</option><option value="b" selected>B</option></select>'
+    const select = document.querySelector('select')!
+    select.focus()
     document.execCommand = vi.fn(() => false)
 
-    await insertTextFn('b')
+    await insertTextFn('hi')
 
-    expect((el as unknown as { value: string }).value).toBe('ab')
+    expect(select.value).toBe('b')
+    expect(select.selectedIndex).toBe(1)
+  })
+
+  it.each(['checkbox', 'radio', 'submit', 'range', 'color'])('leaves a focused %s input unchanged', async (type) => {
+    const input = document.createElement('input')
+    input.type = type
+    const before = input.value
+    document.body.appendChild(input)
+    input.focus()
+    document.execCommand = vi.fn(() => false)
+
+    await insertTextFn('hi')
+
+    expect(input.value).toBe(before)
+  })
+
+  it.each(['search', 'url', 'tel', 'password', 'number'])('inserts into a %s input', async (type) => {
+    const input = document.createElement('input')
+    input.type = type
+    document.body.appendChild(input)
+    input.focus()
+    document.execCommand = vi.fn(() => false)
+
+    await insertTextFn(type === 'number' ? '42' : 'hi')
+
+    expect(input.value).toBe(type === 'number' ? '42' : 'hi')
   })
 
   it('does nothing when focused element is not an input', async () => {
