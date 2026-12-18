@@ -2280,12 +2280,21 @@ describe('handleAction', () => {
         expect(mockShowPageToast).not.toHaveBeenCalledWith('✓ URL copied')
       })
 
-      it('handles a tab with no URL', async () => {
-        expect(await copiedText('copytitleurl', { title: 'Example', url: undefined }))
-          .toBe('Example - ')
-        expect(await copiedText('copytitleurlmarkdown', { title: 'Example', url: undefined }))
-          .toBe('[Example]()')
-      })
+      it.each([
+        ['copytitleurl', '✓ Title & URL copied'],
+        ['copytitleurlmarkdown', '✓ Markdown link copied'],
+      ].flatMap(([action, success]) => [undefined, '', '   '].map((url) => [action, url, success] as const)))(
+        '%s skips the clipboard for URL %j (#1555)',
+        async (action, url, success) => {
+          mockTabsQuery.mockResolvedValue([{ ...defaultTab, title: 'Example', url }])
+          vi.mocked(executeScript).mockClear()
+          mockShowPageToast.mockClear()
+          expect(await handleAction(action)).toBe(true)
+          expect(executeScript).not.toHaveBeenCalled()
+          expect(mockShowPageToast).toHaveBeenCalledWith('This tab has no URL')
+          expect(mockShowPageToast).not.toHaveBeenCalledWith(success)
+        },
+      )
     })
 
     describe('injected copyToClipboard function (#1216)', () => {
