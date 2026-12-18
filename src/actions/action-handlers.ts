@@ -365,6 +365,14 @@ const actionHandlers: Record<string, ActionHandler> = {
   // -- View/Navigation --
   viewsource: async () => {
     const [tab] = await browser.tabs.query({ currentWindow: true, active: true })
+    if (!tab?.url) {
+      showPageToast("Can't view the source of this page")
+      return true
+    }
+    if (tab.url.startsWith('view-source:')) {
+      showPageToast('Already viewing the page source')
+      return true
+    }
     await browser.tabs.create({ url: `view-source:${tab.url}` })
     return true
   },
