@@ -1,5 +1,6 @@
 import { executeScript, showPageToast } from '../utils/execute-script'
 import { JS_SNIPPETS } from '../utils/js-snippets'
+import { runVideoCommand, type VideoCommand } from '../utils/video-command'
 import { IS_FIREFOX, getActionDataTypes, hasFirefoxDataConsent } from '../utils/firefox-consent'
 import { executeFirefoxUserScript, getFirefoxScriptCode } from '../utils/firefox-user-scripts'
 import { USER_SCRIPT_ID } from '../utils/user-script-registration'
@@ -324,6 +325,17 @@ function showVideoSpeedToast(rate: unknown, successMessage?: string): void {
 
 function showNoVideoToastUnlessFound(results: Array<{ result?: unknown }> | null | undefined): void {
   if (results?.[0]?.result !== true) showPageToast('No video found on this page')
+}
+
+async function videoAction(command: VideoCommand): Promise<boolean> {
+  showNoVideoToastUnlessFound(await executeScript(runVideoCommand, [command]))
+  return true
+}
+
+async function videoSpeedAction(command: VideoCommand, successMessage?: string): Promise<boolean> {
+  const results = await executeScript(runVideoCommand, [command])
+  showVideoSpeedToast(results?.[0]?.result, successMessage)
+  return true
 }
 
 // Browsers reject zoom factors outside their range: Chrome 0.25-5, Firefox 0.3-5.
@@ -1383,61 +1395,14 @@ const actionHandlers: Record<string, ActionHandler> = {
   disable: () => true,
 
   // -- Video controls --
-  videoplaypause: async () => {
-    const results = await executeScript(() => { const v = document.querySelector('video'); if (!v) return false; v.paused ? v.play() : v.pause(); return true })
-    showNoVideoToastUnlessFound(results)
-    return true
-  },
-  videomute: async () => {
-    const results = await executeScript(() => { const v = document.querySelector('video'); if (!v) return false; v.muted = !v.muted; return true })
-    showNoVideoToastUnlessFound(results)
-    return true
-  },
-  videofullscreen: async () => {
-    const results = await executeScript(() => { const v = document.querySelector('video'); if (!v) return false; document.fullscreenElement ? document.exitFullscreen() : v.requestFullscreen(); return true })
-    showNoVideoToastUnlessFound(results)
-    return true
-  },
-  videospeedup: async () => {
-    const results = await executeScript(() => {
-      const v = document.querySelector('video')
-      if (!v) return null
-      v.playbackRate = Math.min(v.playbackRate + 0.25, 16)
-      return v.playbackRate
-    })
-    showVideoSpeedToast(results?.[0]?.result)
-    return true
-  },
-  videospeeddown: async () => {
-    const results = await executeScript(() => {
-      const v = document.querySelector('video')
-      if (!v) return null
-      v.playbackRate = Math.max(v.playbackRate - 0.25, 0.25)
-      return v.playbackRate
-    })
-    showVideoSpeedToast(results?.[0]?.result)
-    return true
-  },
-  videospeedreset: async () => {
-    const results = await executeScript(() => {
-      const v = document.querySelector('video')
-      if (!v) return null
-      v.playbackRate = 1
-      return v.playbackRate
-    })
-    showVideoSpeedToast(results?.[0]?.result, '✓ Speed reset to 1×')
-    return true
-  },
-  videoskipforward: async () => {
-    const results = await executeScript(() => { const v = document.querySelector('video'); if (!v) return false; v.currentTime += 10; return true })
-    showNoVideoToastUnlessFound(results)
-    return true
-  },
-  videoskipback: async () => {
-    const results = await executeScript(() => { const v = document.querySelector('video'); if (!v) return false; v.currentTime -= 10; return true })
-    showNoVideoToastUnlessFound(results)
-    return true
-  },
+  videoplaypause: () => videoAction('playpause'),
+  videomute: () => videoAction('mute'),
+  videofullscreen: () => videoAction('fullscreen'),
+  videospeedup: () => videoSpeedAction('speedup'),
+  videospeeddown: () => videoSpeedAction('speeddown'),
+  videospeedreset: () => videoSpeedAction('speedreset', '✓ Speed reset to 1×'),
+  videoskipforward: () => videoAction('skipforward'),
+  videoskipback: () => videoAction('skipback'),
 
   // -- Search providers --
   searchyoutube: () => searchSelection((q) => `https://www.youtube.com/results?search_query=${q}`),
