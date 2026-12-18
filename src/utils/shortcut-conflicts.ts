@@ -309,13 +309,13 @@ function patternsCouldOverlap(a: string, b: string): boolean {
  * only treated as covered when identical. Returns false when uncertain.
  */
 function globCovers(pattern: string, cover: string): boolean {
-  // Normalize like isAllowedSite does; matching is case-sensitive
+  // Normalize like isAllowedSite does; glob matching is case-insensitive
   const p = normalizeUrlPattern(pattern)
   const c = normalizeUrlPattern(cover)
   if (p === c) return true
   if (/^\/.*\/$/.test(p) || /^\/.*\/$/.test(c)) return false
   const escape = (s: string) => s.replace(/[\\^$+?.()|{}[\]]/g, '\\$&')
-  const coverRegex = new RegExp('^' + c.split('*').map(escape).join('[\\s\\S]*') + '$')
+  const coverRegex = new RegExp('^' + c.split('*').map(escape).join('[\\s\\S]*') + '$', 'i')
   return coverRegex.test(p.replace(/\*/g, '\u0000'))
 }
 
