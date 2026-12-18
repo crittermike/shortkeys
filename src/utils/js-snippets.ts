@@ -103,9 +103,10 @@ const snippets: Omit<JsSnippet, 'code'>[] = [
     description: 'Extract and copy every link URL on the page to your clipboard.',
     category: 'Productivity',
     run: () => {
-      const links = [...new Set([...document.querySelectorAll<HTMLAnchorElement>('a[href]')].map(a => a.href))].join('\n');
-      navigator.clipboard.writeText(links);
-      alert(links.split('\n').length + ' links copied!');
+      const links = [...new Set([...document.querySelectorAll<HTMLAnchorElement>('a[href]')].map(a => a.href))];
+      if (!links.length) { alert('No links found on this page.'); return; }
+      navigator.clipboard.writeText(links.join('\n'));
+      alert(links.length + (links.length === 1 ? ' link' : ' links') + ' copied!');
     },
   },
   {
@@ -115,7 +116,8 @@ const snippets: Omit<JsSnippet, 'code'>[] = [
     category: 'Productivity',
     run: () => {
       const text = document.body.innerText;
-      const words = text.trim().split(/\s+/).length;
+      const trimmed = text.trim();
+      const words = trimmed ? trimmed.split(/\s+/).length : 0;
       const chars = text.length;
       alert('Words: ' + words + '\nCharacters: ' + chars);
     },
