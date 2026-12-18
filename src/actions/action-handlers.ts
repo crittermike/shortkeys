@@ -1334,9 +1334,12 @@ const actionHandlers: Record<string, ActionHandler> = {
 
   // -- Apps --
   openapp: async (request) => {
-    if (request.openappid) {
-      await browser.management.launchApp(request.openappid)
+    if (!request.openappid) return true
+    if (IS_FIREFOX || typeof browser.management?.launchApp !== 'function') {
+      showPageToast('Open Chrome app is available in Chrome only')
+      return true
     }
+    await browser.management.launchApp(request.openappid)
     return true
   },
 

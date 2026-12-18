@@ -1713,6 +1713,29 @@ describe('handleAction', () => {
       await handleAction('openapp', {} as any)
       expect(mockManagementLaunchApp).not.toHaveBeenCalled()
     })
+
+    it('shows a Chrome-only message when launchApp is unavailable', async () => {
+      const management = browser.management as any
+      const originalLaunchApp = management.launchApp
+      management.launchApp = undefined
+      try {
+        await expect(handleAction('openapp', { openappid: 'app123' } as any)).resolves.toBe(true)
+      } finally {
+        management.launchApp = originalLaunchApp
+      }
+      expect(mockShowPageToast).toHaveBeenCalledWith('Open Chrome app is available in Chrome only')
+    })
+
+    it('shows a Chrome-only message on Firefox without calling launchApp', async () => {
+      firefoxState.firefox = true
+      try {
+        await expect(handleAction('openapp', { openappid: 'app123' } as any)).resolves.toBe(true)
+      } finally {
+        firefoxState.firefox = false
+      }
+      expect(mockManagementLaunchApp).not.toHaveBeenCalled()
+      expect(mockShowPageToast).toHaveBeenCalledWith('Open Chrome app is available in Chrome only')
+    })
   })
 
   describe('disable (no-op)', () => {
