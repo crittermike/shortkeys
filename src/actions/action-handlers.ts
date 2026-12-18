@@ -286,8 +286,7 @@ async function copyToClipboard(text: string): Promise<boolean> {
   }
 }
 
-function formatMarkdownLink(title: string | undefined, url: string | undefined): string {
-  const href = (url || '').trim()
+function formatMarkdownLink(title: string | undefined, href: string): string {
   const text = (title || '').trim() || href
   const escapedText = text.replace(/[\\[\]]/g, (c) => `\\${c}`)
   const urlEscapes: Record<string, string> = { ' ': '%20', '(': '%28', ')': '%29' }
@@ -791,15 +790,24 @@ const actionHandlers: Record<string, ActionHandler> = {
 
   copytitleurl: async () => {
     const [tab] = await browser.tabs.query({ currentWindow: true, active: true })
-    const title = (tab.title || '').trim()
     const url = (tab.url || '').trim()
+    if (!url) {
+      showPageToast('This tab has no URL')
+      return true
+    }
+    const title = (tab.title || '').trim()
     await copyWithToast(title ? `${title} - ${url}` : url, '✓ Title & URL copied')
     return true
   },
 
   copytitleurlmarkdown: async () => {
     const [tab] = await browser.tabs.query({ currentWindow: true, active: true })
-    await copyWithToast(formatMarkdownLink(tab.title, tab.url), '✓ Markdown link copied')
+    const url = (tab.url || '').trim()
+    if (!url) {
+      showPageToast('This tab has no URL')
+      return true
+    }
+    await copyWithToast(formatMarkdownLink(tab.title, url), '✓ Markdown link copied')
     return true
   },
 
