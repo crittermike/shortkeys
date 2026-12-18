@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { runVideoCommand } from '../src/utils/video-command'
+import { runVideoCommand, type VideoCommand } from '../src/utils/video-command'
 
 afterEach(() => {
   document.body.innerHTML = ''
@@ -55,10 +55,28 @@ describe('runVideoCommand', () => {
     expect(preview.play).not.toHaveBeenCalled()
   })
 
+  it('keeps the earlier video when a later visible one is smaller', () => {
+    const main = addVideo({ width: 1280, height: 720 })
+    const preview = addVideo({ width: 160, height: 90 })
+    runVideoCommand('playpause')
+    expect(main.play).toHaveBeenCalled()
+    expect(preview.play).not.toHaveBeenCalled()
+  })
+
   it('falls back to the first video when none is visible or playing', () => {
     const first = addVideo()
     addVideo()
     expect(runVideoCommand('speeddown')).toBe(0.75)
     expect(first.playbackRate).toBe(0.75)
+  })
+
+  it('returns null and leaves the video untouched for an unknown command', () => {
+    const video = addVideo({ width: 640, height: 360, playing: true })
+    expect(runVideoCommand('rewind' as VideoCommand)).toBeNull()
+    expect(video.play).not.toHaveBeenCalled()
+    expect(video.pause).not.toHaveBeenCalled()
+    expect(video.muted).toBe(false)
+    expect(video.playbackRate).toBe(1)
+    expect(video.currentTime).toBe(0)
   })
 })
