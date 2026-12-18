@@ -1088,14 +1088,21 @@ const actionHandlers: Record<string, ActionHandler> = {
     if (!tab.url) return true
     try {
       const url = new URL(tab.url)
+      let target: string
       if (url.origin !== 'null') {
-        await browser.tabs.update(tab.id!, { url: url.origin })
+        target = url.origin
       } else if (url.protocol === 'file:') {
-        await browser.tabs.update(tab.id!, { url: 'file:///' })
+        target = 'file:///'
       } else {
         // Opaque origins (about:, data:, chrome://) serialize as "null"
         showPageToast('No root URL for this page')
+        return true
       }
+      if (new URL(target).href === url.href) {
+        showPageToast('Already at the root')
+        return true
+      }
+      await browser.tabs.update(tab.id!, { url: target })
     } catch {
       // Invalid URL, ignore
     }
