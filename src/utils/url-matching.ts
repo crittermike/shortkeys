@@ -1,6 +1,7 @@
 /**
  * Convert glob/wildcard * syntax to a valid RegExp for URL checking.
  * If the string starts and ends with `/`, treat it as a raw regex.
+ * Glob patterns match case-insensitively, since browsers report hostnames in lowercase.
  */
 export function globToRegex(glob: string): RegExp {
   if (/^\/.*\/$/.test(glob)) {
@@ -21,7 +22,7 @@ export function globToRegex(glob: string): RegExp {
     }
   }
   regexChars.push('$')
-  return new RegExp(regexChars.join(''))
+  return new RegExp(regexChars.join(''), 'i')
 }
 
 /**

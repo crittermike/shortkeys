@@ -65,6 +65,28 @@ describe('globToRegex', () => {
     expect(regex.test('https://example.com/page')).toBe(true)
     expect(regex.test('https://exampleXcom')).toBe(false)
   })
+
+  it('matches glob patterns case-insensitively', () => {
+    expect(globToRegex('*GitHub.com*').test('https://github.com/foo')).toBe(true)
+  })
+
+  it('keeps raw regex patterns case-sensitive', () => {
+    expect(globToRegex('/GitHub\\.com/').test('https://github.com/foo')).toBe(false)
+  })
+})
+
+describe('site filters with capital letters', () => {
+  it('allowlist pattern GitHub.com matches github.com', () => {
+    expect(isAllowedSite({ key: 'a', action: 'x', blacklist: 'whitelist', sitesArray: ['GitHub.com'] }, 'https://github.com/foo')).toBe(true)
+  })
+
+  it('blocklist pattern Mail.Google.com blocks mail.google.com', () => {
+    expect(isAllowedSite({ key: 'a', action: 'x', blacklist: true, sitesArray: ['Mail.Google.com'] }, 'https://mail.google.com/')).toBe(false)
+  })
+
+  it('group activateOn YouTube.com matches youtube.com', () => {
+    expect(isGroupAllowed('G', 'https://www.youtube.com/watch', { G: { activateOn: 'YouTube.com' } })).toBe(true)
+  })
 })
 
 describe('isAllowedSite', () => {

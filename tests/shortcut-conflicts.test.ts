@@ -499,6 +499,13 @@ describe('couldSiteFiltersOverlap', () => {
     expect(couldSiteFiltersOverlap(b, a)).toBe(false)
   })
 
+  it('treats allowlist and blocklist patterns differing only in case as mutually exclusive', () => {
+    const a: KeySetting = { key: 'a', action: 'newtab', blacklist: 'whitelist', sitesArray: ['GitHub.com'] }
+    const b: KeySetting = { key: 'b', action: 'closetab', blacklist: true, sitesArray: ['github.com'] }
+    expect(couldSiteFiltersOverlap(a, b)).toBe(false)
+    expect(couldSiteFiltersOverlap(b, a)).toBe(false)
+  })
+
   it('returns true when allowlist and blocklist target different domains', () => {
     // "Only on reddit.com" vs "Except gmail.com" = allowlist fires on reddit, blocklist also fires on reddit
     const a: KeySetting = { key: 'a', action: 'newtab', blacklist: 'whitelist', sitesArray: ['*reddit.com*'] }
@@ -562,8 +569,8 @@ describe('couldSiteFiltersOverlap', () => {
       expect(couldSiteFiltersOverlap(allow('*reddit.com*'), block('reddit.com'))).toBe(false)
     })
 
-    it('compares coverage case-sensitively and normalizes bare patterns, like isAllowedSite', () => {
-      expect(couldSiteFiltersOverlap(allow('https://example.com/Foo/*'), block('https://example.com/foo/*'))).toBe(true)
+    it('compares coverage case-insensitively and normalizes bare patterns, like isAllowedSite', () => {
+      expect(couldSiteFiltersOverlap(allow('https://example.com/Foo/*'), block('https://example.com/foo/*'))).toBe(false)
       expect(couldSiteFiltersOverlap(allow('https://example.com/*'), block('https://example.com/'))).toBe(false)
     })
 
