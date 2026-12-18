@@ -309,7 +309,8 @@ describe('video control injected functions', () => {
     vi.mocked(executeScript).mockClear()
     expect(await handleAction(action)).toBe(true)
     expect(executeScript).toHaveBeenCalledTimes(1)
-    return vi.mocked(executeScript).mock.calls[0][0] as () => void
+    const [fn, args = []] = vi.mocked(executeScript).mock.calls[0]
+    return () => fn(...args)
   }
 
   function setFullscreenElement(el: Element | null) {
