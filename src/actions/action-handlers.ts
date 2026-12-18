@@ -765,7 +765,12 @@ const actionHandlers: Record<string, ActionHandler> = {
 
   copyurl: async () => {
     const [tab] = await browser.tabs.query({ currentWindow: true, active: true })
-    await copyWithToast(tab.url!.trim(), '✓ URL copied')
+    const url = (tab.url || '').trim()
+    if (!url) {
+      showPageToast('This tab has no URL')
+      return true
+    }
+    await copyWithToast(url, '✓ URL copied')
     return true
   },
 
@@ -1363,7 +1368,11 @@ const actionHandlers: Record<string, ActionHandler> = {
   // -- Misc --
   togglebookmark: async () => {
     const [tab] = await browser.tabs.query({ currentWindow: true, active: true })
-    const existing = await browser.bookmarks.search({ url: tab.url! })
+    if (!tab.url?.trim()) {
+      showPageToast('This tab has no URL to bookmark')
+      return true
+    }
+    const existing = await browser.bookmarks.search({ url: tab.url })
     if (existing.length > 0) {
       for (const bookmark of existing) await browser.bookmarks.remove(bookmark.id)
       showPageToast(existing.length > 1 ? `✓ ${existing.length} bookmarks removed` : '✓ Bookmark removed')

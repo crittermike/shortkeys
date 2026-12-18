@@ -1215,6 +1215,17 @@ describe('handleAction', () => {
       expect(mockShowPageToast).toHaveBeenCalledWith('✓ Bookmark removed')
     })
 
+    it.each([undefined, '', '   '])('togglebookmark leaves bookmarks alone for URL %j (#1541)', async (url) => {
+      mockTabsQuery.mockResolvedValue([{ ...defaultTab, title: 'Loading', url }])
+
+      expect(await handleAction('togglebookmark')).toBe(true)
+
+      expect(mockBookmarksSearch).not.toHaveBeenCalled()
+      expect(mockBookmarksCreate).not.toHaveBeenCalled()
+      expect(mockBookmarksRemove).not.toHaveBeenCalled()
+      expect(mockShowPageToast).toHaveBeenCalledWith('This tab has no URL to bookmark')
+    })
+
     it('togglebookmark removes every bookmark for the active tab', async () => {
       mockBookmarksSearch.mockResolvedValue([
         { id: 'bm1', url: 'https://example.com' },
@@ -2241,6 +2252,16 @@ describe('handleAction', () => {
         expect(executeScript).not.toHaveBeenCalled()
         expect(mockShowPageToast).toHaveBeenCalledWith('This tab has no title')
         expect(mockShowPageToast).not.toHaveBeenCalledWith('✓ Title copied')
+      })
+
+      it.each([undefined, '', '   '])('copyurl skips the clipboard for URL %j (#1541)', async (url) => {
+        mockTabsQuery.mockResolvedValue([{ ...defaultTab, url }])
+        vi.mocked(executeScript).mockClear()
+        mockShowPageToast.mockClear()
+        expect(await handleAction('copyurl')).toBe(true)
+        expect(executeScript).not.toHaveBeenCalled()
+        expect(mockShowPageToast).toHaveBeenCalledWith('This tab has no URL')
+        expect(mockShowPageToast).not.toHaveBeenCalledWith('✓ URL copied')
       })
 
       it('handles a tab with no URL', async () => {
