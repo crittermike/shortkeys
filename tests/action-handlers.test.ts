@@ -989,11 +989,13 @@ describe('handleAction', () => {
       await handleAction('zoomin')
       expect(mockTabsGetZoom).toHaveBeenCalledWith(1)
       expect(mockTabsSetZoom).toHaveBeenCalledWith(1, 1.1)
+      expect(mockShowPageToast).not.toHaveBeenCalled()
     })
 
     it('zooms out', async () => {
       await handleAction('zoomout')
       expect(mockTabsSetZoom).toHaveBeenCalledWith(1, 0.9)
+      expect(mockShowPageToast).not.toHaveBeenCalled()
     })
 
     it('clamps zoom out to the browser minimum', async () => {
@@ -1002,16 +1004,30 @@ describe('handleAction', () => {
       expect(mockTabsSetZoom).toHaveBeenCalledWith(1, 0.25)
     })
 
-    it('does nothing when zooming out at the minimum', async () => {
+    it('shows a toast instead of zooming out at the minimum', async () => {
       mockTabsGetZoom.mockResolvedValueOnce(0.25)
       await expect(handleAction('zoomout')).resolves.toBe(true)
       expect(mockTabsSetZoom).not.toHaveBeenCalled()
+      expect(mockShowPageToast).toHaveBeenCalledWith('Already at minimum zoom (25%)')
     })
 
-    it('does nothing when zooming in at the maximum', async () => {
+    it('shows the Firefox minimum in the toast in Firefox', async () => {
+      firefoxState.firefox = true
+      try {
+        mockTabsGetZoom.mockResolvedValueOnce(0.3)
+        await expect(handleAction('zoomout')).resolves.toBe(true)
+        expect(mockTabsSetZoom).not.toHaveBeenCalled()
+        expect(mockShowPageToast).toHaveBeenCalledWith('Already at minimum zoom (30%)')
+      } finally {
+        firefoxState.firefox = false
+      }
+    })
+
+    it('shows a toast instead of zooming in at the maximum', async () => {
       mockTabsGetZoom.mockResolvedValueOnce(5)
       await expect(handleAction('zoomin')).resolves.toBe(true)
       expect(mockTabsSetZoom).not.toHaveBeenCalled()
+      expect(mockShowPageToast).toHaveBeenCalledWith('Already at maximum zoom (500%)')
     })
 
     it('rounds away floating-point drift', async () => {
