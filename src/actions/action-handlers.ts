@@ -1181,7 +1181,7 @@ const actionHandlers: Record<string, ActionHandler> = {
     await executeScript((s: string) => {
       const el = document.activeElement
       const t = el && el !== document.body && el.clientHeight > 0 && el.scrollHeight > el.clientHeight ? el : window
-      t.scrollTo({ left: 0, top: 0, behavior: s as ScrollBehavior })
+      t.scrollTo({ top: 0, behavior: s as ScrollBehavior })
     }, [s])
     return true
   },
@@ -1190,9 +1190,9 @@ const actionHandlers: Record<string, ActionHandler> = {
     await executeScript((s: string) => {
       const el = document.activeElement
       if (el && el !== document.body && el.clientHeight > 0 && el.scrollHeight > el.clientHeight) {
-        el.scrollTo({ left: 0, top: el.scrollHeight, behavior: s as ScrollBehavior })
+        el.scrollTo({ top: el.scrollHeight, behavior: s as ScrollBehavior })
       } else {
-        window.scrollTo({ left: 0, top: document.body.scrollHeight, behavior: s as ScrollBehavior })
+        window.scrollTo({ top: document.body.scrollHeight, behavior: s as ScrollBehavior })
       }
     }, [s])
     return true
