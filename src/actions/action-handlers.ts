@@ -188,6 +188,20 @@ async function findBookmark(title: string | undefined): Promise<{ url: string } 
   return { url: node.url }
 }
 
+/**
+ * Find a bookmark to open in a new tab. Browsers refuse extension navigations to
+ * `javascript:` URLs, so toast for bookmarklets instead of letting tabs.create fail.
+ */
+async function findTabBookmarkUrl(title: string | undefined): Promise<string | undefined> {
+  const node = await findBookmark(title)
+  if (!node) return undefined
+  if (new URL(node.url).protocol === 'javascript:') {
+    showPageToast("Bookmarklets can't open in a new tab. Use the Open bookmark action instead")
+    return undefined
+  }
+  return isSafeUrl(node.url) ? node.url : undefined
+}
+
 /** Open a search for the trimmed page selection in a tab to the right, or toast when nothing is selected. */
 async function searchSelection(buildUrl: (query: string) => string): Promise<boolean> {
   const results = await executeScript(readSelectedText)
@@ -1293,25 +1307,25 @@ const actionHandlers: Record<string, ActionHandler> = {
   },
 
   openbookmarknewtab: async (request) => {
-    const openNode = await findBookmark(request.bookmark)
-    if (openNode?.url && isSafeUrl(openNode.url)) {
-      await browser.tabs.create({ url: openNode.url })
+    const url = await findTabBookmarkUrl(request.bookmark)
+    if (url) {
+      await browser.tabs.create({ url })
     }
     return true
   },
 
   openbookmarkbackgroundtab: async (request) => {
-    const openNode = await findBookmark(request.bookmark)
-    if (openNode?.url && isSafeUrl(openNode.url)) {
-      await browser.tabs.create({ url: openNode.url, active: false })
+    const url = await findTabBookmarkUrl(request.bookmark)
+    if (url) {
+      await browser.tabs.create({ url, active: false })
     }
     return true
   },
 
   openbookmarkbackgroundtabandclose: async (request) => {
-    const openNode = await findBookmark(request.bookmark)
-    if (openNode?.url && isSafeUrl(openNode.url)) {
-      const createdTab = await browser.tabs.create({ url: openNode.url, active: false })
+    const url = await findTabBookmarkUrl(request.bookmark)
+    if (url) {
+      const createdTab = await browser.tabs.create({ url, active: false })
       const cleanup = () => {
         browser.tabs.onUpdated.removeListener(closeListener)
         browser.tabs.onRemoved.removeListener(removedListener)

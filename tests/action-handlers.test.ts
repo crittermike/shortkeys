@@ -1363,6 +1363,27 @@ describe('handleAction', () => {
       })
     })
 
+    describe.each([
+      'openbookmarknewtab', 'openbookmarkbackgroundtab', 'openbookmarkbackgroundtabandclose',
+    ])('%s with a javascript: bookmarklet', (action) => {
+      it.each([false, true])('toasts instead of opening a tab (firefox: %s)', async (firefox) => {
+        firefoxState.firefox = firefox
+        try {
+          mockBookmarksSearch.mockResolvedValue([{ title: 'Script', url: 'javascript:alert(1)' }])
+
+          expect(await handleAction(action, { key: 'a', action, bookmark: 'Script' })).toBe(true)
+
+          expect(mockShowPageToast).toHaveBeenCalledWith("Bookmarklets can't open in a new tab. Use the Open bookmark action instead")
+          expect(mockTabsCreate).not.toHaveBeenCalled()
+          expect(browserMock.tabs.onUpdated.addListener).not.toHaveBeenCalled()
+          expect(browserMock.tabs.onRemoved.addListener).not.toHaveBeenCalled()
+          expect(executeScript).not.toHaveBeenCalled()
+        } finally {
+          firefoxState.firefox = false
+        }
+      })
+    })
+
     it('opens a bookmark in current tab', async () => {
       mockBookmarksSearch.mockResolvedValue([
         { title: 'My Bookmark', url: 'https://bookmark.com' },
