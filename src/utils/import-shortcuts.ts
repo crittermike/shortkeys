@@ -9,10 +9,11 @@ export function filterValidShortcuts(shortcuts: unknown[]): any[] {
  * Gives each imported shortcut an id that is not already taken by a stored shortcut or an
  * earlier entry in the same import, so share links and exports can be imported repeatedly.
  */
-export function assignUniqueIds<T extends { id?: string }>(imported: T[], existing: { id?: string }[]): T[] {
+export function assignUniqueIds<T extends { id?: unknown }>(imported: T[], existing: { id?: unknown }[]): (T & { id: string })[] {
   const taken = new Set(existing.map((k) => k?.id).filter(Boolean))
   return imported.map((s) => {
-    const id = s.id && !taken.has(s.id) ? s.id : uuid()
+    // Non-string ids from pasted JSON get a fresh one, so later id comparisons are by value
+    const id = typeof s.id === 'string' && s.id && !taken.has(s.id) ? s.id : uuid()
     taken.add(id)
     return { ...s, id }
   })

@@ -1,6 +1,5 @@
 import { ref } from 'vue'
 import { useShortcuts } from './useShortcuts'
-import { saveKeys } from '@/utils/storage'
 import { withSaveWarning } from '@/utils/save-warning'
 import { useToast } from './useToast'
 import { useUndoRedo } from './useUndoRedo'
@@ -15,17 +14,27 @@ function importSummary(added: number, skipped: number): string {
   return `${message} Skipped ${skipped} ${skipped === 1 ? 'entry' : 'entries'} without a key or action.`
 }
 
+// Imports run one at a time, so a failed import's rollback finishes before the next one picks ids
+let importQueue: Promise<void> = Promise.resolve()
+
 export function useImportExport() {
-  const { keys, ensureIds, persistShortcuts } = useShortcuts()
+  const { keys, ensureIds, persistShortcuts, removeSavedShortcuts } = useShortcuts()
   const { showSnack } = useToast()
 
   const importJson = ref('')
   const shareLink = ref('')
 
-  async function importKeys() {
+  function importKeys(): Promise<void> {
+    const submitted = importJson.value
+    const run = importQueue.then(() => importSubmitted(submitted))
+    importQueue = run.catch(() => {})
+    return run
+  }
+
+  async function importSubmitted(submitted: string) {
     let parsed: any
     try {
-      parsed = JSON.parse(importJson.value)
+      parsed = JSON.parse(submitted)
     } catch {
       showSnack('Invalid JSON. Please check and try again.', 'danger')
       return
@@ -39,7 +48,6 @@ export function useImportExport() {
       return
     }
 
-    const submitted = importJson.value
     const { pushUndo, rollbackUndo, undoStack, redoStack } = useUndoRedo()
     // Also reserve ids still in undo/redo history, so a failed import can't strip a deleted original from it
     const reserved = keys.value.concat(...undoStack.value, ...redoStack.value)
@@ -49,28 +57,40 @@ export function useImportExport() {
     ensureIds()
     const importedIds = new Set(imported.map((k) => k.id))
     let result: { ok: boolean; warning: string }
+    // persistShortcuts only throws while preparing the list, before anything reaches storage
+    let wroteToStorage = true
     try {
       result = await persistShortcuts()
     } catch {
       result = { ok: false, warning: '' }
+      wroteToStorage = false
       showSnack('Failed to save shortcuts. Please try again.', 'danger')
     }
     if (!result.ok) {
       // Roll back only the imported batch so a retry doesn't append it twice; keep the pasted JSON
       keys.value = keys.value.filter((k) => !importedIds.has(k.id))
       rollbackUndo(undoEntry, importedIds)
-      // A save started while this one was pending may hold an array that still has the batch.
-      // Saves run in order, so re-saving the rolled-back list now makes it the last write.
-      try {
-        await saveKeys(keys.value)
-      } catch (e) {
-        console.error('[Shortkeys] Failed to save shortcuts after rolling back an import:', e)
+      // A save started while this one was pending may have stored the batch; take it back out
+      if (wroteToStorage && !(await removeFromStorage(importedIds))) {
+        showSnack('Import failed, and some of its shortcuts may still be saved. Reload this page and check your shortcuts.', 'danger')
       }
       return
     }
     // Don't wipe a newer paste made while the save was pending
     if (importJson.value === submitted) importJson.value = ''
     showSnack(withSaveWarning(importSummary(valid.length, entries.length - valid.length), result.warning))
+  }
+
+  async function removeFromStorage(ids: ReadonlySet<string>): Promise<boolean> {
+    for (let attempt = 0; attempt < 2; attempt++) {
+      try {
+        await removeSavedShortcuts(ids)
+        return true
+      } catch (e) {
+        console.error('[Shortkeys] Failed to remove a failed import from storage:', e)
+      }
+    }
+    return false
   }
 
   async function copyToClipboard(text: string): Promise<boolean> {

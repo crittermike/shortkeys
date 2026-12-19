@@ -7,11 +7,14 @@ const mocks = vi.hoisted(() => ({
   showSnack: null as any,
   hasConsent: null as any,
   persistShortcuts: null as any,
+  removeSavedShortcuts: null as any,
   saveKeys: vi.fn(),
 }))
 
 vi.mock('../src/composables/useShortcuts', () => ({
-  useShortcuts: () => ({ keys: mocks.keys, ensureIds: vi.fn(), persistShortcuts: mocks.persistShortcuts }),
+  useShortcuts: () => ({
+    keys: mocks.keys, ensureIds: vi.fn(), persistShortcuts: mocks.persistShortcuts, removeSavedShortcuts: mocks.removeSavedShortcuts,
+  }),
 }))
 vi.mock('@/utils/storage', () => ({ saveKeys: mocks.saveKeys }))
 vi.mock('../src/composables/useToast', () => ({
@@ -49,6 +52,7 @@ beforeEach(() => {
   mocks.showSnack = vi.fn()
   mocks.hasConsent = vi.fn().mockResolvedValue(true)
   mocks.persistShortcuts = vi.fn().mockResolvedValue({ ok: true, warning: '' })
+  mocks.removeSavedShortcuts = vi.fn().mockResolvedValue(undefined)
   mocks.saveKeys.mockReset().mockResolvedValue('sync')
   writeText.mockReset()
   open.mockReset()
@@ -144,29 +148,58 @@ describe('useImportExport.importKeys', () => {
     expect(importJson.value).toBe('')
   })
 
-  it('re-saves after a failed import so an overlapping save cannot persist its batch', async () => {
+  it('removes a failed batch from storage, since an overlapping save may have stored it', async () => {
     mocks.keys.value = [{ id: 'a', key: 'ctrl+a', action: 'closetab' }]
-    let failFirst!: () => void
-    // Storage serializes each array when its queued save runs, so these hold references
-    const savedArrays: KeySetting[][] = []
-    mocks.saveKeys.mockImplementation(async (arr: KeySetting[]) => { savedArrays.push(arr); return 'sync' })
-    mocks.persistShortcuts
-      .mockImplementationOnce(() => new Promise((resolve) => { failFirst = () => resolve({ ok: false, warning: '' }) }))
-      .mockImplementationOnce(async () => {
-        await mocks.saveKeys(mocks.keys.value)
-        return { ok: true, warning: '' }
-      })
+    mocks.persistShortcuts.mockResolvedValueOnce({ ok: false, warning: '' })
+    const { importKeys, importJson } = await load()
+    importJson.value = '{"id":"b","key":"ctrl+b","action":"newtab"}'
+    await importKeys()
+    expect(mocks.removeSavedShortcuts).toHaveBeenCalledWith(new Set(['b']))
+    expect(mocks.saveKeys).not.toHaveBeenCalled()
+  })
+
+  it('retries the removal once, then says the failed batch may still be saved', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    mocks.persistShortcuts.mockResolvedValueOnce({ ok: false, warning: '' })
+    mocks.removeSavedShortcuts.mockRejectedValue(new Error('quota'))
     const { importKeys, importJson } = await load()
     importJson.value = '{"key":"ctrl+b","action":"newtab"}'
-    const first = importKeys()
-    importJson.value = '{"key":"ctrl+c","action":"newtab"}'
     await importKeys()
-    failFirst()
-    await first
+    expect(mocks.removeSavedShortcuts).toHaveBeenCalledTimes(2)
+    expect(mocks.showSnack).toHaveBeenLastCalledWith(expect.stringMatching(/may still be saved/), 'danger')
+  })
 
-    const lastSaved = JSON.parse(JSON.stringify(savedArrays[savedArrays.length - 1]))
-    expect(lastSaved.map((k: KeySetting) => k.key)).toEqual(['ctrl+a', 'ctrl+c'])
-    expect(mocks.keys.value.map((k: KeySetting) => k.key)).toEqual(['ctrl+a', 'ctrl+c'])
+  it('touches no storage when the list fails before saving, and rolls back a non-string id', async () => {
+    mocks.keys.value = [{ id: 'a', key: 'ctrl+a', action: 'closetab' }]
+    mocks.persistShortcuts.mockRejectedValueOnce(new TypeError('sites.split is not a function'))
+    const { importKeys, importJson } = await load()
+    importJson.value = '{"id":{},"key":"j","action":"scrolldown","sites":42}'
+    await importKeys()
+    expect(mocks.keys.value.map((k: KeySetting) => k.id)).toEqual(['a'])
+    expect(mocks.removeSavedShortcuts).not.toHaveBeenCalled()
+    expect(mocks.saveKeys).not.toHaveBeenCalled()
+    expect(mocks.showSnack).toHaveBeenCalledWith('Failed to save shortcuts. Please try again.', 'danger')
+  })
+
+  it('runs imports one at a time, so a failed rollback cannot remove a later import of the same id', async () => {
+    const undoRedo = await freshUndoRedo()
+    mocks.keys.value = [{ id: 'a', key: 'ctrl+a', action: 'closetab' }]
+    let failFirst!: () => void
+    const events: string[] = []
+    mocks.persistShortcuts
+      .mockImplementationOnce(() => new Promise((resolve) => { failFirst = () => resolve({ ok: false, warning: '' }) }))
+      .mockImplementationOnce(async () => { events.push('second save'); return { ok: true, warning: '' } })
+    mocks.removeSavedShortcuts.mockImplementation(async () => { events.push('first rollback') })
+    const { importKeys, importJson } = await load()
+    importJson.value = '{"id":"b","key":"ctrl+b","action":"newtab"}'
+    const first = importKeys()
+    await undoRedo.undo()
+    undoRedo.redoStack.value = []
+    const second = importKeys()
+    failFirst()
+    await Promise.all([first, second])
+    expect(events).toEqual(['first rollback', 'second save'])
+    expect(mocks.keys.value.map((k: KeySetting) => k.id)).toEqual(['a', 'b'])
   })
 
   it('keeps edits made while a failed import was saving and drops its undo entry', async () => {
@@ -259,7 +292,9 @@ describe('useImportExport.importKeys', () => {
       importJson.value = `{"id":"${k}","key":"ctrl+${k}","action":"newtab"}`
       return importKeys()
     })
-    for (let i = 0; i < saves.length; i++) {
+    // Imports are queued, so each save starts only after the previous import finished
+    for (let i = 0; i < runs.length; i++) {
+      await vi.waitFor(() => expect(saves).toHaveLength(i + 1))
       saves[i]()
       await runs[i]
     }

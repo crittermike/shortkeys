@@ -1,14 +1,16 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
+import { nextTick } from 'vue'
 
 vi.mock('@/utils/storage', () => ({
   saveKeys: vi.fn().mockResolvedValue('sync'),
   loadKeys: vi.fn().mockResolvedValue(null),
+  removeStoredKeys: vi.fn().mockResolvedValue([]),
 }))
 
 import { useShortcuts } from '../src/composables/useShortcuts'
 import { useToast } from '../src/composables/useToast'
 import { useImportExport } from '../src/composables/useImportExport'
-import { saveKeys } from '../src/utils/storage'
+import { saveKeys, removeStoredKeys } from '../src/utils/storage'
 import type { KeySetting } from '../src/utils/url-matching'
 
 const mockSaveKeys = vi.mocked(saveKeys)
@@ -268,6 +270,18 @@ describe('useShortcuts row helpers', () => {
       expect(dirty.value).toBe(true)
       consoleError.mockRestore()
       dismissSnack()
+    })
+
+    it('records what storage holds after removing shortcuts, so a reverted edit still counts as unsaved', async () => {
+      const { keys, dirty, removeSavedShortcuts } = useShortcuts()
+      keys.value = [{ id: 'a', key: 'a', action: 'newtab', label: 'old' }]
+      vi.mocked(removeStoredKeys).mockResolvedValueOnce([{ id: 'a', key: 'a', action: 'newtab', label: 'new' }])
+      await removeSavedShortcuts(new Set(['b']))
+      expect(removeStoredKeys).toHaveBeenCalledWith(new Set(['b']))
+      expect(dirty.value).toBe(true)
+      keys.value = [{ id: 'a', key: 'a', action: 'newtab', label: 'new' }]
+      await nextTick()
+      expect(dirty.value).toBe(false)
     })
 
     it('keeps the pasted JSON and the failure toast when an import cannot be saved', async () => {

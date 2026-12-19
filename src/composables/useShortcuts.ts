@@ -2,7 +2,7 @@ import { ref, watch } from 'vue'
 import { v4 as uuid } from 'uuid'
 import type { KeySetting } from '@/utils/url-matching'
 import { incompleteShortcutsWarning, withSaveWarning } from '@/utils/save-warning'
-import { saveKeys, loadKeys } from '@/utils/storage'
+import { saveKeys, loadKeys, removeStoredKeys } from '@/utils/storage'
 import { useToast } from './useToast'
 import { useUndoRedo } from './useUndoRedo'
 import { needsActionSettings } from '@/utils/action-parameters'
@@ -60,6 +60,16 @@ async function persistShortcuts(): Promise<{ ok: boolean; warning: string }> {
 /** Saves and toasts; resolves to the incomplete-shortcuts warning ('' if none) so follow-up toasts can keep it. */
 async function saveShortcuts(): Promise<string> {
   return (await persistShortcuts()).warning
+}
+
+/**
+ * Removes shortcuts from storage without a toast, keeping any newer save made elsewhere, and
+ * records what storage now holds so `dirty` reflects it. Rejects if storage can't be updated.
+ */
+async function removeSavedShortcuts(ids: ReadonlySet<string>): Promise<void> {
+  const stored = await removeStoredKeys(ids)
+  savedSnapshot = JSON.stringify(stored)
+  dirty.value = JSON.stringify(keys.value) !== savedSnapshot
 }
 
 async function deleteShortcut(index: number) {
@@ -134,6 +144,7 @@ export function useShortcuts() {
     addShortcut,
     saveShortcuts,
     persistShortcuts,
+    removeSavedShortcuts,
     deleteShortcut,
     cloneShortcut,
     toggleDetails,

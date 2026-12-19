@@ -19,7 +19,7 @@ globalThis.chrome = {
   },
 }
 
-const { saveKeys, loadKeys, migrateLocalToSync, onKeysChanged, saveGroupSettings, loadGroupSettings, loadUserScriptApprovals, updateUserScriptApproval } = await import('../src/utils/storage')
+const { saveKeys, loadKeys, removeStoredKeys, migrateLocalToSync, onKeysChanged, saveGroupSettings, loadGroupSettings, loadUserScriptApprovals, updateUserScriptApproval } = await import('../src/utils/storage')
 
 function get(data: Data, keys: string | string[] | null) {
   if (keys === null) return { ...data }
@@ -128,6 +128,23 @@ describe('revisioned snapshots', () => {
     expect(results[1]).toBe(JSON.stringify(keys('first')))
     expect(await loadKeys()).toBe(JSON.stringify(keys('last')))
     expect(local.keys_revision).toMatchObject({ counter: 3 })
+  })
+})
+
+describe('removeStoredKeys', () => {
+  it('removes ids from the latest stored list and keeps entries saved since', async () => {
+    await saveKeys([{ id: 'a', key: 'a' }, { id: 'b', key: 'b' }, { id: 'c', key: 'c' }])
+    await expect(removeStoredKeys(new Set(['b']))).resolves.toEqual([{ id: 'a', key: 'a' }, { id: 'c', key: 'c' }])
+    expect(JSON.parse((await loadKeys())!)).toEqual([{ id: 'a', key: 'a' }, { id: 'c', key: 'c' }])
+  })
+
+  it('does not write when none of the ids are stored', async () => {
+    await saveKeys([{ id: 'a', key: 'a' }])
+    mockSyncSet.mockClear()
+    mockLocalSet.mockClear()
+    await expect(removeStoredKeys(new Set(['x']))).resolves.toEqual([{ id: 'a', key: 'a' }])
+    expect(mockSyncSet).not.toHaveBeenCalled()
+    expect(mockLocalSet).not.toHaveBeenCalled()
   })
 })
 
