@@ -1207,7 +1207,7 @@ const actionHandlers: Record<string, ActionHandler> = {
       if (el && el !== document.body && el.clientHeight > 0 && el.scrollHeight > el.clientHeight) {
         el.scrollTo({ top: el.scrollHeight, behavior: s as ScrollBehavior })
       } else {
-        window.scrollTo({ top: document.body.scrollHeight, behavior: s as ScrollBehavior })
+        window.scrollTo({ top: (document.scrollingElement ?? document.documentElement).scrollHeight, behavior: s as ScrollBehavior })
       }
     }, [s])
     return true
