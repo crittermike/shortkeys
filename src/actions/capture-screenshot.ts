@@ -2,13 +2,20 @@ import { executeScript, showPageToast } from '../utils/execute-script'
 
 const MAX_HEIGHT = 16348
 const PROTOCOL_VERSION = '1.3'
+const CAPTURE_FAILED = "Can't take a screenshot of this page"
+
+// Reading lastError inside the callback also marks it as checked, so Chrome doesn't log it.
+function lastError(): unknown {
+  return browser.runtime?.lastError
+}
 
 async function sendCommand(tabId: number, method: string, params?: any, waitMs = 0): Promise<any> {
   return new Promise((resolve, reject) => {
     try {
-      browser.debugger.sendCommand({ tabId }, method, params, (res: any) =>
-        setTimeout(() => resolve(res), waitMs),
-      )
+      browser.debugger.sendCommand({ tabId }, method, params, (res: any) => {
+        const result = lastError() ? undefined : res
+        setTimeout(() => resolve(result), waitMs)
+      })
     } catch (e) {
       reject(e)
     }
@@ -41,7 +48,12 @@ export default async function captureScreenshot(
   const [tab] = await browser.tabs.query({ currentWindow: true, active: true })
   const { id: tabId, url, height: defaultHeight, width } = tab
 
+  // Attach fails on chrome:// pages, the Web Store, or tabs that already have a debugger attached.
   browser.debugger.attach({ tabId: tabId! }, PROTOCOL_VERSION, async () => {
+    if (lastError()) {
+      await showPageToast(CAPTURE_FAILED)
+      return
+    }
     try {
       let height = defaultHeight!
       if (fullsize) {
@@ -55,10 +67,16 @@ export default async function captureScreenshot(
         200,
       )
 
-      const { data } = await sendCommand(tabId!, 'Page.captureScreenshot')
+      const data = (await sendCommand(tabId!, 'Page.captureScreenshot'))?.data
+      if (!data) {
+        await showPageToast(CAPTURE_FAILED)
+        return
+      }
       const filename = `${new URL(url!).hostname}.png`
       const base64 = `data:image/png;base64,${data}`
       executeScript(downloadBase64File, [filename, base64])
+    } catch {
+      await showPageToast(CAPTURE_FAILED)
     } finally {
       browser.debugger.detach({ tabId: tabId! })
     }

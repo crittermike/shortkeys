@@ -12,6 +12,7 @@ const TAB = { id: 5, url: 'https://example.com/some/page', height: 700, width: 1
 let attach: ReturnType<typeof vi.fn>
 let sendCommand: ReturnType<typeof vi.fn>
 let detach: ReturnType<typeof vi.fn>
+let runtime: { lastError?: { message: string } }
 let attachCallback: (() => Promise<void>) | undefined
 
 beforeEach(() => {
@@ -24,10 +25,13 @@ beforeEach(() => {
     cb(method === 'Page.captureScreenshot' ? { data: 'AAAA' } : {})
   })
   detach = vi.fn()
+  runtime = {}
   vi.stubGlobal('browser', {
+    runtime,
     tabs: { query: vi.fn().mockResolvedValue([TAB]) },
     debugger: { attach, sendCommand, detach },
   })
+  vi.mocked(showPageToast).mockClear()
   mockedExecuteScript.mockReset()
   mockedExecuteScript.mockResolvedValue([{ result: 3000 }] as any)
 })
@@ -100,20 +104,64 @@ describe('captureScreenshot', () => {
     expect(metricsHeight().height).toBe(700)
   })
 
-  it('detaches the debugger even when a command throws', async () => {
+  it('detaches the debugger and shows a toast instead of rejecting when a command throws', async () => {
     sendCommand.mockImplementation(() => {
       throw new Error('boom')
     })
     await captureScreenshot()
-    await expect(attachCallback!()).rejects.toThrow('boom')
+    await expect(attachCallback!()).resolves.toBeUndefined()
+    expect(showPageToast).toHaveBeenCalledWith("Can't take a screenshot of this page")
     expect(mockedExecuteScript).not.toHaveBeenCalled()
     expect(detach).toHaveBeenCalledWith({ tabId: 5 })
+  })
+
+  it('shows a toast and does not detach when the debugger fails to attach', async () => {
+    attach.mockImplementation((_target, _version, cb) => {
+      attachCallback = async () => {
+        runtime.lastError = { message: 'Cannot access a chrome:// URL' }
+        try {
+          await cb()
+        } finally {
+          delete runtime.lastError
+        }
+      }
+    })
+    await captureScreenshot()
+    await expect(attachCallback!()).resolves.toBeUndefined()
+    expect(showPageToast).toHaveBeenCalledWith("Can't take a screenshot of this page")
+    expect(sendCommand).not.toHaveBeenCalled()
+    expect(mockedExecuteScript).not.toHaveBeenCalled()
+    expect(detach).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    ['returns no result', () => undefined],
+    ['returns no data', () => ({})],
+    ['sets lastError', () => {
+      runtime.lastError = { message: 'Another debugger is already attached' }
+      return undefined
+    }],
+  ])('shows a toast without downloading when Page.captureScreenshot %s', async (_label, respond) => {
+    sendCommand.mockImplementation((_target, method, _params, cb) => {
+      if (method !== 'Page.captureScreenshot') return cb({})
+      const res = respond()
+      cb(res)
+      delete runtime.lastError
+    })
+    await expect(run()).resolves.toBeUndefined()
+    expect(showPageToast).toHaveBeenCalledWith("Can't take a screenshot of this page")
+    expect(mockedExecuteScript).not.toHaveBeenCalled()
+    expect(detach).toHaveBeenCalledWith({ tabId: 5 })
+  })
+
+  it('does not show a toast on a successful capture', async () => {
+    await run()
+    expect(showPageToast).not.toHaveBeenCalled()
   })
 
   it('shows a toast instead of throwing when browser.debugger is unavailable', async () => {
     const query = vi.fn().mockResolvedValue([TAB])
     vi.stubGlobal('browser', { tabs: { query } })
-    vi.mocked(showPageToast).mockClear()
 
     await expect(captureScreenshot({ fullsize: true })).resolves.toBeUndefined()
 
