@@ -1122,6 +1122,8 @@ describe('handleAction', () => {
     it('clears downloads', async () => {
       await handleAction('cleardownloads')
       expect(mockBrowsingDataRemove).toHaveBeenCalledWith({ since: 0 }, { downloads: true })
+      expect(mockShowPageToast).toHaveBeenCalledWith('✓ Download history cleared')
+      expect(mockShowPageToast.mock.invocationCallOrder[0]).toBeGreaterThan(mockBrowsingDataRemove.mock.invocationCallOrder[0])
     })
 
     it('opens settings page', async () => {
