@@ -8,34 +8,65 @@ import { getActionLabel } from '../utils/actions-registry'
 import { assignUniqueIds, filterValidShortcuts } from '@/utils/import-shortcuts'
 import { FIREFOX_DATA_TYPES, hasFirefoxDataConsent } from '@/utils/firefox-consent'
 
+function importSummary(added: number, skipped: number): string {
+  const message = `Imported successfully! Added ${added} ${added === 1 ? 'shortcut' : 'shortcuts'}.`
+  if (skipped === 0) return message
+  return `${message} Skipped ${skipped} ${skipped === 1 ? 'entry' : 'entries'} without a key or action.`
+}
+
+// Shared across Import tab instances, like the shortcuts themselves
+const importing = ref(false)
+
 export function useImportExport() {
-  const { keys, ensureIds, saveShortcuts } = useShortcuts()
+  const { keys, persistShortcuts } = useShortcuts()
   const { showSnack } = useToast()
 
   const importJson = ref('')
   const shareLink = ref('')
 
   async function importKeys() {
+    // One import at a time, so a double click can't save the same batch twice
+    if (importing.value) return
+    importing.value = true
+    try {
+      await importSubmitted(importJson.value)
+    } finally {
+      importing.value = false
+    }
+  }
+
+  async function importSubmitted(submitted: string) {
     let parsed: any
     try {
-      parsed = JSON.parse(importJson.value)
+      parsed = JSON.parse(submitted)
     } catch {
       showSnack('Invalid JSON. Please check and try again.', 'danger')
       return
     }
 
+    const entries: unknown[] = Array.isArray(parsed) ? parsed : [parsed]
+    // Filter out empty/invalid shortcuts (#472/#598)
+    const valid = filterValidShortcuts(entries)
+    if (valid.length === 0) {
+      showSnack('No shortcuts to import. Each shortcut needs a "key" or an "action".', 'danger')
+      return
+    }
+
+    const { pushUndo } = useUndoRedo()
+    let result: { ok: boolean; warning: string }
     try {
-      const { pushUndo } = useUndoRedo()
-      // Filter out empty/invalid shortcuts (#472/#598)
-      const valid = filterValidShortcuts(Array.isArray(parsed) ? parsed : [parsed])
-      pushUndo('Shortcuts imported')
-      keys.value = keys.value.concat(assignUniqueIds(valid, keys.value))
-      ensureIds()
-      const warning = await saveShortcuts()
-      showSnack(withSaveWarning('Imported successfully!', warning))
+      // keys and undo history only change once storage accepts the batch, so a failure leaves nothing to undo
+      // IDs are picked when the save runs, so they can't collide with rows restored by an earlier Undo
+      result = await persistShortcuts((current) => assignUniqueIds(valid, current), () => pushUndo('Shortcuts imported'))
     } catch {
       showSnack('Failed to save shortcuts. Please try again.', 'danger')
+      return
     }
+    // On failure persistShortcuts already showed why; keep the pasted JSON so the user can retry
+    if (!result.ok) return
+    // Don't wipe a newer paste made while the save was pending
+    if (importJson.value === submitted) importJson.value = ''
+    showSnack(withSaveWarning(importSummary(valid.length, entries.length - valid.length), result.warning))
   }
 
   async function copyToClipboard(text: string): Promise<boolean> {
@@ -136,5 +167,5 @@ export function useImportExport() {
     showSnack('GitHub issue opened — fill in the details and submit!')
   }
 
-  return { importJson, shareLink, importKeys, copyExport, generateShareLink, shareGroup, publishToCommunity }
+  return { importJson, shareLink, importing, importKeys, copyExport, generateShareLink, shareGroup, publishToCommunity }
 }

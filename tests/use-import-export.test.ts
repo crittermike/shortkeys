@@ -6,12 +6,16 @@ const mocks = vi.hoisted(() => ({
   keys: null as any,
   showSnack: null as any,
   hasConsent: null as any,
-  saveShortcuts: null as any,
+  persistShortcuts: null as any,
+  saveKeys: vi.fn(),
 }))
 
 vi.mock('../src/composables/useShortcuts', () => ({
-  useShortcuts: () => ({ keys: mocks.keys, ensureIds: vi.fn(), saveShortcuts: mocks.saveShortcuts }),
+  useShortcuts: () => ({
+    keys: mocks.keys, persistShortcuts: (...args: any[]) => mocks.persistShortcuts(...args),
+  }),
 }))
+vi.mock('@/utils/storage', () => ({ saveKeys: mocks.saveKeys }))
 vi.mock('../src/composables/useToast', () => ({
   useToast: () => ({ showSnack: mocks.showSnack }),
 }))
@@ -46,7 +50,14 @@ beforeEach(() => {
   mocks.keys = ref<KeySetting[]>([])
   mocks.showSnack = vi.fn()
   mocks.hasConsent = vi.fn().mockResolvedValue(true)
-  mocks.saveShortcuts = vi.fn().mockResolvedValue(undefined)
+  // Like the real one: staged rows join keys only once the save succeeds
+  mocks.persistShortcuts = vi.fn(async (stage?: (current: KeySetting[]) => KeySetting[], onSaved?: () => void) => {
+    const staged = stage ? stage(mocks.keys.value) : []
+    onSaved?.()
+    mocks.keys.value = mocks.keys.value.concat(staged)
+    return { ok: true, warning: '' }
+  })
+  mocks.saveKeys.mockReset().mockResolvedValue('sync')
   writeText.mockReset()
   open.mockReset()
   vi.stubGlobal('navigator', { clipboard: { writeText } })
@@ -58,16 +69,6 @@ afterEach(() => {
 })
 
 describe('useImportExport.importKeys', () => {
-  it('shows a danger snack and no success message when saving fails', async () => {
-    mocks.saveShortcuts.mockRejectedValue(new Error('quota exceeded'))
-    const { importKeys, importJson } = await load()
-    importJson.value = JSON.stringify([{ key: 'ctrl+b', action: 'newtab' }])
-    await importKeys()
-    expect(mocks.saveShortcuts).toHaveBeenCalledTimes(1)
-    expect(mocks.showSnack).toHaveBeenCalledWith('Failed to save shortcuts. Please try again.', 'danger')
-    expect(mocks.showSnack).not.toHaveBeenCalledWith('Imported successfully!')
-  })
-
   it('imports a single shortcut object as one shortcut', async () => {
     mocks.keys.value = [{ id: 'a', key: 'ctrl+a', action: 'closetab' }]
     const { importKeys, importJson } = await load()
@@ -75,7 +76,8 @@ describe('useImportExport.importKeys', () => {
     await importKeys()
     expect(mocks.keys.value).toHaveLength(2)
     expect(mocks.keys.value[1]).toMatchObject({ key: 'ctrl+b', action: 'newtab' })
-    expect(mocks.showSnack).toHaveBeenCalledWith('Imported successfully!')
+    expect(mocks.showSnack).toHaveBeenCalledWith('Imported successfully! Added 1 shortcut.')
+    expect(importJson.value).toBe('')
   })
 
   it('drops null, empty and key-less/action-less entries', async () => {
@@ -83,15 +85,37 @@ describe('useImportExport.importKeys', () => {
     importJson.value = JSON.stringify([null, {}, { label: 'x' }, { key: 'ctrl+b', action: 'newtab' }])
     await importKeys()
     expect(mocks.keys.value).toEqual([{ id: expect.any(String), key: 'ctrl+b', action: 'newtab' }])
-    expect(mocks.showSnack).toHaveBeenCalledWith('Imported successfully!')
+    expect(mocks.showSnack).toHaveBeenCalledWith('Imported successfully! Added 1 shortcut. Skipped 3 entries without a key or action.')
+  })
+
+  it('counts several imported shortcuts and a single skipped entry', async () => {
+    const { importKeys, importJson } = await load()
+    importJson.value = JSON.stringify([{ key: 'ctrl+b', action: 'newtab' }, { key: 'ctrl+c', action: 'closetab' }, {}])
+    await importKeys()
+    expect(mocks.showSnack).toHaveBeenCalledWith('Imported successfully! Added 2 shortcuts. Skipped 1 entry without a key or action.')
+  })
+
+  it.each([
+    ['an empty array', '[]'],
+    ['only invalid entries', JSON.stringify([null, {}, { label: 'x' }])],
+    ['a JSON value that is not a shortcut', '"hello"'],
+  ])('reports an error and saves nothing for %s', async (_name, json) => {
+    mocks.keys.value = [{ id: 'a', key: 'ctrl+a', action: 'closetab' }]
+    const { importKeys, importJson } = await load()
+    importJson.value = json
+    await importKeys()
+    expect(mocks.persistShortcuts).not.toHaveBeenCalled()
+    expect(mocks.keys.value).toHaveLength(1)
+    expect(importJson.value).toBe(json)
+    expect(mocks.showSnack).toHaveBeenCalledWith('No shortcuts to import. Each shortcut needs a "key" or an "action".', 'danger')
   })
 
   it('keeps the incomplete-shortcuts warning from saving in the import toast', async () => {
-    mocks.saveShortcuts.mockResolvedValue("1 shortcut is missing a key or action and won't run.")
+    mocks.persistShortcuts.mockResolvedValueOnce({ ok: true, warning: "1 shortcut is missing a key or action and won't run." })
     const { importKeys, importJson } = await load()
     importJson.value = '{"key":"ctrl+b"}'
     await importKeys()
-    expect(mocks.showSnack).toHaveBeenCalledWith("Imported successfully! 1 shortcut is missing a key or action and won't run.")
+    expect(mocks.showSnack).toHaveBeenCalledWith("Imported successfully! Added 1 shortcut. 1 shortcut is missing a key or action and won't run.")
   })
 
   it('gives re-imported shortcuts fresh ids when their ids are already taken', async () => {
@@ -108,6 +132,85 @@ describe('useImportExport.importKeys', () => {
     expect(new Set(ids).size).toBe(4)
     expect(ids[0]).toBe('a')
     expect(ids[2]).toBe('b')
+  })
+
+  async function freshUndoRedo() {
+    const { useUndoRedo } = await import('../src/composables/useUndoRedo')
+    const undoRedo = useUndoRedo()
+    undoRedo.init(mocks.keys)
+    undoRedo.undoStack.value = []
+    undoRedo.redoStack.value = []
+    return undoRedo
+  }
+
+  it('adds an undo step that restores the shortcuts from before the import', async () => {
+    const undoRedo = await freshUndoRedo()
+    mocks.keys.value = [{ id: 'a', key: 'ctrl+a', action: 'closetab' }]
+    const { importKeys, importJson } = await load()
+    importJson.value = '{"key":"ctrl+b","action":"newtab"}'
+    await importKeys()
+    expect(undoRedo.undoStack.value).toEqual([[{ id: 'a', key: 'ctrl+a', action: 'closetab' }]])
+    expect(undoRedo.lastActionLabel.value).toBe('Shortcuts imported')
+  })
+
+  it('changes nothing when the save fails, so a retry adds the batch once', async () => {
+    const undoRedo = await freshUndoRedo()
+    mocks.keys.value = [{ id: 'a', key: 'ctrl+a', action: 'closetab' }]
+    mocks.persistShortcuts.mockResolvedValueOnce({ ok: false, warning: '' })
+    const { importKeys, importJson } = await load()
+    const json = '{"key":"ctrl+b","action":"newtab"}'
+    importJson.value = json
+    await importKeys()
+    expect(mocks.keys.value.map((k: any) => k.id)).toEqual(['a'])
+    expect(undoRedo.undoStack.value).toHaveLength(0)
+    expect(importJson.value).toBe(json)
+    expect(mocks.showSnack).not.toHaveBeenCalledWith(expect.stringContaining('Imported successfully'))
+
+    await importKeys()
+    expect(mocks.keys.value).toHaveLength(2)
+    expect(mocks.keys.value[1]).toMatchObject({ key: 'ctrl+b', action: 'newtab' })
+    expect(mocks.showSnack).toHaveBeenCalledWith('Imported successfully! Added 1 shortcut.')
+    expect(importJson.value).toBe('')
+  })
+
+  it('shows a failure toast when the list cannot be prepared for saving', async () => {
+    mocks.keys.value = [{ id: 'a', key: 'ctrl+a', action: 'closetab' }]
+    mocks.persistShortcuts.mockRejectedValueOnce(new TypeError('sites.split is not a function'))
+    const { importKeys, importJson } = await load()
+    importJson.value = '{"key":"j","action":"scrolldown","sites":42}'
+    await importKeys()
+    expect(mocks.keys.value.map((k: KeySetting) => k.id)).toEqual(['a'])
+    expect(mocks.showSnack).toHaveBeenCalledWith('Failed to save shortcuts. Please try again.', 'danger')
+  })
+
+  it('ignores clicks while an import is saving, and allows a retry after it fails', async () => {
+    let finish!: (result: { ok: boolean; warning: string }) => void
+    mocks.persistShortcuts.mockImplementationOnce(() => new Promise((resolve) => { finish = resolve }))
+    const { importKeys, importJson, importing } = await load()
+    importJson.value = '{"key":"ctrl+b","action":"newtab"}'
+    const first = importKeys()
+    expect(importing.value).toBe(true)
+    await importKeys()
+    expect(mocks.persistShortcuts).toHaveBeenCalledTimes(1)
+    finish({ ok: false, warning: '' })
+    await first
+    expect(importing.value).toBe(false)
+
+    await importKeys()
+    expect(mocks.persistShortcuts).toHaveBeenCalledTimes(2)
+    expect(mocks.keys.value).toHaveLength(1)
+  })
+
+  it('does not clear JSON pasted while the import was saving', async () => {
+    const { importKeys, importJson } = await load()
+    mocks.persistShortcuts.mockImplementationOnce(async () => {
+      importJson.value = '{"key":"ctrl+d","action":"newtab"}'
+      return { ok: true, warning: '' }
+    })
+    importJson.value = '{"key":"ctrl+b","action":"newtab"}'
+    await importKeys()
+    expect(importJson.value).toBe('{"key":"ctrl+d","action":"newtab"}')
+    expect(mocks.showSnack).toHaveBeenCalledWith('Imported successfully! Added 1 shortcut.')
   })
 })
 
