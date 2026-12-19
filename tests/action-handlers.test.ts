@@ -14,6 +14,8 @@ const mockTabsGetZoom = vi.fn()
 const mockTabsSetZoom = vi.fn()
 const mockTabsReload = vi.fn()
 const mockTabsDiscard = vi.fn()
+const mockTabsGoBack = vi.fn()
+const mockTabsGoForward = vi.fn()
 const mockWindowsCreate = vi.fn()
 const mockWindowsRemove = vi.fn()
 const mockWindowsUpdate = vi.fn()
@@ -70,6 +72,8 @@ const browserMock = {
     setZoom: mockTabsSetZoom,
     reload: mockTabsReload,
     discard: mockTabsDiscard,
+    goBack: mockTabsGoBack,
+    goForward: mockTabsGoForward,
     onUpdated: { addListener: vi.fn(), removeListener: vi.fn() },
     onRemoved: { addListener: vi.fn(), removeListener: vi.fn() },
     sendMessage: mockTabsSendMessage,
@@ -128,6 +132,8 @@ beforeEach(() => {
   mockTabsSetZoom.mockResolvedValue(undefined)
   mockTabsReload.mockResolvedValue(undefined)
   mockTabsDiscard.mockResolvedValue(undefined)
+  mockTabsGoBack.mockResolvedValue(undefined)
+  mockTabsGoForward.mockResolvedValue(undefined)
   mockWindowsCreate.mockResolvedValue(undefined)
   mockWindowsRemove.mockResolvedValue(undefined)
   mockWindowsUpdate.mockResolvedValue(undefined)
@@ -1191,29 +1197,50 @@ describe('handleAction', () => {
       expect(showPageToast).toHaveBeenCalledWith("Can't view the source of this page")
     })
 
+    describe('history actions use the tabs API (#1572)', () => {
+      it.each([
+        ['back', mockTabsGoBack],
+        ['forward', mockTabsGoForward],
+        ['reload', mockTabsReload],
+      ] as const)('%s works without injecting a script', async (action, api) => {
+        expect(await handleAction(action)).toBe(true)
+        expect(api).toHaveBeenCalledTimes(1)
+        expect(executeScript).not.toHaveBeenCalled()
+      })
+
+      it('reload does not bypass the cache', async () => {
+        await handleAction('reload')
+        expect(mockTabsReload).toHaveBeenCalledWith()
+      })
+
+      it.each([
+        ['back', mockTabsGoBack],
+        ['forward', mockTabsGoForward],
+      ] as const)('%s is a silent no-op at the end of history', async (action, api) => {
+        api.mockRejectedValueOnce(new Error('Cannot find a next page in history.'))
+        await expect(handleAction(action)).resolves.toBe(true)
+        expect(showPageToast).not.toHaveBeenCalled()
+      })
+    })
+
     describe('injected page functions (#1247)', () => {
       afterEach(() => { vi.unstubAllGlobals() })
 
-      it.each(['back', 'forward', 'reload', 'print'])('%s injects a function that calls only its own page method', async (action) => {
-        const page = {
-          back: vi.fn(),
-          forward: vi.fn(),
-          reload: vi.fn(),
-          print: vi.fn(),
-        }
+      it('print injects a function that calls only window.print', async () => {
+        const page = { back: vi.fn(), forward: vi.fn(), reload: vi.fn(), print: vi.fn() }
         vi.stubGlobal('window', {
           history: { back: page.back, forward: page.forward },
           location: { reload: page.reload },
           print: page.print,
         })
 
-        await handleAction(action)
+        await handleAction('print')
 
         expect(executeScript).toHaveBeenCalledTimes(1)
         const [fn] = vi.mocked(executeScript).mock.calls[0]
         ;(fn as () => void)()
         for (const [name, spy] of Object.entries(page)) {
-          expect(spy).toHaveBeenCalledTimes(name === action ? 1 : 0)
+          expect(spy).toHaveBeenCalledTimes(name === 'print' ? 1 : 0)
         }
       })
     })
@@ -2219,6 +2246,22 @@ describe('handleAction', () => {
         .mockResolvedValueOnce([{ id: 3, index: 2 }, { id: 1, index: 0 }])
       await handleAction('selecttabright')
       expect(chrome.tabs.highlight).toHaveBeenCalledWith({ tabs: [0, 2, 3] })
+    })
+
+    it('selecttableft keeps the active tab focused by passing its index first (#1573)', async () => {
+      mockTabsQuery
+        .mockResolvedValueOnce([0, 1, 2].map((index) => ({ id: index + 1, index })))
+        .mockResolvedValueOnce([{ id: 2, index: 1, active: true }])
+      await handleAction('selecttableft')
+      expect(chrome.tabs.highlight).toHaveBeenCalledWith({ tabs: [1, 0] })
+    })
+
+    it('selecttabright keeps the active tab focused after the selection was extended left (#1573)', async () => {
+      mockTabsQuery
+        .mockResolvedValueOnce([0, 1, 2, 3, 4].map((index) => ({ id: index + 1, index })))
+        .mockResolvedValueOnce([{ id: 3, index: 2 }, { id: 4, index: 3, active: true }])
+      await handleAction('selecttabright')
+      expect(chrome.tabs.highlight).toHaveBeenCalledWith({ tabs: [3, 2, 4] })
     })
 
     it.each(['selecttableft', 'selecttabright'])('%s returns true without highlighting when no tab is highlighted', async (action) => {

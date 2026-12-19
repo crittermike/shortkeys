@@ -140,6 +140,12 @@ function sortTabsByPosition<T extends TabPosition>(tabs: T[]): T[] {
   return [...tabs].sort(compareTabPosition)
 }
 
+// chrome.tabs.highlight focuses the first index it is given, so lead with the active tab to keep it shown.
+function activeFirst(highlighted: Browser.tabs.Tab[], indices: number[]): number[] {
+  const active = highlighted.find((t) => t.active)
+  return [...new Set(active ? [active.index, ...indices] : indices)]
+}
+
 // Cycles through matches in window/tab order: from a matching active tab to the next match, otherwise to the first.
 async function activateNextMatchingTab(tabs: Browser.tabs.Tab[]): Promise<void> {
   const sorted = sortTabsByPosition(tabs)
@@ -746,8 +752,7 @@ const actionHandlers: Record<string, ActionHandler> = {
     const indices = highlighted.map((t) => t.index).sort((a, b) => a - b)
     const leftmost = indices[0]
     if (leftmost > 0 && chrome.tabs.highlight) {
-      const newIndices = [...new Set([leftmost - 1, ...indices])]
-      await chrome.tabs.highlight({ tabs: newIndices })
+      await chrome.tabs.highlight({ tabs: activeFirst(highlighted, [leftmost - 1, ...indices]) })
     }
     return true
   },
@@ -760,8 +765,7 @@ const actionHandlers: Record<string, ActionHandler> = {
     const indices = highlighted.map((t) => t.index).sort((a, b) => a - b)
     const rightmost = indices[indices.length - 1]
     if (rightmost < tabs.length - 1 && chrome.tabs.highlight) {
-      const newIndices = [...new Set([...indices, rightmost + 1])]
-      await chrome.tabs.highlight({ tabs: newIndices })
+      await chrome.tabs.highlight({ tabs: activeFirst(highlighted, [...indices, rightmost + 1]) })
     }
     return true
   },
@@ -1067,9 +1071,12 @@ const actionHandlers: Record<string, ActionHandler> = {
   },
 
   // -- History --
-  back: async () => { await executeScript(() => window.history.back(), [], RUN_IMMEDIATELY); return true },
-  forward: async () => { await executeScript(() => window.history.forward(), [], RUN_IMMEDIATELY); return true },
-  reload: async () => { await executeScript(() => window.location.reload(), [], RUN_IMMEDIATELY); return true },
+  // The tabs API needs no host access, so these also work on chrome://, Web Store, PDF and
+  // other pages where scripts can't be injected. goBack/goForward reject at the end of history,
+  // where window.history.back() was a silent no-op; keep that.
+  back: async () => { await browser.tabs.goBack().catch(() => {}); return true },
+  forward: async () => { await browser.tabs.goForward().catch(() => {}); return true },
+  reload: async () => { await browser.tabs.reload(); return true },
 
   hardreload: async () => {
     await browser.tabs.reload({ bypassCache: true } as any)
