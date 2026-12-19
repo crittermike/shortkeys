@@ -69,6 +69,19 @@ test.describe('Options Page', () => {
     await expect(page.locator('.toast')).toBeVisible({ timeout: 5000 })
   })
 
+  test('save toast warns when a shortcut has no key', async ({ context, extensionId }) => {
+    const page = await openOptionsPage(context, extensionId)
+    await createFirstShortcut(page)
+    await page.locator('.ss-trigger').first().click()
+    await page.locator('.ss-option', { hasText: 'New tab' }).first().click()
+    await page.locator('.btn-primary', { hasText: 'Save shortcuts' }).click()
+    await expect(page.locator('.toast')).toHaveText(/1 shortcut is missing a key or action and won't run\./)
+
+    await page.locator('.shortcut-input').first().fill('ctrl+shift+y')
+    await page.locator('.btn-primary', { hasText: 'Save shortcuts' }).click()
+    await expect(page.locator('.toast')).not.toContainText('missing')
+  })
+
   test('shortcut persists after page reload', async ({ context, extensionId }) => {
     const page = await openOptionsPage(context, extensionId)
     // Create first shortcut from blank slate

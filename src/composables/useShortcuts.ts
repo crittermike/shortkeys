@@ -1,6 +1,7 @@
 import { ref, watch } from 'vue'
 import { v4 as uuid } from 'uuid'
 import type { KeySetting } from '@/utils/url-matching'
+import { incompleteShortcutsWarning, withSaveWarning } from '@/utils/save-warning'
 import { saveKeys, loadKeys } from '@/utils/storage'
 import { useToast } from './useToast'
 import { useUndoRedo } from './useUndoRedo'
@@ -28,7 +29,8 @@ function addShortcut() {
   keys.value.push({ id: uuid(), enabled: true } as KeySetting)
 }
 
-async function saveShortcuts() {
+/** Saves and toasts; resolves to the incomplete-shortcuts warning ('' if none) so follow-up toasts can keep it. */
+async function saveShortcuts(): Promise<string> {
   const { showSnack } = useToast()
   ensureIds()
   // Strip empty shortcuts that have no key and no action
@@ -41,13 +43,17 @@ async function saveShortcuts() {
     const area = await saveKeys(keys.value)
     savedSnapshot = JSON.stringify(keys.value)
     dirty.value = false
-    showSnack(area === 'sync' ? 'Shortcuts saved & synced!' : 'Shortcuts saved (local only -- too large to sync)')
+    const saved = area === 'sync' ? 'Shortcuts saved & synced!' : 'Shortcuts saved (local only -- too large to sync)'
+    const warning = incompleteShortcutsWarning(keys.value)
+    showSnack(withSaveWarning(saved, warning))
+    return warning
   } catch (e) {
     console.error('[Shortkeys] Failed to save shortcuts:', e)
     showSnack(
       'Failed to save shortcuts. Your browser may not support storage in this mode. Check the browser console for details.',
       'danger'
     )
+    return ''
   }
 }
 
@@ -58,8 +64,8 @@ async function deleteShortcut(index: number) {
   pushUndo('Shortcut deleted')
   keys.value.splice(index, 1)
   if (expandedRow.value === index) expandedRow.value = null
-  await saveShortcuts()
-  showSnack('Shortcut deleted', 'success', { label: 'Undo', handler: undo })
+  const warning = await saveShortcuts()
+  showSnack(withSaveWarning('Shortcut deleted', warning), 'success', { label: 'Undo', handler: undo })
 }
 
 function cloneShortcut(index: number) {

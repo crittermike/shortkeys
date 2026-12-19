@@ -129,6 +129,60 @@ describe('useShortcuts row helpers', () => {
       dismissSnack()
     })
 
+    it('warns in the save toast about shortcuts missing a key or action', async () => {
+      const { keys, saveShortcuts } = useShortcuts()
+      const { snackMessage, dismissSnack } = useToast()
+      keys.value = [
+        { id: 'complete', key: 'ctrl+b', action: 'newtab' } as KeySetting,
+        { id: 'keyOnly', key: 'ctrl+a' } as KeySetting,
+        { id: 'actionOnly', action: 'newtab' } as KeySetting,
+      ]
+
+      await saveShortcuts()
+      expect(snackMessage.value).toBe("Shortcuts saved & synced! 2 shortcuts are missing a key or action and won't run.")
+
+      keys.value = [{ id: 'keyOnly', key: 'ctrl+a' } as KeySetting]
+      await saveShortcuts()
+      expect(snackMessage.value).toBe("Shortcuts saved & synced! 1 shortcut is missing a key or action and won't run.")
+      dismissSnack()
+    })
+
+    it('counts whitespace-only keys and actions as missing and returns the warning', async () => {
+      const { keys, saveShortcuts } = useShortcuts()
+      const { snackMessage, dismissSnack } = useToast()
+      keys.value = [
+        { id: 'blankKey', key: '   ', action: 'newtab' } as KeySetting,
+        { id: 'blankAction', key: 'ctrl+a', action: ' ' } as KeySetting,
+      ]
+
+      const warning = await saveShortcuts()
+      expect(warning).toBe("2 shortcuts are missing a key or action and won't run.")
+      expect(snackMessage.value).toBe(`Shortcuts saved & synced! ${warning}`)
+      dismissSnack()
+    })
+
+    it('skips disabled rows and treats non-string keys or actions as missing', async () => {
+      const { keys, saveShortcuts } = useShortcuts()
+      const { dismissSnack } = useToast()
+      keys.value = [
+        { id: 'disabledDraft', key: 'ctrl+a', enabled: false } as KeySetting,
+        { id: 'numericKey', key: 123, action: 'newtab' } as unknown as KeySetting,
+      ]
+
+      expect(await saveShortcuts()).toBe("1 shortcut is missing a key or action and won't run.")
+      dismissSnack()
+    })
+
+    it('shows the plain save toast when every shortcut is complete', async () => {
+      const { keys, saveShortcuts } = useShortcuts()
+      const { snackMessage, dismissSnack } = useToast()
+      keys.value = [{ id: 'complete', key: 'ctrl+b', action: 'newtab' } as KeySetting]
+
+      await saveShortcuts()
+      expect(snackMessage.value).toBe('Shortcuts saved & synced!')
+      dismissSnack()
+    })
+
     it('keeps existing id and enabled values and fills in missing ones', async () => {
       const { keys, saveShortcuts } = useShortcuts()
       const { dismissSnack } = useToast()

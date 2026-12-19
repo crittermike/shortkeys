@@ -1,5 +1,6 @@
 import { ref } from 'vue'
 import { useShortcuts } from './useShortcuts'
+import { withSaveWarning } from '@/utils/save-warning'
 import { useToast } from './useToast'
 import { useUndoRedo } from './useUndoRedo'
 import { DEFAULT_GROUP } from '@/utils/default-group'
@@ -30,8 +31,8 @@ export function useImportExport() {
       pushUndo('Shortcuts imported')
       keys.value = keys.value.concat(assignUniqueIds(valid, keys.value))
       ensureIds()
-      await saveShortcuts()
-      showSnack('Imported successfully!')
+      const warning = await saveShortcuts()
+      showSnack(withSaveWarning('Imported successfully!', warning))
     } catch {
       showSnack('Failed to save shortcuts. Please try again.', 'danger')
     }

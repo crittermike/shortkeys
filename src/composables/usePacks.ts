@@ -2,6 +2,7 @@ import { ref, computed } from 'vue'
 import { v4 as uuid } from 'uuid'
 import type { ShortcutPack } from '@/packs'
 import { useShortcuts } from './useShortcuts'
+import { withSaveWarning } from '@/utils/save-warning'
 import { useToast } from './useToast'
 import { normalizeKey, couldSiteFiltersOverlap } from '@/utils/shortcut-conflicts'
 import type { KeySetting } from '@/utils/url-matching'
@@ -105,11 +106,11 @@ export function usePacks() {
     const droppedCount = pack.shortcuts.length - nonExactShortcuts.length
     previewPack.value = null
     try {
-      await saveShortcuts()
+      const warning = await saveShortcuts()
       const msg = droppedCount > 0
         ? `Added "${pack.name}" (${nonExactShortcuts.length} shortcuts, ${droppedCount} duplicate${droppedCount > 1 ? 's' : ''} skipped)`
         : `Added "${pack.name}" (${nonExactShortcuts.length} shortcuts)`
-      showSnack(msg)
+      showSnack(withSaveWarning(msg, warning))
     } catch {
       showSnack('Failed to save shortcuts. Please try again.', 'danger')
     }

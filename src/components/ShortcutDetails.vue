@@ -5,6 +5,7 @@ import ActionParameters from '@/components/ActionParameters.vue'
 import SearchSelect from '@/components/SearchSelect.vue'
 import CodeEditor from '@/components/CodeEditor.vue'
 import { useShortcuts } from '@/composables/useShortcuts'
+import { withSaveWarning } from '@/utils/save-warning'
 import { useSearch } from '@/composables/useSearch'
 import { useMacros } from '@/composables/useMacros'
 import { useJsTools } from '@/composables/useJsTools'
@@ -41,10 +42,10 @@ watch(() => JSON.stringify(keys.value[props.index]), async (_, __, onCleanup) =>
 
 async function installScript() {
   try {
-    await saveShortcuts()
+    const warning = await saveShortcuts()
     await installFirefoxScript(keys.value[props.index])
     scriptInstalled.value = true
-    showSnack('User script installed.')
+    showSnack(withSaveWarning('User script installed.', warning))
   } catch (error) {
     console.error('Failed to install user script:', error)
     showSnack(error instanceof Error ? error.message : 'Could not install user script.', 'danger')
