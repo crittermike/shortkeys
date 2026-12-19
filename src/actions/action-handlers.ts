@@ -140,6 +140,12 @@ function sortTabsByPosition<T extends TabPosition>(tabs: T[]): T[] {
   return [...tabs].sort(compareTabPosition)
 }
 
+// chrome.tabs.highlight focuses the first index it is given, so lead with the active tab to keep it shown.
+function activeFirst(highlighted: Browser.tabs.Tab[], indices: number[]): number[] {
+  const active = highlighted.find((t) => t.active)
+  return [...new Set(active ? [active.index, ...indices] : indices)]
+}
+
 // Cycles through matches in window/tab order: from a matching active tab to the next match, otherwise to the first.
 async function activateNextMatchingTab(tabs: Browser.tabs.Tab[]): Promise<void> {
   const sorted = sortTabsByPosition(tabs)
@@ -746,8 +752,7 @@ const actionHandlers: Record<string, ActionHandler> = {
     const indices = highlighted.map((t) => t.index).sort((a, b) => a - b)
     const leftmost = indices[0]
     if (leftmost > 0 && chrome.tabs.highlight) {
-      const newIndices = [...new Set([leftmost - 1, ...indices])]
-      await chrome.tabs.highlight({ tabs: newIndices })
+      await chrome.tabs.highlight({ tabs: activeFirst(highlighted, [leftmost - 1, ...indices]) })
     }
     return true
   },
@@ -760,8 +765,7 @@ const actionHandlers: Record<string, ActionHandler> = {
     const indices = highlighted.map((t) => t.index).sort((a, b) => a - b)
     const rightmost = indices[indices.length - 1]
     if (rightmost < tabs.length - 1 && chrome.tabs.highlight) {
-      const newIndices = [...new Set([...indices, rightmost + 1])]
-      await chrome.tabs.highlight({ tabs: newIndices })
+      await chrome.tabs.highlight({ tabs: activeFirst(highlighted, [...indices, rightmost + 1]) })
     }
     return true
   },

@@ -2212,6 +2212,22 @@ describe('handleAction', () => {
       expect(chrome.tabs.highlight).toHaveBeenCalledWith({ tabs: [0, 2, 3] })
     })
 
+    it('selecttableft keeps the active tab focused by passing its index first (#1573)', async () => {
+      mockTabsQuery
+        .mockResolvedValueOnce([0, 1, 2].map((index) => ({ id: index + 1, index })))
+        .mockResolvedValueOnce([{ id: 2, index: 1, active: true }])
+      await handleAction('selecttableft')
+      expect(chrome.tabs.highlight).toHaveBeenCalledWith({ tabs: [1, 0] })
+    })
+
+    it('selecttabright keeps the active tab focused after the selection was extended left (#1573)', async () => {
+      mockTabsQuery
+        .mockResolvedValueOnce([0, 1, 2, 3, 4].map((index) => ({ id: index + 1, index })))
+        .mockResolvedValueOnce([{ id: 3, index: 2 }, { id: 4, index: 3, active: true }])
+      await handleAction('selecttabright')
+      expect(chrome.tabs.highlight).toHaveBeenCalledWith({ tabs: [3, 2, 4] })
+    })
+
     it.each(['selecttableft', 'selecttabright'])('%s returns true without highlighting when no tab is highlighted', async (action) => {
       mockTabsQuery
         .mockResolvedValueOnce([{ id: 1, index: 0 }, { id: 2, index: 1 }])
