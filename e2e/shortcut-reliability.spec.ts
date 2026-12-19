@@ -116,3 +116,25 @@ test('palette does not bypass saved site or group restrictions, including at dis
   await popup.locator('.search-bar input').fill('Move tab to new window')
   await expect(popup.locator('.result-row')).toHaveCount(0)
 })
+
+test('shortcuts fire before a slow page finishes loading (#1063)', async ({ context }) => {
+  await seed(context, [{ id: 'newtab', key: 'n', action: 'newtab' }])
+  let release!: () => void
+  const released = new Promise<void>(resolve => { release = resolve })
+  await context.route('https://shortkeys.test/**', async route => {
+    if (route.request().url().endsWith('/slow.js')) {
+      await released
+      return route.fulfill({ contentType: 'text/javascript', body: '' })
+    }
+    return route.fulfill({ contentType: 'text/html', body: '<h1>Loading</h1><script src="/slow.js"></script><p>Rest</p>' })
+  })
+  const page = await context.newPage()
+  await page.goto('https://shortkeys.test/', { waitUntil: 'commit' })
+  const before = context.pages().length
+  await expect.poll(async () => {
+    await page.keyboard.press('n')
+    return context.pages().length
+  }).toBeGreaterThan(before)
+  expect(await page.evaluate(() => document.readyState)).toBe('loading')
+  release()
+})
