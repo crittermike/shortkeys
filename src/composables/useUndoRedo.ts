@@ -47,7 +47,10 @@ function pushUndo(label: string): UndoEntry | null {
  */
 function rollbackUndo(entry: UndoEntry | null, removedIds: ReadonlySet<string> = new Set()) {
   if (!entry) return
-  if (entry.version === historyVersion) {
+  const isLatest = entry.version === historyVersion
+  // Advance so an older outstanding entry can't later restore history captured before this rollback
+  historyVersion++
+  if (isLatest) {
     undoStack.value = entry.prevUndo
     redoStack.value = entry.prevRedo
     lastActionLabel.value = entry.prevLabel
@@ -56,10 +59,13 @@ function rollbackUndo(entry: UndoEntry | null, removedIds: ReadonlySet<string> =
   const index = undoStack.value.lastIndexOf(entry.snapshot)
   if (index !== -1) undoStack.value.splice(index, 1)
   if (removedIds.size === 0) return
-  const strip = (stack: KeySetting[][]) =>
-    stack.map((snap) => snap.filter((k) => !k.id || !removedIds.has(k.id)))
-  undoStack.value = strip(undoStack.value)
-  redoStack.value = strip(redoStack.value)
+  // Strip in place so snapshots held by other outstanding entries stay identical and clean
+  const isRemoved = (k: KeySetting) => !!k.id && removedIds.has(k.id)
+  for (const snap of [...toRaw(undoStack.value), ...toRaw(redoStack.value)]) {
+    for (let i = snap.length - 1; i >= 0; i--) {
+      if (isRemoved(snap[i])) snap.splice(i, 1)
+    }
+  }
 }
 
 async function undo() {

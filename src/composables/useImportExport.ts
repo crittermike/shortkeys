@@ -39,9 +39,11 @@ export function useImportExport() {
     }
 
     const submitted = importJson.value
-    const { pushUndo, rollbackUndo } = useUndoRedo()
+    const { pushUndo, rollbackUndo, undoStack, redoStack } = useUndoRedo()
+    // Also reserve ids still in undo/redo history, so a failed import can't strip a deleted original from it
+    const reserved = keys.value.concat(...undoStack.value, ...redoStack.value)
     const undoEntry = pushUndo('Shortcuts imported')
-    const imported = assignUniqueIds(valid, keys.value)
+    const imported = assignUniqueIds(valid, reserved)
     keys.value = keys.value.concat(imported)
     ensureIds()
     const importedIds = new Set(imported.map((k) => k.id))

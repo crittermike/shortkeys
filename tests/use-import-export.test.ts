@@ -220,6 +220,46 @@ describe('useImportExport.importKeys', () => {
     expect(mocks.keys.value.map((k: KeySetting) => k.id)).toEqual(['a'])
   })
 
+  it('leaves no failed batch in history when overlapping imports fail in start order', async () => {
+    const undoRedo = await freshUndoRedo()
+    mocks.keys.value = [{ id: 'a', key: 'ctrl+a', action: 'closetab' }]
+    const saves: Array<() => void> = []
+    mocks.persistShortcuts.mockImplementation(
+      () => new Promise((resolve) => saves.push(() => resolve({ ok: false, warning: '' }))),
+    )
+    const { importKeys, importJson } = await load()
+    const runs = ['b', 'c', 'd'].map((k) => {
+      importJson.value = `{"id":"${k}","key":"ctrl+${k}","action":"newtab"}`
+      return importKeys()
+    })
+    for (let i = 0; i < saves.length; i++) {
+      saves[i]()
+      await runs[i]
+    }
+    expect(mocks.keys.value.map((k: KeySetting) => k.id)).toEqual(['a'])
+    const ids = [...undoRedo.undoStack.value, ...undoRedo.redoStack.value].flat().map((k) => k.id)
+    expect(ids.every((id) => id === 'a')).toBe(true)
+    await undoRedo.undo()
+    expect(mocks.keys.value.map((k: KeySetting) => k.id)).toEqual(['a'])
+  })
+
+  it('gives a re-imported shortcut a fresh id when a deleted original is still in undo history', async () => {
+    const undoRedo = await freshUndoRedo()
+    mocks.keys.value = [{ id: 'a', key: 'ctrl+a', action: 'closetab' }]
+    undoRedo.pushUndo('Shortcut deleted')
+    mocks.keys.value = []
+    mocks.persistShortcuts.mockImplementationOnce(async () => {
+      undoRedo.pushUndo('Group toggled')
+      return { ok: false, warning: '' }
+    })
+    const { importKeys, importJson } = await load()
+    importJson.value = '{"id":"a","key":"ctrl+a","action":"closetab"}'
+    await importKeys()
+    await undoRedo.undo()
+    await undoRedo.undo()
+    expect(mocks.keys.value).toEqual([{ id: 'a', key: 'ctrl+a', action: 'closetab' }])
+  })
+
   it('does not clear JSON pasted while the import was saving', async () => {
     const { importKeys, importJson } = await load()
     mocks.persistShortcuts.mockImplementationOnce(async () => {
