@@ -20,6 +20,14 @@ async function getBodyScrollHeight(): Promise<number> {
   return result?.[0]?.result ?? 0
 }
 
+export function screenshotFilename(url?: string): string {
+  try {
+    const { hostname } = new URL(url!)
+    if (hostname) return `${hostname}.png`
+  } catch {}
+  return 'screenshot.png'
+}
+
 async function downloadBase64File(filename: string, data: string): Promise<void> {
   const res = await fetch(data)
   const blob = await res.blob()
@@ -56,7 +64,7 @@ export default async function captureScreenshot(
       )
 
       const { data } = await sendCommand(tabId!, 'Page.captureScreenshot')
-      const filename = `${new URL(url!).hostname}.png`
+      const filename = screenshotFilename(url)
       const base64 = `data:image/png;base64,${data}`
       executeScript(downloadBase64File, [filename, base64])
     } finally {
