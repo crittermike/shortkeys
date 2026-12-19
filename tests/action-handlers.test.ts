@@ -1253,10 +1253,26 @@ describe('handleAction', () => {
       expect(mockShowPageToast).toHaveBeenCalledWith('✓ Bookmarked')
     })
 
+    it('uses the selected folder when creating a bookmark, including in a macro', async () => {
+      mockTabsQuery.mockResolvedValue([{ ...defaultTab, title: 'Example' }])
+
+      await handleAction('togglebookmark', { key: 'a', action: 'togglebookmark', bookmarkFolderId: 'folder-1' })
+      await handleAction('macro', { key: 'a', action: 'macro', macroSteps: [{ action: 'togglebookmark', bookmarkFolderId: 'folder-2' }] })
+
+      expect(mockBookmarksCreate).toHaveBeenNthCalledWith(1, { title: 'Example', url: 'https://example.com', parentId: 'folder-1' })
+      expect(mockBookmarksCreate).toHaveBeenNthCalledWith(2, { title: 'Example', url: 'https://example.com', parentId: 'folder-2' })
+    })
+
+    it('does not silently use the default if the selected folder is unavailable', async () => {
+      mockBookmarksCreate.mockRejectedValueOnce(new Error('Folder not found'))
+      await expect(handleAction('togglebookmark', { key: 'a', action: 'togglebookmark', bookmarkFolderId: 'deleted' })).rejects.toThrow('Folder not found')
+      expect(mockBookmarksCreate).toHaveBeenCalledTimes(1)
+    })
+
     it('togglebookmark removes the existing bookmark for the active tab', async () => {
       mockBookmarksSearch.mockResolvedValue([{ id: 'bm42', url: 'https://example.com' }])
 
-      expect(await handleAction('togglebookmark')).toBe(true)
+      expect(await handleAction('togglebookmark', { key: 'a', action: 'togglebookmark', bookmarkFolderId: 'folder-1' })).toBe(true)
 
       expect(mockBookmarksRemove).toHaveBeenCalledWith('bm42')
       expect(mockBookmarksCreate).not.toHaveBeenCalled()

@@ -15,6 +15,7 @@ const PARAMETER_FIELDS: Record<string, (keyof ActionParameters)[]> = {
   openapp: ['openappid'],
   trigger: ['trigger'],
   inserttext: ['inserttext'],
+  togglebookmark: ['bookmarkFolderId'],
   grouptab: ['groupname'],
   togglegrouptab: ['groupname'],
   namegroup: ['groupname'],
