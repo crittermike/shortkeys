@@ -1406,12 +1406,20 @@ const actionHandlers: Record<string, ActionHandler> = {
 
   // -- Apps --
   openapp: async (request) => {
-    if (!request.openappid) return true
     if (IS_FIREFOX || typeof browser.management?.launchApp !== 'function') {
       showPageToast('Open Chrome app is available in Chrome only')
       return true
     }
-    await browser.management.launchApp(request.openappid)
+    const appId = request.openappid?.trim()
+    if (!appId) {
+      showPageToast('Set a Chrome app ID for this shortcut')
+      return true
+    }
+    try {
+      await browser.management.launchApp(appId)
+    } catch {
+      showPageToast(`No installed Chrome app with ID "${appId}"`)
+    }
     return true
   },
 
