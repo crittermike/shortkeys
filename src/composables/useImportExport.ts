@@ -8,6 +8,12 @@ import { getActionLabel } from '../utils/actions-registry'
 import { assignUniqueIds, filterValidShortcuts } from '@/utils/import-shortcuts'
 import { FIREFOX_DATA_TYPES, hasFirefoxDataConsent } from '@/utils/firefox-consent'
 
+function importSummary(added: number, skipped: number): string {
+  const message = `Imported successfully! Added ${added} ${added === 1 ? 'shortcut' : 'shortcuts'}.`
+  if (skipped === 0) return message
+  return `${message} Skipped ${skipped} ${skipped === 1 ? 'entry' : 'entries'} without a key or action.`
+}
+
 export function useImportExport() {
   const { keys, ensureIds, saveShortcuts } = useShortcuts()
   const { showSnack } = useToast()
@@ -24,15 +30,22 @@ export function useImportExport() {
       return
     }
 
+    const entries: unknown[] = Array.isArray(parsed) ? parsed : [parsed]
+    // Filter out empty/invalid shortcuts (#472/#598)
+    const valid = filterValidShortcuts(entries)
+    if (valid.length === 0) {
+      showSnack('No shortcuts to import. Each shortcut needs a "key" or an "action".', 'danger')
+      return
+    }
+
     try {
       const { pushUndo } = useUndoRedo()
-      // Filter out empty/invalid shortcuts (#472/#598)
-      const valid = filterValidShortcuts(Array.isArray(parsed) ? parsed : [parsed])
       pushUndo('Shortcuts imported')
       keys.value = keys.value.concat(assignUniqueIds(valid, keys.value))
       ensureIds()
       const warning = await saveShortcuts()
-      showSnack(withSaveWarning('Imported successfully!', warning))
+      importJson.value = ''
+      showSnack(withSaveWarning(importSummary(valid.length, entries.length - valid.length), warning))
     } catch {
       showSnack('Failed to save shortcuts. Please try again.', 'danger')
     }
