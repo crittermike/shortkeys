@@ -365,6 +365,21 @@ test('the cheat sheet lists enabled shortcuts and closes with Escape or a backdr
   await expect(sheet).not.toBeAttached()
 })
 
+test('the cheat sheet shows shortcuts under their group headings', async ({ context, server }) => {
+  await seedChrome(context, [
+    CONTROL,
+    { id: 'sheet', key: 'alt+k', action: 'showcheatsheet' },
+    { id: 'down', key: 'j', action: 'scrolldown', label: 'Down', group: 'Reading' },
+  ])
+  const page = await openPage(context, server.url('/scroll'))
+  const sheet = page.locator('#__shortkeys-cheatsheet')
+
+  await page.keyboard.press('Alt+KeyK')
+  const headings = sheet.getByRole('heading', { level: 2 })
+  await expect(headings).toHaveText(['My Shortcuts', 'Reading'])
+  await expect(sheet).toContainText('Down')
+})
+
 test('same-tab link hints open the chosen link in place and Escape cancels them (#1374)', async ({ context, server }) => {
   await seedChrome(context, [CONTROL, { id: 'hints', key: 'f', action: 'linkhints' }])
   const page = await openPage(context, server.url('/a'))
