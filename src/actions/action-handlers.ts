@@ -407,6 +407,7 @@ const actionHandlers: Record<string, ActionHandler> = {
   // -- Downloads --
   cleardownloads: async () => {
     await browser.browsingData.remove({ since: 0 }, { downloads: true })
+    showPageToast('✓ Download history cleared')
     return true
   },
 
