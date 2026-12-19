@@ -7,6 +7,7 @@ vi.mock('@/utils/storage', () => ({
 
 import { useShortcuts } from '../src/composables/useShortcuts'
 import { useToast } from '../src/composables/useToast'
+import { useImportExport } from '../src/composables/useImportExport'
 import { saveKeys } from '../src/utils/storage'
 import type { KeySetting } from '../src/utils/url-matching'
 
@@ -265,6 +266,26 @@ describe('useShortcuts row helpers', () => {
       expect(snackType.value).toBe('danger')
       expect(snackMessage.value).toMatch(/^Failed to save shortcuts/)
       expect(dirty.value).toBe(true)
+      consoleError.mockRestore()
+      dismissSnack()
+    })
+
+    it('keeps the pasted JSON and the failure toast when an import cannot be saved', async () => {
+      mockSaveKeys.mockRejectedValueOnce(new Error('quota'))
+      const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {})
+      const { keys } = useShortcuts()
+      const { snackMessage, snackType, dismissSnack } = useToast()
+      const { importJson, importKeys } = useImportExport()
+      keys.value = []
+      const json = JSON.stringify([{ key: 'ctrl+b', action: 'newtab' }])
+      importJson.value = json
+
+      await importKeys()
+
+      expect(mockSaveKeys).toHaveBeenCalled()
+      expect(importJson.value).toBe(json)
+      expect(snackType.value).toBe('danger')
+      expect(snackMessage.value).toMatch(/^Failed to save shortcuts/)
       consoleError.mockRestore()
       dismissSnack()
     })

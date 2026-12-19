@@ -29,8 +29,8 @@ function addShortcut() {
   keys.value.push({ id: uuid(), enabled: true } as KeySetting)
 }
 
-/** Saves and toasts; resolves to the incomplete-shortcuts warning ('' if none) so follow-up toasts can keep it. */
-async function saveShortcuts(): Promise<string> {
+/** Saves and toasts; `ok` is false when storage rejected the save, `warning` is the incomplete-shortcuts warning ('' if none). */
+async function persistShortcuts(): Promise<{ ok: boolean; warning: string }> {
   const { showSnack } = useToast()
   ensureIds()
   // Strip empty shortcuts that have no key and no action
@@ -46,15 +46,20 @@ async function saveShortcuts(): Promise<string> {
     const saved = area === 'sync' ? 'Shortcuts saved & synced!' : 'Shortcuts saved (local only -- too large to sync)'
     const warning = incompleteShortcutsWarning(keys.value)
     showSnack(withSaveWarning(saved, warning))
-    return warning
+    return { ok: true, warning }
   } catch (e) {
     console.error('[Shortkeys] Failed to save shortcuts:', e)
     showSnack(
       'Failed to save shortcuts. Your browser may not support storage in this mode. Check the browser console for details.',
       'danger'
     )
-    return ''
+    return { ok: false, warning: '' }
   }
+}
+
+/** Saves and toasts; resolves to the incomplete-shortcuts warning ('' if none) so follow-up toasts can keep it. */
+async function saveShortcuts(): Promise<string> {
+  return (await persistShortcuts()).warning
 }
 
 async function deleteShortcut(index: number) {
@@ -128,6 +133,7 @@ export function useShortcuts() {
     ensureIds,
     addShortcut,
     saveShortcuts,
+    persistShortcuts,
     deleteShortcut,
     cloneShortcut,
     toggleDetails,

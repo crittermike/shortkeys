@@ -15,7 +15,7 @@ function importSummary(added: number, skipped: number): string {
 }
 
 export function useImportExport() {
-  const { keys, ensureIds, saveShortcuts } = useShortcuts()
+  const { keys, ensureIds, persistShortcuts } = useShortcuts()
   const { showSnack } = useToast()
 
   const importJson = ref('')
@@ -43,7 +43,9 @@ export function useImportExport() {
       pushUndo('Shortcuts imported')
       keys.value = keys.value.concat(assignUniqueIds(valid, keys.value))
       ensureIds()
-      const warning = await saveShortcuts()
+      const { ok, warning } = await persistShortcuts()
+      // persistShortcuts already showed the failure toast; keep the pasted JSON so the user can retry
+      if (!ok) return
       importJson.value = ''
       showSnack(withSaveWarning(importSummary(valid.length, entries.length - valid.length), warning))
     } catch {

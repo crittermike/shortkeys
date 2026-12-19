@@ -6,11 +6,11 @@ const mocks = vi.hoisted(() => ({
   keys: null as any,
   showSnack: null as any,
   hasConsent: null as any,
-  saveShortcuts: null as any,
+  persistShortcuts: null as any,
 }))
 
 vi.mock('../src/composables/useShortcuts', () => ({
-  useShortcuts: () => ({ keys: mocks.keys, ensureIds: vi.fn(), saveShortcuts: mocks.saveShortcuts }),
+  useShortcuts: () => ({ keys: mocks.keys, ensureIds: vi.fn(), persistShortcuts: mocks.persistShortcuts }),
 }))
 vi.mock('../src/composables/useToast', () => ({
   useToast: () => ({ showSnack: mocks.showSnack }),
@@ -46,7 +46,7 @@ beforeEach(() => {
   mocks.keys = ref<KeySetting[]>([])
   mocks.showSnack = vi.fn()
   mocks.hasConsent = vi.fn().mockResolvedValue(true)
-  mocks.saveShortcuts = vi.fn().mockResolvedValue(undefined)
+  mocks.persistShortcuts = vi.fn().mockResolvedValue({ ok: true, warning: '' })
   writeText.mockReset()
   open.mockReset()
   vi.stubGlobal('navigator', { clipboard: { writeText } })
@@ -58,17 +58,6 @@ afterEach(() => {
 })
 
 describe('useImportExport.importKeys', () => {
-  it('shows a danger snack and no success message when saving fails', async () => {
-    mocks.saveShortcuts.mockRejectedValue(new Error('quota exceeded'))
-    const { importKeys, importJson } = await load()
-    importJson.value = JSON.stringify([{ key: 'ctrl+b', action: 'newtab' }])
-    await importKeys()
-    expect(mocks.saveShortcuts).toHaveBeenCalledTimes(1)
-    expect(mocks.showSnack).toHaveBeenCalledWith('Failed to save shortcuts. Please try again.', 'danger')
-    expect(mocks.showSnack).not.toHaveBeenCalledWith(expect.stringContaining('Imported successfully!'))
-    expect(importJson.value).not.toBe('')
-  })
-
   it('imports a single shortcut object as one shortcut', async () => {
     mocks.keys.value = [{ id: 'a', key: 'ctrl+a', action: 'closetab' }]
     const { importKeys, importJson } = await load()
@@ -104,14 +93,14 @@ describe('useImportExport.importKeys', () => {
     const { importKeys, importJson } = await load()
     importJson.value = json
     await importKeys()
-    expect(mocks.saveShortcuts).not.toHaveBeenCalled()
+    expect(mocks.persistShortcuts).not.toHaveBeenCalled()
     expect(mocks.keys.value).toHaveLength(1)
     expect(importJson.value).toBe(json)
     expect(mocks.showSnack).toHaveBeenCalledWith('No shortcuts to import. Each shortcut needs a "key" or an "action".', 'danger')
   })
 
   it('keeps the incomplete-shortcuts warning from saving in the import toast', async () => {
-    mocks.saveShortcuts.mockResolvedValue("1 shortcut is missing a key or action and won't run.")
+    mocks.persistShortcuts.mockResolvedValue({ ok: true, warning: "1 shortcut is missing a key or action and won't run." })
     const { importKeys, importJson } = await load()
     importJson.value = '{"key":"ctrl+b"}'
     await importKeys()
