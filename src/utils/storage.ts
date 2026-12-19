@@ -218,20 +218,6 @@ async function saveKeysUnlocked(keys: unknown[]): Promise<'sync' | 'local'> {
 }
 
 /**
- * Removes shortcuts by id from the latest stored list in one locked read-modify-write, so a
- * save made elsewhere since this page loaded is kept. Resolves to the list storage now holds.
- */
-export function removeStoredKeys(ids: ReadonlySet<string>): Promise<unknown[]> {
-  return withStorageLock(async () => {
-    const raw = await loadKeysUnlocked()
-    const stored: unknown[] = raw ? JSON.parse(raw) : []
-    const kept = stored.filter((k: any) => !(k && typeof k.id === 'string' && ids.has(k.id)))
-    if (kept.length !== stored.length) await saveKeysUnlocked(kept)
-    return kept
-  })
-}
-
-/**
  * Newest revision wins, including empty arrays and deletions. A pending local
  * revision retries sync without creating another revision. Remote winners refresh
  * the offline backup. Hash validation rejects partially delivered sync chunks.

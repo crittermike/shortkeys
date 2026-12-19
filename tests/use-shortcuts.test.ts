@@ -1,16 +1,14 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
-import { nextTick } from 'vue'
 
 vi.mock('@/utils/storage', () => ({
   saveKeys: vi.fn().mockResolvedValue('sync'),
   loadKeys: vi.fn().mockResolvedValue(null),
-  removeStoredKeys: vi.fn().mockResolvedValue([]),
 }))
 
 import { useShortcuts } from '../src/composables/useShortcuts'
 import { useToast } from '../src/composables/useToast'
 import { useImportExport } from '../src/composables/useImportExport'
-import { saveKeys, removeStoredKeys } from '../src/utils/storage'
+import { saveKeys } from '../src/utils/storage'
 import type { KeySetting } from '../src/utils/url-matching'
 
 const mockSaveKeys = vi.mocked(saveKeys)
@@ -272,16 +270,46 @@ describe('useShortcuts row helpers', () => {
       dismissSnack()
     })
 
-    it('records what storage holds after removing shortcuts, so a reverted edit still counts as unsaved', async () => {
-      const { keys, dirty, removeSavedShortcuts } = useShortcuts()
-      keys.value = [{ id: 'a', key: 'a', action: 'newtab', label: 'old' }]
-      vi.mocked(removeStoredKeys).mockResolvedValueOnce([{ id: 'a', key: 'a', action: 'newtab', label: 'new' }])
-      await removeSavedShortcuts(new Set(['b']))
-      expect(removeStoredKeys).toHaveBeenCalledWith(new Set(['b']))
+    it('leaves keys and blank drafts untouched when a staged save fails', async () => {
+      mockSaveKeys.mockRejectedValueOnce(new Error('quota'))
+      const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {})
+      const { keys, persistShortcuts } = useShortcuts()
+      const { dismissSnack } = useToast()
+      keys.value = [{ id: 'a', key: 'a', action: 'newtab' }, { id: 'd', label: 'draft' } as KeySetting]
+      const onSaved = vi.fn()
+
+      const result = await persistShortcuts([{ id: 'b', key: 'b', action: 'closetab' } as KeySetting], onSaved)
+
+      expect(result.ok).toBe(false)
+      expect(onSaved).not.toHaveBeenCalled()
+      expect(keys.value.map((k) => k.id)).toEqual(['a', 'd'])
+      expect(keys.value[1]).toMatchObject({ id: 'd', label: 'draft' })
+      consoleError.mockRestore()
+      dismissSnack()
+    })
+
+    it('adds staged rows after a successful save, calling onSaved first and keeping edits made meanwhile', async () => {
+      const { keys, dirty, persistShortcuts } = useShortcuts()
+      const { dismissSnack } = useToast()
+      keys.value = [{ id: 'a', key: 'a', action: 'newtab' }, { id: 'd', label: 'draft' } as KeySetting]
+      let idsWhenSaved: string[] = []
+      mockSaveKeys.mockImplementationOnce(async () => {
+        keys.value = keys.value.concat({ id: 'c', key: 'c', action: 'newtab' } as KeySetting)
+        return 'sync'
+      })
+
+      const result = await persistShortcuts([{ id: 'b', key: 'b', action: 'closetab' } as KeySetting], () => {
+        idsWhenSaved = keys.value.map((k) => k.id!)
+      })
+
+      expect(result.ok).toBe(true)
+      expect(mockSaveKeys.mock.calls.at(-1)![0].map((k: KeySetting) => k.id)).toEqual(['a', 'b'])
+      expect(idsWhenSaved).toEqual(['a', 'd', 'c'])
+      expect(keys.value.map((k) => k.id)).toEqual(['a', 'c', 'b'])
+      expect(keys.value[2]).toMatchObject({ enabled: true, sites: '' })
+      // The row added while saving was not saved
       expect(dirty.value).toBe(true)
-      keys.value = [{ id: 'a', key: 'a', action: 'newtab', label: 'new' }]
-      await nextTick()
-      expect(dirty.value).toBe(false)
+      dismissSnack()
     })
 
     it('keeps the pasted JSON and the failure toast when an import cannot be saved', async () => {

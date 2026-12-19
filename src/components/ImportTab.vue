@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { useImportExport } from '@/composables/useImportExport'
 
-const { importJson, importKeys } = useImportExport()
+const { importJson, importing, importKeys } = useImportExport()
 </script>
 
 <template>
@@ -24,7 +24,7 @@ const { importJson, importKeys } = useImportExport()
 ]'></textarea>
         <div class="action-bar json-action-bar">
           <span class="json-hint"><i class="mdi mdi-code-json"></i> Valid JSON required</span>
-          <button class="btn btn-primary" @click="importKeys">
+          <button class="btn btn-primary" :disabled="importing" @click="importKeys">
             <i class="mdi mdi-import"></i> Import JSON
           </button>
         </div>

@@ -14,21 +14,25 @@ function importSummary(added: number, skipped: number): string {
   return `${message} Skipped ${skipped} ${skipped === 1 ? 'entry' : 'entries'} without a key or action.`
 }
 
-// Imports run one at a time, so a failed import's rollback finishes before the next one picks ids
-let importQueue: Promise<void> = Promise.resolve()
+// Shared across Import tab instances, like the shortcuts themselves
+const importing = ref(false)
 
 export function useImportExport() {
-  const { keys, ensureIds, persistShortcuts, removeSavedShortcuts } = useShortcuts()
+  const { keys, persistShortcuts } = useShortcuts()
   const { showSnack } = useToast()
 
   const importJson = ref('')
   const shareLink = ref('')
 
-  function importKeys(): Promise<void> {
-    const submitted = importJson.value
-    const run = importQueue.then(() => importSubmitted(submitted))
-    importQueue = run.catch(() => {})
-    return run
+  async function importKeys() {
+    // One import at a time, so a double click can't save the same batch twice
+    if (importing.value) return
+    importing.value = true
+    try {
+      await importSubmitted(importJson.value)
+    } finally {
+      importing.value = false
+    }
   }
 
   async function importSubmitted(submitted: string) {
@@ -48,49 +52,20 @@ export function useImportExport() {
       return
     }
 
-    const { pushUndo, rollbackUndo, undoStack, redoStack } = useUndoRedo()
-    // Also reserve ids still in undo/redo history, so a failed import can't strip a deleted original from it
-    const reserved = keys.value.concat(...undoStack.value, ...redoStack.value)
-    const undoEntry = pushUndo('Shortcuts imported')
-    const imported = assignUniqueIds(valid, reserved)
-    keys.value = keys.value.concat(imported)
-    ensureIds()
-    const importedIds = new Set(imported.map((k) => k.id))
+    const { pushUndo } = useUndoRedo()
     let result: { ok: boolean; warning: string }
-    // persistShortcuts only throws while preparing the list, before anything reaches storage
-    let wroteToStorage = true
     try {
-      result = await persistShortcuts()
+      // keys and undo history only change once storage accepts the batch, so a failure leaves nothing to undo
+      result = await persistShortcuts(assignUniqueIds(valid, keys.value), () => pushUndo('Shortcuts imported'))
     } catch {
-      result = { ok: false, warning: '' }
-      wroteToStorage = false
       showSnack('Failed to save shortcuts. Please try again.', 'danger')
-    }
-    if (!result.ok) {
-      // Roll back only the imported batch so a retry doesn't append it twice; keep the pasted JSON
-      keys.value = keys.value.filter((k) => !importedIds.has(k.id))
-      rollbackUndo(undoEntry, importedIds)
-      // A save started while this one was pending may have stored the batch; take it back out
-      if (wroteToStorage && !(await removeFromStorage(importedIds))) {
-        showSnack('Import failed, and some of its shortcuts may still be saved. Reload this page and check your shortcuts.', 'danger')
-      }
       return
     }
+    // On failure persistShortcuts already showed why; keep the pasted JSON so the user can retry
+    if (!result.ok) return
     // Don't wipe a newer paste made while the save was pending
     if (importJson.value === submitted) importJson.value = ''
     showSnack(withSaveWarning(importSummary(valid.length, entries.length - valid.length), result.warning))
-  }
-
-  async function removeFromStorage(ids: ReadonlySet<string>): Promise<boolean> {
-    for (let attempt = 0; attempt < 2; attempt++) {
-      try {
-        await removeSavedShortcuts(ids)
-        return true
-      } catch (e) {
-        console.error('[Shortkeys] Failed to remove a failed import from storage:', e)
-      }
-    }
-    return false
   }
 
   async function copyToClipboard(text: string): Promise<boolean> {
@@ -191,5 +166,5 @@ export function useImportExport() {
     showSnack('GitHub issue opened — fill in the details and submit!')
   }
 
-  return { importJson, shareLink, importKeys, copyExport, generateShareLink, shareGroup, publishToCommunity }
+  return { importJson, shareLink, importing, importKeys, copyExport, generateShareLink, shareGroup, publishToCommunity }
 }

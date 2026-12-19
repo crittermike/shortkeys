@@ -2,7 +2,7 @@ import { ref, watch } from 'vue'
 import { v4 as uuid } from 'uuid'
 import type { KeySetting } from '@/utils/url-matching'
 import { incompleteShortcutsWarning, withSaveWarning } from '@/utils/save-warning'
-import { saveKeys, loadKeys, removeStoredKeys } from '@/utils/storage'
+import { saveKeys, loadKeys } from '@/utils/storage'
 import { useToast } from './useToast'
 import { useUndoRedo } from './useUndoRedo'
 import { needsActionSettings } from '@/utils/action-parameters'
@@ -18,8 +18,8 @@ const ACTIONS_NEEDING_EXPANSION = [
   'buttonnexttab', 'openapp', 'trigger', 'openurl', 'inserttext', 'macro',
 ]
 
-function ensureIds() {
-  keys.value.forEach((key) => {
+function ensureIds(list: KeySetting[] = keys.value) {
+  list.forEach((key) => {
     if (!key.id) key.id = uuid()
     if (key.enabled === undefined) key.enabled = true
   })
@@ -29,22 +29,38 @@ function addShortcut() {
   keys.value.push({ id: uuid(), enabled: true } as KeySetting)
 }
 
-/** Saves and toasts; `ok` is false when storage rejected the save, `warning` is the incomplete-shortcuts warning ('' if none). */
-async function persistShortcuts(): Promise<{ ok: boolean; warning: string }> {
+/**
+ * Saves and toasts; `ok` is false when storage rejected the save, `warning` is the incomplete-shortcuts
+ * warning ('' if none). `staged` rows are saved after `keys` but only added to `keys` once storage
+ * accepts them, right after `onSaved` runs, so a failed save leaves `keys` and blank drafts untouched.
+ */
+async function persistShortcuts(
+  staged: KeySetting[] = [],
+  onSaved?: () => void,
+): Promise<{ ok: boolean; warning: string }> {
   const { showSnack } = useToast()
   ensureIds()
+  ensureIds(staged)
   // Strip empty shortcuts that have no key and no action
-  keys.value = keys.value.filter((k) => k.key || k.action)
-  keys.value.forEach((key) => {
+  const blank = new Set(keys.value.filter((k) => !(k.key || k.action)))
+  if (staged.length === 0) keys.value = keys.value.filter((k) => !blank.has(k))
+  const toSave = staged.length === 0 ? keys.value : keys.value.filter((k) => !blank.has(k)).concat(staged)
+  toSave.forEach((key) => {
     key.sites = key.sites || ''
     key.sitesArray = key.sites.split('\n')
   })
+  const snapshot = JSON.stringify(toSave)
   try {
-    const area = await saveKeys(keys.value)
-    savedSnapshot = JSON.stringify(keys.value)
-    dirty.value = false
+    const area = await saveKeys(toSave)
+    if (staged.length > 0) {
+      onSaved?.()
+      keys.value = keys.value.filter((k) => !blank.has(k)).concat(staged)
+    }
+    savedSnapshot = snapshot
+    // Edits made while the save was pending are still unsaved
+    dirty.value = JSON.stringify(keys.value) !== savedSnapshot
     const saved = area === 'sync' ? 'Shortcuts saved & synced!' : 'Shortcuts saved (local only -- too large to sync)'
-    const warning = incompleteShortcutsWarning(keys.value)
+    const warning = incompleteShortcutsWarning(toSave)
     showSnack(withSaveWarning(saved, warning))
     return { ok: true, warning }
   } catch (e) {
@@ -60,16 +76,6 @@ async function persistShortcuts(): Promise<{ ok: boolean; warning: string }> {
 /** Saves and toasts; resolves to the incomplete-shortcuts warning ('' if none) so follow-up toasts can keep it. */
 async function saveShortcuts(): Promise<string> {
   return (await persistShortcuts()).warning
-}
-
-/**
- * Removes shortcuts from storage without a toast, keeping any newer save made elsewhere, and
- * records what storage now holds so `dirty` reflects it. Rejects if storage can't be updated.
- */
-async function removeSavedShortcuts(ids: ReadonlySet<string>): Promise<void> {
-  const stored = await removeStoredKeys(ids)
-  savedSnapshot = JSON.stringify(stored)
-  dirty.value = JSON.stringify(keys.value) !== savedSnapshot
 }
 
 async function deleteShortcut(index: number) {
@@ -144,7 +150,6 @@ export function useShortcuts() {
     addShortcut,
     saveShortcuts,
     persistShortcuts,
-    removeSavedShortcuts,
     deleteShortcut,
     cloneShortcut,
     toggleDetails,
