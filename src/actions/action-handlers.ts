@@ -1071,9 +1071,12 @@ const actionHandlers: Record<string, ActionHandler> = {
   },
 
   // -- History --
-  back: async () => { await executeScript(() => window.history.back()); return true },
-  forward: async () => { await executeScript(() => window.history.forward()); return true },
-  reload: async () => { await executeScript(() => window.location.reload()); return true },
+  // The tabs API needs no host access, so these also work on chrome://, Web Store, PDF and
+  // other pages where scripts can't be injected. goBack/goForward reject at the end of history,
+  // where window.history.back() was a silent no-op; keep that.
+  back: async () => { await browser.tabs.goBack().catch(() => {}); return true },
+  forward: async () => { await browser.tabs.goForward().catch(() => {}); return true },
+  reload: async () => { await browser.tabs.reload(); return true },
 
   hardreload: async () => {
     await browser.tabs.reload({ bypassCache: true } as any)
