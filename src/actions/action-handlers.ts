@@ -536,6 +536,10 @@ const actionHandlers: Record<string, ActionHandler> = {
 
   onlytab: async () => {
     const tabs = await browser.tabs.query({ currentWindow: true, pinned: false, active: false })
+    if (tabs.length === 0) {
+      showPageToast('No other tabs to close')
+      return true
+    }
     await browser.tabs.remove(tabs.map((t) => t.id!))
     return true
   },
@@ -544,6 +548,10 @@ const actionHandlers: Record<string, ActionHandler> = {
     const [activeTab] = await browser.tabs.query({ currentWindow: true, active: true })
     const tabs = await browser.tabs.query({ currentWindow: true, pinned: false, active: false })
     const ids = tabs.filter((t) => t.index < activeTab.index).map((t) => t.id!)
+    if (ids.length === 0) {
+      showPageToast('No tabs to the left to close')
+      return true
+    }
     await browser.tabs.remove(ids)
     return true
   },
@@ -552,6 +560,10 @@ const actionHandlers: Record<string, ActionHandler> = {
     const [activeTab] = await browser.tabs.query({ currentWindow: true, active: true })
     const tabs = await browser.tabs.query({ currentWindow: true, pinned: false, active: false })
     const ids = tabs.filter((t) => t.index > activeTab.index).map((t) => t.id!)
+    if (ids.length === 0) {
+      showPageToast('No tabs to the right to close')
+      return true
+    }
     await browser.tabs.remove(ids)
     return true
   },

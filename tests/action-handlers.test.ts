@@ -331,6 +331,38 @@ describe('handleAction', () => {
       expect(mockTabsRemove).toHaveBeenCalledTimes(1)
     })
 
+    it('onlytab shows a toast instead of closing when there are no other unpinned tabs', async () => {
+      useWindowTabs([
+        { id: 10, index: 0, pinned: true, active: false },
+        { id: 11, index: 1, pinned: false, active: true },
+      ])
+      await handleAction('onlytab')
+      expect(mockTabsRemove).not.toHaveBeenCalled()
+      expect(mockShowPageToast).toHaveBeenCalledWith('No other tabs to close')
+    })
+
+    it('closelefttabs shows a toast instead of closing when nothing is to the left', async () => {
+      useWindowTabs([
+        { id: 10, index: 0, pinned: true, active: false },
+        { id: 11, index: 1, pinned: false, active: true },
+        { id: 12, index: 2, pinned: false, active: false },
+      ])
+      await handleAction('closelefttabs')
+      expect(mockTabsRemove).not.toHaveBeenCalled()
+      expect(mockShowPageToast).toHaveBeenCalledWith('No tabs to the left to close')
+    })
+
+    it('closerighttabs shows a toast instead of closing when nothing is to the right', async () => {
+      useWindowTabs([
+        { id: 11, index: 0, pinned: false, active: false },
+        { id: 12, index: 1, pinned: false, active: true },
+        { id: 15, index: 2, pinned: true, active: false },
+      ])
+      await handleAction('closerighttabs')
+      expect(mockTabsRemove).not.toHaveBeenCalled()
+      expect(mockShowPageToast).toHaveBeenCalledWith('No tabs to the right to close')
+    })
+
     it('closeduplicatetabs keeps the first tab per URL and skips tabs without a URL', async () => {
       useWindowTabs([
         { id: 1, index: 0, pinned: false, active: true, url: 'https://a.test' },
