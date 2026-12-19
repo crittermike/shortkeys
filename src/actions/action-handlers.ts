@@ -1416,7 +1416,7 @@ const actionHandlers: Record<string, ActionHandler> = {
   },
 
   // -- Misc --
-  togglebookmark: async () => {
+  togglebookmark: async (request) => {
     const [tab] = await browser.tabs.query({ currentWindow: true, active: true })
     if (!tab.url?.trim()) {
       showPageToast('This tab has no URL to bookmark')
@@ -1427,7 +1427,11 @@ const actionHandlers: Record<string, ActionHandler> = {
       for (const bookmark of existing) await browser.bookmarks.remove(bookmark.id)
       showPageToast(existing.length > 1 ? `✓ ${existing.length} bookmarks removed` : '✓ Bookmark removed')
     } else {
-      await browser.bookmarks.create({ title: tab.title, url: tab.url })
+      await browser.bookmarks.create({
+        title: tab.title,
+        url: tab.url,
+        ...(request.bookmarkFolderId ? { parentId: request.bookmarkFolderId } : {}),
+      })
       showPageToast('✓ Bookmarked')
     }
     return true

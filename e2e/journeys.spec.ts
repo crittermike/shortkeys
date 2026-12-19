@@ -174,6 +174,35 @@ test('Open bookmark runs a bookmarklet in the page and still opens regular bookm
   await expect(page).toHaveURL(server.url('/b'))
 })
 
+test('bookmark shortcut saves to its selected folder and unbookmarks the page', async ({ context, extensionId, server }) => {
+  const worker = await serviceWorker(context)
+  const folderId = await worker.evaluate(async () => {
+    const root = (await chrome.bookmarks.getTree())[0].children![0]
+    return (await chrome.bookmarks.create({ parentId: root.id, title: 'Research' })).id
+  })
+  const options = await openOptions(context, extensionId)
+  const card = await addShortcut(options, { key: 'b', action: 'Bookmark/unbookmark page' })
+  const details = await openDetails(card)
+  const folder = details.getByLabel('Bookmark folder')
+  await expect(folder).toHaveValue('')
+  await expect(folder.locator('option', { hasText: 'Research' })).toHaveCount(1)
+  await folder.selectOption(folderId)
+  await save(options)
+  await options.reload()
+  await openDetails(options.locator('.shortcut-card').last())
+  await expect(options.getByLabel('Bookmark folder')).toHaveValue(folderId)
+
+  const page = await openPage(context, server.url('/a'))
+  await page.keyboard.press('b')
+  await expect.poll(() => worker.evaluate(async url =>
+    (await chrome.bookmarks.search({ url })).map(bookmark => bookmark.parentId), server.url('/a')),
+  ).toEqual([folderId])
+  await page.keyboard.press('b')
+  await expect.poll(() => worker.evaluate(async url =>
+    (await chrome.bookmarks.search({ url })).length, server.url('/a')),
+  ).toBe(0)
+})
+
 test('a macro runs each of its steps', async ({ context, server }) => {
   await seedChrome(context, [
     CONTROL,
