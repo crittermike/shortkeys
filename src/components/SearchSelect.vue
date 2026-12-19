@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { ref, computed, watch, nextTick } from 'vue'
-import { initialHighlightIndex } from '@/utils/search-select'
+import { initialHighlightIndex, matchesSearch } from '@/utils/search-select'
 
 interface Option {
   value: string
@@ -45,10 +45,7 @@ const selectedLabel = computed(() => {
 
 const filtered = computed(() => {
   if (!query.value) return allOptions.value
-  const q = query.value.toLowerCase()
-  return allOptions.value.filter(
-    (o) => o.label.toLowerCase().includes(q) || o.group.toLowerCase().includes(q) || (o.sublabel && o.sublabel.toLowerCase().includes(q)),
-  )
+  return allOptions.value.filter((o) => matchesSearch(o, query.value))
 })
 const groupedFiltered = computed(() => {
   const groups: Record<string, typeof filtered.value> = {}
