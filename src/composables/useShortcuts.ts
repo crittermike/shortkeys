@@ -6,6 +6,7 @@ import { saveKeys, loadKeys } from '@/utils/storage'
 import { useToast } from './useToast'
 import { useUndoRedo } from './useUndoRedo'
 import { needsActionSettings } from '@/utils/action-parameters'
+import { enqueueWrite } from '@/utils/write-queue'
 
 const keys = ref<KeySetting[]>([])
 const expandedRow = ref<number | null>(null)
@@ -29,48 +30,56 @@ function addShortcut() {
   keys.value.push({ id: uuid(), enabled: true } as KeySetting)
 }
 
-/**
- * Saves and toasts; `ok` is false when storage rejected the save, `warning` is the incomplete-shortcuts
- * warning ('' if none). `staged` rows are saved after `keys` but only added to `keys` once storage
- * accepts them, right after `onSaved` runs, so a failed save leaves `keys` and blank drafts untouched.
- */
-async function persistShortcuts(
-  staged: KeySetting[] = [],
-  onSaved?: () => void,
-): Promise<{ ok: boolean; warning: string }> {
-  const { showSnack } = useToast()
-  ensureIds()
-  ensureIds(staged)
-  // Strip empty shortcuts that have no key and no action
-  const blank = new Set(keys.value.filter((k) => !(k.key || k.action)))
-  if (staged.length === 0) keys.value = keys.value.filter((k) => !blank.has(k))
-  const toSave = staged.length === 0 ? keys.value : keys.value.filter((k) => !blank.has(k)).concat(staged)
-  toSave.forEach((key) => {
+function normalizeSites(list: KeySetting[]) {
+  list.forEach((key) => {
     key.sites = key.sites || ''
     key.sitesArray = key.sites.split('\n')
   })
-  const snapshot = JSON.stringify(toSave)
-  try {
-    const area = await saveKeys(toSave)
-    if (staged.length > 0) {
+}
+
+/**
+ * Saves and toasts; `ok` is false when storage rejected the save, `warning` is the incomplete-shortcuts
+ * warning ('' if none). Writes run one at a time and read `keys` when they start. `stage` builds rows
+ * to save after `keys`; they're only added to `keys` once storage accepts them, right after `onSaved`
+ * runs, so a failed save leaves `keys` untouched.
+ */
+function persistShortcuts(
+  stage?: (current: KeySetting[]) => KeySetting[],
+  onSaved?: () => void,
+): Promise<{ ok: boolean; warning: string }> {
+  return enqueueWrite(async () => {
+    const { showSnack } = useToast()
+    ensureIds()
+    const staged = stage ? stage(keys.value) : []
+    ensureIds(staged)
+    // Empty shortcuts (no key and no action) aren't saved
+    const blank = new Set(keys.value.filter((k) => !(k.key || k.action)))
+    // Save a detached copy, so edits made while storage is pending stay unsaved
+    const toSave: KeySetting[] = JSON.parse(JSON.stringify(keys.value.filter((k) => !blank.has(k)).concat(staged)))
+    normalizeSites(toSave)
+    const snapshot = JSON.stringify(toSave)
+    try {
+      const area = await saveKeys(toSave)
       onSaved?.()
-      keys.value = keys.value.filter((k) => !blank.has(k)).concat(staged)
+      // Drop rows that were empty when saving started, unless they got a key or action meanwhile
+      keys.value = keys.value.filter((k) => !blank.has(k) || k.key || k.action).concat(staged)
+      normalizeSites(keys.value)
+      savedSnapshot = snapshot
+      // Edits made while the save was pending are still unsaved
+      dirty.value = JSON.stringify(keys.value) !== savedSnapshot
+      const saved = area === 'sync' ? 'Shortcuts saved & synced!' : 'Shortcuts saved (local only -- too large to sync)'
+      const warning = incompleteShortcutsWarning(toSave)
+      showSnack(withSaveWarning(saved, warning))
+      return { ok: true, warning }
+    } catch (e) {
+      console.error('[Shortkeys] Failed to save shortcuts:', e)
+      showSnack(
+        'Failed to save shortcuts. Your browser may not support storage in this mode. Check the browser console for details.',
+        'danger'
+      )
+      return { ok: false, warning: '' }
     }
-    savedSnapshot = snapshot
-    // Edits made while the save was pending are still unsaved
-    dirty.value = JSON.stringify(keys.value) !== savedSnapshot
-    const saved = area === 'sync' ? 'Shortcuts saved & synced!' : 'Shortcuts saved (local only -- too large to sync)'
-    const warning = incompleteShortcutsWarning(toSave)
-    showSnack(withSaveWarning(saved, warning))
-    return { ok: true, warning }
-  } catch (e) {
-    console.error('[Shortkeys] Failed to save shortcuts:', e)
-    showSnack(
-      'Failed to save shortcuts. Your browser may not support storage in this mode. Check the browser console for details.',
-      'danger'
-    )
-    return { ok: false, warning: '' }
-  }
+  })
 }
 
 /** Saves and toasts; resolves to the incomplete-shortcuts warning ('' if none) so follow-up toasts can keep it. */

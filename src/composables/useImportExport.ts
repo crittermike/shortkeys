@@ -56,7 +56,8 @@ export function useImportExport() {
     let result: { ok: boolean; warning: string }
     try {
       // keys and undo history only change once storage accepts the batch, so a failure leaves nothing to undo
-      result = await persistShortcuts(assignUniqueIds(valid, keys.value), () => pushUndo('Shortcuts imported'))
+      // IDs are picked when the save runs, so they can't collide with rows restored by an earlier Undo
+      result = await persistShortcuts((current) => assignUniqueIds(valid, current), () => pushUndo('Shortcuts imported'))
     } catch {
       showSnack('Failed to save shortcuts. Please try again.', 'danger')
       return

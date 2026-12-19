@@ -8,6 +8,7 @@ vi.mock('@/utils/storage', () => ({
 import { useShortcuts } from '../src/composables/useShortcuts'
 import { useToast } from '../src/composables/useToast'
 import { useImportExport } from '../src/composables/useImportExport'
+import { useUndoRedo } from '../src/composables/useUndoRedo'
 import { saveKeys } from '../src/utils/storage'
 import type { KeySetting } from '../src/utils/url-matching'
 
@@ -278,7 +279,7 @@ describe('useShortcuts row helpers', () => {
       keys.value = [{ id: 'a', key: 'a', action: 'newtab' }, { id: 'd', label: 'draft' } as KeySetting]
       const onSaved = vi.fn()
 
-      const result = await persistShortcuts([{ id: 'b', key: 'b', action: 'closetab' } as KeySetting], onSaved)
+      const result = await persistShortcuts(() => [{ id: 'b', key: 'b', action: 'closetab' } as KeySetting], onSaved)
 
       expect(result.ok).toBe(false)
       expect(onSaved).not.toHaveBeenCalled()
@@ -298,7 +299,7 @@ describe('useShortcuts row helpers', () => {
         return 'sync'
       })
 
-      const result = await persistShortcuts([{ id: 'b', key: 'b', action: 'closetab' } as KeySetting], () => {
+      const result = await persistShortcuts(() => [{ id: 'b', key: 'b', action: 'closetab' } as KeySetting], () => {
         idsWhenSaved = keys.value.map((k) => k.id!)
       })
 
@@ -309,6 +310,85 @@ describe('useShortcuts row helpers', () => {
       expect(keys.value[2]).toMatchObject({ enabled: true, sites: '' })
       // The row added while saving was not saved
       expect(dirty.value).toBe(true)
+      dismissSnack()
+    })
+
+    it('keeps a blank draft that got a key while saving, and saves a detached copy', async () => {
+      const { keys, dirty, persistShortcuts } = useShortcuts()
+      const { dismissSnack } = useToast()
+      const draft = { id: 'd' } as KeySetting
+      keys.value = [{ id: 'a', key: 'a', action: 'newtab' }, draft]
+      mockSaveKeys.mockImplementationOnce(async (saved: KeySetting[]) => {
+        draft.key = 'ctrl+d'
+        keys.value[0].action = 'closetab'
+        expect(saved[0].action).toBe('newtab')
+        return 'sync'
+      })
+
+      await persistShortcuts()
+
+      expect(keys.value.map((k) => k.id)).toEqual(['a', 'd'])
+      expect(dirty.value).toBe(true)
+      dismissSnack()
+    })
+
+    it('does not normalize live rows when the save fails', async () => {
+      mockSaveKeys.mockRejectedValueOnce(new Error('quota'))
+      const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {})
+      const { keys, persistShortcuts } = useShortcuts()
+      const { dismissSnack } = useToast()
+      keys.value = [{ id: 'a', key: 'a', action: 'newtab' }]
+
+      await persistShortcuts()
+
+      expect(keys.value[0]).not.toHaveProperty('sitesArray')
+      consoleError.mockRestore()
+      dismissSnack()
+    })
+
+    it('runs a delete queued during a pending import after it commits, so the import is kept', async () => {
+      const { keys, persistShortcuts, deleteShortcut } = useShortcuts()
+      const { dismissSnack } = useToast()
+      keys.value = [{ id: 'a', key: 'a', action: 'newtab' }, { id: 'x', key: 'x', action: 'newtab' }]
+      const calls = mockSaveKeys.mock.calls.length
+      let finish!: (area: string) => void
+      mockSaveKeys.mockImplementationOnce(() => new Promise((resolve) => { finish = resolve }))
+
+      const importing = persistShortcuts(() => [{ id: 'b', key: 'b', action: 'closetab' } as KeySetting])
+      await vi.waitFor(() => expect(mockSaveKeys.mock.calls.length).toBe(calls + 1))
+      const deleting = deleteShortcut(1)
+      finish('sync')
+      await Promise.all([importing, deleting])
+
+      expect(mockSaveKeys.mock.calls.at(-1)![0].map((k: KeySetting) => k.id)).toEqual(['a', 'b'])
+      expect(keys.value.map((k) => k.id)).toEqual(['a', 'b'])
+      dismissSnack()
+    })
+
+    it('runs Undo pressed during a pending import after it commits, so ids never collide', async () => {
+      const { keys, persistShortcuts } = useShortcuts()
+      const { init, undoStack, redoStack, pushUndo, undo } = useUndoRedo()
+      const { dismissSnack } = useToast()
+      init(keys)
+      // x was deleted earlier and can be restored by Undo
+      undoStack.value = [[{ id: 'a', key: 'a', action: 'newtab' }, { id: 'x', key: 'x', action: 'newtab' }]]
+      redoStack.value = []
+      keys.value = [{ id: 'a', key: 'a', action: 'newtab' }]
+      const calls = mockSaveKeys.mock.calls.length
+      let finish!: (area: string) => void
+      mockSaveKeys.mockImplementationOnce(() => new Promise((resolve) => { finish = resolve }))
+
+      const importing = persistShortcuts(
+        () => [{ id: 'x', key: 'b', action: 'closetab' } as KeySetting],
+        () => pushUndo('Shortcuts imported'),
+      )
+      await vi.waitFor(() => expect(mockSaveKeys.mock.calls.length).toBe(calls + 1))
+      const undoing = undo()
+      finish('sync')
+      await Promise.all([importing, undoing])
+
+      // Undo undid the import instead of restoring the deleted x alongside the imported x
+      expect(keys.value.map((k) => k.id)).toEqual(['a'])
       dismissSnack()
     })
 

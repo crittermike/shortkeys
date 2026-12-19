@@ -51,7 +51,8 @@ beforeEach(() => {
   mocks.showSnack = vi.fn()
   mocks.hasConsent = vi.fn().mockResolvedValue(true)
   // Like the real one: staged rows join keys only once the save succeeds
-  mocks.persistShortcuts = vi.fn(async (staged: KeySetting[] = [], onSaved?: () => void) => {
+  mocks.persistShortcuts = vi.fn(async (stage?: (current: KeySetting[]) => KeySetting[], onSaved?: () => void) => {
+    const staged = stage ? stage(mocks.keys.value) : []
     onSaved?.()
     mocks.keys.value = mocks.keys.value.concat(staged)
     return { ok: true, warning: '' }

@@ -1,6 +1,7 @@
 import { ref, computed } from 'vue'
 import type { KeySetting } from '@/utils/url-matching'
 import { saveKeys } from '@/utils/storage'
+import { enqueueWrite } from '@/utils/write-queue'
 
 const undoStack = ref<KeySetting[][]>([])
 const redoStack = ref<KeySetting[][]>([])
@@ -24,18 +25,23 @@ function pushUndo(label: string) {
   lastActionLabel.value = label
 }
 
-async function undo() {
-  if (!keysRef || undoStack.value.length === 0) return
-  redoStack.value.push(JSON.parse(JSON.stringify(keysRef.value)))
-  keysRef.value = undoStack.value.pop()!
-  await saveKeys(keysRef.value)
+// Queued behind pending saves, so history can't change (or be overwritten) mid-save
+function undo() {
+  return enqueueWrite(async () => {
+    if (!keysRef || undoStack.value.length === 0) return
+    redoStack.value.push(JSON.parse(JSON.stringify(keysRef.value)))
+    keysRef.value = undoStack.value.pop()!
+    await saveKeys(keysRef.value)
+  })
 }
 
-async function redo() {
-  if (!keysRef || redoStack.value.length === 0) return
-  undoStack.value.push(JSON.parse(JSON.stringify(keysRef.value)))
-  keysRef.value = redoStack.value.pop()!
-  await saveKeys(keysRef.value)
+function redo() {
+  return enqueueWrite(async () => {
+    if (!keysRef || redoStack.value.length === 0) return
+    undoStack.value.push(JSON.parse(JSON.stringify(keysRef.value)))
+    keysRef.value = redoStack.value.pop()!
+    await saveKeys(keysRef.value)
+  })
 }
 
 const canUndo = computed(() => undoStack.value.length > 0)
