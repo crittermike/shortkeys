@@ -31,7 +31,7 @@
     "@playwright/test": "^1.66.0",
     "@types/chrome": "^0.3.10",
     "@types/mousetrap": "^1.6.15",
-    "@types/node": "^22.20.7",
+    "@types/node": "^22.20.8",
     "@types/selenium-webdriver": "^4.35.7",
     "@vitest/coverage-v8": "^5.1.2",
     "@wxt-dev/module-vue": "^1.0.3",
