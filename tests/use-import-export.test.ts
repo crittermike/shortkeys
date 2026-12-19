@@ -7,12 +7,13 @@ const mocks = vi.hoisted(() => ({
   showSnack: null as any,
   hasConsent: null as any,
   persistShortcuts: null as any,
+  saveKeys: vi.fn(),
 }))
 
 vi.mock('../src/composables/useShortcuts', () => ({
   useShortcuts: () => ({ keys: mocks.keys, ensureIds: vi.fn(), persistShortcuts: mocks.persistShortcuts }),
 }))
-vi.mock('@/utils/storage', () => ({ saveKeys: vi.fn().mockResolvedValue('sync') }))
+vi.mock('@/utils/storage', () => ({ saveKeys: mocks.saveKeys }))
 vi.mock('../src/composables/useToast', () => ({
   useToast: () => ({ showSnack: mocks.showSnack }),
 }))
@@ -48,6 +49,7 @@ beforeEach(() => {
   mocks.showSnack = vi.fn()
   mocks.hasConsent = vi.fn().mockResolvedValue(true)
   mocks.persistShortcuts = vi.fn().mockResolvedValue({ ok: true, warning: '' })
+  mocks.saveKeys.mockReset().mockResolvedValue('sync')
   writeText.mockReset()
   open.mockReset()
   vi.stubGlobal('navigator', { clipboard: { writeText } })
@@ -140,6 +142,31 @@ describe('useImportExport.importKeys', () => {
     expect(mocks.keys.value[1]).toMatchObject({ key: 'ctrl+b', action: 'newtab' })
     expect(mocks.showSnack).toHaveBeenCalledWith('Imported successfully! Added 1 shortcut.')
     expect(importJson.value).toBe('')
+  })
+
+  it('re-saves after a failed import so an overlapping save cannot persist its batch', async () => {
+    mocks.keys.value = [{ id: 'a', key: 'ctrl+a', action: 'closetab' }]
+    let failFirst!: () => void
+    // Storage serializes each array when its queued save runs, so these hold references
+    const savedArrays: KeySetting[][] = []
+    mocks.saveKeys.mockImplementation(async (arr: KeySetting[]) => { savedArrays.push(arr); return 'sync' })
+    mocks.persistShortcuts
+      .mockImplementationOnce(() => new Promise((resolve) => { failFirst = () => resolve({ ok: false, warning: '' }) }))
+      .mockImplementationOnce(async () => {
+        await mocks.saveKeys(mocks.keys.value)
+        return { ok: true, warning: '' }
+      })
+    const { importKeys, importJson } = await load()
+    importJson.value = '{"key":"ctrl+b","action":"newtab"}'
+    const first = importKeys()
+    importJson.value = '{"key":"ctrl+c","action":"newtab"}'
+    await importKeys()
+    failFirst()
+    await first
+
+    const lastSaved = JSON.parse(JSON.stringify(savedArrays[savedArrays.length - 1]))
+    expect(lastSaved.map((k: KeySetting) => k.key)).toEqual(['ctrl+a', 'ctrl+c'])
+    expect(mocks.keys.value.map((k: KeySetting) => k.key)).toEqual(['ctrl+a', 'ctrl+c'])
   })
 
   it('keeps edits made while a failed import was saving and drops its undo entry', async () => {

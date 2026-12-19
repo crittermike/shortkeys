@@ -1,5 +1,6 @@
 import { ref } from 'vue'
 import { useShortcuts } from './useShortcuts'
+import { saveKeys } from '@/utils/storage'
 import { withSaveWarning } from '@/utils/save-warning'
 import { useToast } from './useToast'
 import { useUndoRedo } from './useUndoRedo'
@@ -58,6 +59,13 @@ export function useImportExport() {
       // Roll back only the imported batch so a retry doesn't append it twice; keep the pasted JSON
       keys.value = keys.value.filter((k) => !importedIds.has(k.id))
       rollbackUndo(undoEntry, importedIds)
+      // A save started while this one was pending may hold an array that still has the batch.
+      // Saves run in order, so re-saving the rolled-back list now makes it the last write.
+      try {
+        await saveKeys(keys.value)
+      } catch (e) {
+        console.error('[Shortkeys] Failed to save shortcuts after rolling back an import:', e)
+      }
       return
     }
     // Don't wipe a newer paste made while the save was pending
