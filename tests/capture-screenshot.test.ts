@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 vi.mock('../src/utils/execute-script', () => ({ executeScript: vi.fn(), showPageToast: vi.fn() }))
 
-import captureScreenshot from '../src/actions/capture-screenshot'
+import captureScreenshot, { screenshotFilename } from '../src/actions/capture-screenshot'
 import { executeScript, showPageToast } from '../src/utils/execute-script'
 
 const mockedExecuteScript = vi.mocked(executeScript)
@@ -81,6 +81,42 @@ describe('captureScreenshot', () => {
     Object.defineProperty(document.body, 'scrollHeight', { configurable: true, value: 4321 })
     expect(measure()).toBe(4321)
     delete (document.body as any).scrollHeight
+  })
+
+  it('measures document.documentElement when the page has no body', async () => {
+    await run({ fullsize: true })
+    const measure = mockedExecuteScript.mock.calls[0][0] as () => number
+    const body = document.body
+    document.documentElement.removeChild(body)
+    Object.defineProperty(document.documentElement, 'scrollHeight', { configurable: true, value: 987 })
+    try {
+      expect(document.body).toBeNull()
+      expect(measure()).toBe(987)
+    } finally {
+      delete (document.documentElement as any).scrollHeight
+      document.documentElement.appendChild(body)
+    }
+  })
+
+  it.each([
+    ['file:///tmp/a.html'],
+    ['about:blank'],
+    ['data:text/html,<p>hi</p>'],
+    ['not a url'],
+    [''],
+    [undefined],
+  ])('downloads screenshot.png when %j has no hostname', async (url) => {
+    vi.mocked(browser.tabs.query).mockResolvedValueOnce([{ ...TAB, url }] as any)
+    await run()
+    expect(mockedExecuteScript).toHaveBeenCalledWith(expect.any(Function), [
+      'screenshot.png',
+      'data:image/png;base64,AAAA',
+    ])
+  })
+
+  it('names the file after the hostname when there is one', () => {
+    expect(screenshotFilename('https://example.com/x')).toBe('example.com.png')
+    expect(screenshotFilename('http://localhost:3000/')).toBe('localhost.png')
   })
 
   it.each([[undefined], [[]], [[{}]]])('falls back to 0 when the scroll-height script returns %j', async (result) => {
