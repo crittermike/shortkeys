@@ -28,7 +28,7 @@ describe('executeScript', () => {
     const fn = (a: number) => a
     await expect(executeScript(fn, [3])).resolves.toEqual([{ result: 'ok' }])
     expect(query).toHaveBeenCalledWith({ currentWindow: true, active: true })
-    expect(scriptingExecute).toHaveBeenCalledWith({ target: { tabId: 7 }, func: fn, args: [3] })
+    expect(scriptingExecute).toHaveBeenCalledWith({ target: { tabId: 7 }, func: fn, args: [3], injectImmediately: true })
   })
 })
 
@@ -66,5 +66,18 @@ describe('showPageToast', () => {
 
     vi.advanceTimersByTime(200)
     expect(document.getElementById('__shortkeys-toast')).toBeNull()
+  })
+
+  it('injected toast attaches to the root element before the body exists', async () => {
+    scriptingExecute.mockImplementation(async ({ func, args }) => [{ result: func(...args) }])
+    const body = document.body
+    body.remove()
+    try {
+      await showPageToast('Early')
+      expect(document.documentElement.querySelector('#__shortkeys-toast')?.textContent).toBe('Early')
+    } finally {
+      document.getElementById('__shortkeys-toast')?.remove()
+      document.documentElement.appendChild(body)
+    }
   })
 })

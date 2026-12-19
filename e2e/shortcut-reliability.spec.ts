@@ -128,6 +128,7 @@ test('shortcuts fire before a slow page finishes loading (#1063)', async ({ cont
   await extensions.close()
   await seed(context, [
     { id: 'newtab', key: 'n', action: 'newtab' },
+    { id: 'down', key: 'd', action: 'scrolldown' },
     { id: 'js', key: 'j', action: 'javascript', code: "document.documentElement.dataset.shortkeys = 'ran'" },
   ])
   await expect.poll(() => context.serviceWorkers()[0].evaluate(async () =>
@@ -139,10 +140,14 @@ test('shortcuts fire before a slow page finishes loading (#1063)', async ({ cont
       await released
       return route.fulfill({ contentType: 'text/javascript', body: '' })
     }
-    return route.fulfill({ contentType: 'text/html', body: '<h1>Loading</h1><script src="/slow.js"></script><p>Rest</p>' })
+    return route.fulfill({ contentType: 'text/html', body: '<h1>Loading</h1><div style="height:5000px"></div><script src="/slow.js"></script><p>Rest</p>' })
   })
   const page = await context.newPage()
   await page.goto('https://shortkeys.test/', { waitUntil: 'commit' })
+  await expect.poll(async () => {
+    await page.keyboard.press('d')
+    return page.evaluate(() => window.scrollY)
+  }).toBeGreaterThan(0)
   const before = context.pages().length
   await expect.poll(async () => {
     await page.keyboard.press('n')

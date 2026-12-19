@@ -8,6 +8,8 @@ export async function executeScript<T>(callback: (...args: any[]) => T, args?: a
     target: { tabId: tab.id },
     func: callback,
     args,
+    // The content script binds keys at document_start, so run actions without waiting for the page to finish loading (#1063).
+    injectImmediately: true,
   })
 }
 
@@ -28,7 +30,9 @@ export async function showPageToast(message: string): Promise<void> {
         opacity: '0', transform: 'translateY(8px)', transition: 'all 0.2s ease',
         pointerEvents: 'none',
       })
-      document.body.appendChild(el)
+      // A page still parsing its <head> has no body yet.
+      const parent = document.body ?? document.documentElement
+      parent.appendChild(el)
       requestAnimationFrame(() => {
         el.style.opacity = '1'
         el.style.transform = 'translateY(0)'

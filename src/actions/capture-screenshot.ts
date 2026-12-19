@@ -16,7 +16,7 @@ async function sendCommand(tabId: number, method: string, params?: any, waitMs =
 }
 
 async function getBodyScrollHeight(): Promise<number> {
-  const result = await executeScript(() => document.body.scrollHeight)
+  const result = await executeScript(() => (document.body ?? document.documentElement).scrollHeight)
   return result?.[0]?.result ?? 0
 }
 
