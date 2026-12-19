@@ -975,8 +975,10 @@ const actionHandlers: Record<string, ActionHandler> = {
       } else {
         await showPageToast(`No tab URL matches "${matchurl}"`)
       }
-    } else {
+    } else if (normalizeConfiguredUrl(request.openurl)) {
       await createNewTab()
+    } else {
+      await showPageToast('Set a URL to match or open for this shortcut')
     }
     return true
   },
