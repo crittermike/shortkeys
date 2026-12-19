@@ -1696,6 +1696,17 @@ describe('handleAction', () => {
       await handleAction('gototab', { openurl: 'https://direct.com' } as any)
       expect(mockTabsCreate).toHaveBeenCalledWith({ url: 'https://direct.com' })
     })
+
+    it.each([
+      ['neither field set', {}],
+      ['blank matchurl and openurl', { matchurl: '  ', openurl: ' ' }],
+    ])('shows a toast and opens nothing with %s', async (_label, request) => {
+      await expect(handleAction('gototab', request as any)).resolves.toBe(true)
+      expect(mockTabsQuery).not.toHaveBeenCalled()
+      expect(mockTabsCreate).not.toHaveBeenCalled()
+      expect(mockShowPageToast).toHaveBeenCalledTimes(1)
+      expect(mockShowPageToast).toHaveBeenCalledWith('Set a URL to match or open for this shortcut')
+    })
   })
 
   describe('configured URLs without a scheme (#1507)', () => {
