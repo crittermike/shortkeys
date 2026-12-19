@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 vi.mock('../src/utils/execute-script', () => ({
-  executeScript: vi.fn().mockResolvedValue([]), showPageToast: vi.fn(),
+  executeScript: vi.fn().mockResolvedValue([]), showPageToast: vi.fn(), RUN_IMMEDIATELY: { immediate: true },
 }))
 
 afterEach(() => {

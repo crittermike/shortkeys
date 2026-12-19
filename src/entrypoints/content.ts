@@ -11,7 +11,8 @@ import { shortcutHandlerId } from '@/utils/user-script-handler-id'
 
 export default defineContentScript({
   matches: ['<all_urls>', 'file:///*'],
-  runAt: 'document_end',
+  // Bind before the page finishes loading so shortcuts work on slow pages (#1063).
+  runAt: 'document_start',
   allFrames: false,
 
   main() {
@@ -210,7 +211,8 @@ export default defineContentScript({
       })
       panel.appendChild(grid)
       overlay.appendChild(panel)
-      document.body.appendChild(overlay)
+      const parent = document.body ?? document.documentElement
+      parent.appendChild(overlay)
 
       // Close on Escape
       const closeOnEsc = (e: KeyboardEvent) => {
@@ -323,7 +325,8 @@ export default defineContentScript({
       field.appendChild(input)
       field.appendChild(error)
       overlay.appendChild(field)
-      document.body.appendChild(overlay)
+      const parent = document.body ?? document.documentElement
+      parent.appendChild(overlay)
 
       // Select all text and focus
       requestAnimationFrame(() => { input.focus(); input.select() })

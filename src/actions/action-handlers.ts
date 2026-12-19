@@ -1,4 +1,4 @@
-import { executeScript, showPageToast } from '../utils/execute-script'
+import { executeScript, RUN_IMMEDIATELY, showPageToast } from '../utils/execute-script'
 import { JS_SNIPPETS } from '../utils/js-snippets'
 import { runVideoCommand, type VideoCommand } from '../utils/video-command'
 import { IS_FIREFOX, getActionDataTypes, hasFirefoxDataConsent } from '../utils/firefox-consent'
@@ -1216,7 +1216,7 @@ const actionHandlers: Record<string, ActionHandler> = {
       const el = document.activeElement
       const t = el && el !== document.body && el.clientHeight > 0 && el.scrollHeight > el.clientHeight ? el : window
       t.scrollTo({ top: 0, behavior: s as ScrollBehavior })
-    }, [s])
+    }, [s], RUN_IMMEDIATELY)
     return true
   },
   bottom: async (r) => {
@@ -1228,7 +1228,7 @@ const actionHandlers: Record<string, ActionHandler> = {
       } else {
         window.scrollTo({ top: (document.scrollingElement ?? document.documentElement).scrollHeight, behavior: s as ScrollBehavior })
       }
-    }, [s])
+    }, [s], RUN_IMMEDIATELY)
     return true
   },
   scrollup: async (r) => {
@@ -1237,7 +1237,7 @@ const actionHandlers: Record<string, ActionHandler> = {
       const el = document.activeElement
       const t = el && el !== document.body && el.clientHeight > 0 && el.scrollHeight > el.clientHeight ? el : window
       t.scrollBy({ left: 0, top: -50, behavior: s as ScrollBehavior })
-    }, [s])
+    }, [s], RUN_IMMEDIATELY)
     return true
   },
   scrollupmore: async (r) => {
@@ -1246,7 +1246,7 @@ const actionHandlers: Record<string, ActionHandler> = {
       const el = document.activeElement
       const t = el && el !== document.body && el.clientHeight > 0 && el.scrollHeight > el.clientHeight ? el : window
       t.scrollBy({ left: 0, top: -500, behavior: s as ScrollBehavior })
-    }, [s])
+    }, [s], RUN_IMMEDIATELY)
     return true
   },
   pageup: async (r) => {
@@ -1255,7 +1255,7 @@ const actionHandlers: Record<string, ActionHandler> = {
       const el = document.activeElement
       const t = el && el !== document.body && el.clientHeight > 0 && el.scrollHeight > el.clientHeight ? el : window
       t.scrollBy({ left: 0, top: -window.innerHeight, behavior: s as ScrollBehavior })
-    }, [s])
+    }, [s], RUN_IMMEDIATELY)
     return true
   },
   scrolldown: async (r) => {
@@ -1264,7 +1264,7 @@ const actionHandlers: Record<string, ActionHandler> = {
       const el = document.activeElement
       const t = el && el !== document.body && el.clientHeight > 0 && el.scrollHeight > el.clientHeight ? el : window
       t.scrollBy({ left: 0, top: 50, behavior: s as ScrollBehavior })
-    }, [s])
+    }, [s], RUN_IMMEDIATELY)
     return true
   },
   scrolldownmore: async (r) => {
@@ -1273,7 +1273,7 @@ const actionHandlers: Record<string, ActionHandler> = {
       const el = document.activeElement
       const t = el && el !== document.body && el.clientHeight > 0 && el.scrollHeight > el.clientHeight ? el : window
       t.scrollBy({ left: 0, top: 500, behavior: s as ScrollBehavior })
-    }, [s])
+    }, [s], RUN_IMMEDIATELY)
     return true
   },
   pagedown: async (r) => {
@@ -1282,7 +1282,7 @@ const actionHandlers: Record<string, ActionHandler> = {
       const el = document.activeElement
       const t = el && el !== document.body && el.clientHeight > 0 && el.scrollHeight > el.clientHeight ? el : window
       t.scrollBy({ left: 0, top: window.innerHeight, behavior: s as ScrollBehavior })
-    }, [s])
+    }, [s], RUN_IMMEDIATELY)
     return true
   },
   scrollleft: async (r) => {
@@ -1291,7 +1291,7 @@ const actionHandlers: Record<string, ActionHandler> = {
       const el = document.activeElement
       const t = el && el !== document.body && el.clientWidth > 0 && el.scrollWidth > el.clientWidth ? el : window
       t.scrollBy({ left: -50, top: 0, behavior: s as ScrollBehavior })
-    }, [s])
+    }, [s], RUN_IMMEDIATELY)
     return true
   },
   scrollleftmore: async (r) => {
@@ -1300,7 +1300,7 @@ const actionHandlers: Record<string, ActionHandler> = {
       const el = document.activeElement
       const t = el && el !== document.body && el.clientWidth > 0 && el.scrollWidth > el.clientWidth ? el : window
       t.scrollBy({ left: -500, top: 0, behavior: s as ScrollBehavior })
-    }, [s])
+    }, [s], RUN_IMMEDIATELY)
     return true
   },
   scrollright: async (r) => {
@@ -1309,7 +1309,7 @@ const actionHandlers: Record<string, ActionHandler> = {
       const el = document.activeElement
       const t = el && el !== document.body && el.clientWidth > 0 && el.scrollWidth > el.clientWidth ? el : window
       t.scrollBy({ left: 50, top: 0, behavior: s as ScrollBehavior })
-    }, [s])
+    }, [s], RUN_IMMEDIATELY)
     return true
   },
   scrollrightmore: async (r) => {
@@ -1318,7 +1318,7 @@ const actionHandlers: Record<string, ActionHandler> = {
       const el = document.activeElement
       const t = el && el !== document.body && el.clientWidth > 0 && el.scrollWidth > el.clientWidth ? el : window
       t.scrollBy({ left: 500, top: 0, behavior: s as ScrollBehavior })
-    }, [s])
+    }, [s], RUN_IMMEDIATELY)
     return true
   },
 

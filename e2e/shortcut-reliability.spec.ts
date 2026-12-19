@@ -116,3 +116,47 @@ test('palette does not bypass saved site or group restrictions, including at dis
   await popup.locator('.search-bar input').fill('Move tab to new window')
   await expect(popup.locator('.result-row')).toHaveCount(0)
 })
+
+test('shortcuts fire before a slow page finishes loading (#1063)', async ({ context, extensionId }) => {
+  const extensions = await context.newPage()
+  await extensions.goto('chrome://extensions')
+  await extensions.evaluate(
+    // @ts-expect-error developerPrivate is only exposed to chrome://extensions
+    (id) => chrome.developerPrivate.updateExtensionConfiguration({ extensionId: id, userScriptsAccess: true }),
+    extensionId,
+  )
+  await extensions.close()
+  await seed(context, [
+    { id: 'newtab', key: 'n', action: 'newtab' },
+    { id: 'down', key: 'd', action: 'scrolldown' },
+    { id: 'js', key: 'j', action: 'javascript', code: "document.documentElement.dataset.shortkeys = 'ran'" },
+  ])
+  await expect.poll(() => context.serviceWorkers()[0].evaluate(async () =>
+    (await chrome.userScripts.getScripts()).length)).toBe(1)
+  let release!: () => void
+  const released = new Promise<void>(resolve => { release = resolve })
+  await context.route('https://shortkeys.test/**', async route => {
+    if (route.request().url().endsWith('/slow.js')) {
+      await released
+      return route.fulfill({ contentType: 'text/javascript', body: '' })
+    }
+    return route.fulfill({ contentType: 'text/html', body: '<h1>Loading</h1><div style="height:5000px"></div><script src="/slow.js"></script><p>Rest</p>' })
+  })
+  const page = await context.newPage()
+  await page.goto('https://shortkeys.test/', { waitUntil: 'commit' })
+  await expect.poll(async () => {
+    await page.keyboard.press('d')
+    return page.evaluate(() => window.scrollY)
+  }).toBeGreaterThan(0)
+  const before = context.pages().length
+  await expect.poll(async () => {
+    await page.keyboard.press('n')
+    return context.pages().length
+  }).toBeGreaterThan(before)
+  await expect.poll(async () => {
+    await page.keyboard.press('j')
+    return page.evaluate(() => document.documentElement.dataset.shortkeys)
+  }).toBe('ran')
+  expect(await page.evaluate(() => document.readyState)).toBe('loading')
+  release()
+})
