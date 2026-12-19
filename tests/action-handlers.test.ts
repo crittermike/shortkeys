@@ -1855,9 +1855,21 @@ describe('handleAction', () => {
       expect(mockManagementLaunchApp).toHaveBeenCalledWith('app123')
     })
 
-    it('does nothing without app ID', async () => {
-      await handleAction('openapp', {} as any)
+    it.each([undefined, '', '   '])('asks for an app ID when it is %j', async (openappid) => {
+      await expect(handleAction('openapp', { openappid } as any)).resolves.toBe(true)
       expect(mockManagementLaunchApp).not.toHaveBeenCalled()
+      expect(mockShowPageToast).toHaveBeenCalledWith('Set a Chrome app ID for this shortcut')
+    })
+
+    it('trims the app ID before launching', async () => {
+      await handleAction('openapp', { openappid: '  app123 ' } as any)
+      expect(mockManagementLaunchApp).toHaveBeenCalledWith('app123')
+    })
+
+    it('shows a friendly message when launchApp rejects', async () => {
+      mockManagementLaunchApp.mockRejectedValueOnce(new Error('Failed to find extension with id nope'))
+      await expect(handleAction('openapp', { openappid: 'nope' } as any)).resolves.toBe(true)
+      expect(mockShowPageToast).toHaveBeenCalledWith('No installed Chrome app with ID "nope"')
     })
 
     it('shows a Chrome-only message when launchApp is unavailable', async () => {
