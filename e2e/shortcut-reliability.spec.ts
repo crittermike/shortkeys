@@ -117,8 +117,21 @@ test('palette does not bypass saved site or group restrictions, including at dis
   await expect(popup.locator('.result-row')).toHaveCount(0)
 })
 
-test('shortcuts fire before a slow page finishes loading (#1063)', async ({ context }) => {
-  await seed(context, [{ id: 'newtab', key: 'n', action: 'newtab' }])
+test('shortcuts fire before a slow page finishes loading (#1063)', async ({ context, extensionId }) => {
+  const extensions = await context.newPage()
+  await extensions.goto('chrome://extensions')
+  await extensions.evaluate(
+    // @ts-expect-error developerPrivate is only exposed to chrome://extensions
+    (id) => chrome.developerPrivate.updateExtensionConfiguration({ extensionId: id, userScriptsAccess: true }),
+    extensionId,
+  )
+  await extensions.close()
+  await seed(context, [
+    { id: 'newtab', key: 'n', action: 'newtab' },
+    { id: 'js', key: 'j', action: 'javascript', code: "document.documentElement.dataset.shortkeys = 'ran'" },
+  ])
+  await expect.poll(() => context.serviceWorkers()[0].evaluate(async () =>
+    (await chrome.userScripts.getScripts()).length)).toBe(1)
   let release!: () => void
   const released = new Promise<void>(resolve => { release = resolve })
   await context.route('https://shortkeys.test/**', async route => {
@@ -135,6 +148,10 @@ test('shortcuts fire before a slow page finishes loading (#1063)', async ({ cont
     await page.keyboard.press('n')
     return context.pages().length
   }).toBeGreaterThan(before)
+  await expect.poll(async () => {
+    await page.keyboard.press('j')
+    return page.evaluate(() => document.documentElement.dataset.shortkeys)
+  }).toBe('ran')
   expect(await page.evaluate(() => document.readyState)).toBe('loading')
   release()
 })

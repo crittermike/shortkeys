@@ -114,6 +114,9 @@ export async function syncUserScript(
         id: USER_SCRIPT_ID,
         matches: ['*://*/*', 'file:///*'] as string[],
         world: 'MAIN' as const,
+        // Match the content script, which binds keys at document_start, so a shortcut pressed while
+        // the page is still loading finds its listener.
+        runAt: 'document_start' as const,
         js,
       },
     ]

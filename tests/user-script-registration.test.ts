@@ -51,6 +51,15 @@ describe('syncUserScript', () => {
     expect(api.register).not.toHaveBeenCalled()
   })
 
+  it('installs listeners at document_start, like the content script', async () => {
+    const created = mockApi([])
+    await syncUserScript(created, [jsKey])
+    expect(created.register.mock.calls[0][0][0].runAt).toBe('document_start')
+    const existing = mockApi([{ id: USER_SCRIPT_ID }])
+    await syncUserScript(existing, [jsKey])
+    expect(existing.update.mock.calls[0][0][0].runAt).toBe('document_start')
+  })
+
   it('registers macro JavaScript steps under [shortcutId, stepIndex]', async () => {
     const api = mockApi([])
     await syncUserScript(api, [{
