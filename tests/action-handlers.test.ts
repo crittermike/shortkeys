@@ -36,6 +36,7 @@ const mockIsAllowedIncognitoAccess = vi.fn()
 vi.mock('../src/utils/execute-script', () => ({
   executeScript: vi.fn().mockResolvedValue([{ result: null }]),
   showPageToast: vi.fn().mockResolvedValue(undefined),
+  RUN_IMMEDIATELY: { immediate: true },
 }))
 
 const firefoxState = vi.hoisted(() => ({ firefox: false }))
@@ -1097,9 +1098,17 @@ describe('handleAction', () => {
         'scrollleft', 'scrollleftmore', 'scrollright', 'scrollrightmore',
       ]
       for (const action of scrollActions) {
+        vi.mocked(executeScript).mockClear()
         const result = await handleAction(action, {} as any)
         expect(result).toBe(true)
+        expect(vi.mocked(executeScript).mock.calls[0][2]).toEqual({ immediate: true })
       }
+    })
+
+    it('waits for the page to load before running Page Scripts that need its content', async () => {
+      vi.mocked(executeScript).mockClear()
+      await handleAction('script-scroll-progress')
+      expect(vi.mocked(executeScript).mock.calls[0][2]).toBeUndefined()
     })
   })
 

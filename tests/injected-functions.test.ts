@@ -6,6 +6,7 @@ import type { KeySetting } from '../src/utils/url-matching'
 vi.mock('../src/utils/execute-script', () => ({
   executeScript: vi.fn().mockResolvedValue([{ result: null }]),
   showPageToast: vi.fn().mockResolvedValue(undefined),
+  RUN_IMMEDIATELY: { immediate: true },
 }))
 
 /**

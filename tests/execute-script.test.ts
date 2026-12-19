@@ -28,7 +28,13 @@ describe('executeScript', () => {
     const fn = (a: number) => a
     await expect(executeScript(fn, [3])).resolves.toEqual([{ result: 'ok' }])
     expect(query).toHaveBeenCalledWith({ currentWindow: true, active: true })
-    expect(scriptingExecute).toHaveBeenCalledWith({ target: { tabId: 7 }, func: fn, args: [3], injectImmediately: true })
+    expect(scriptingExecute).toHaveBeenCalledWith({ target: { tabId: 7 }, func: fn, args: [3] })
+  })
+
+  it('runs immediately on a loading page only when asked', async () => {
+    const fn = () => 1
+    await executeScript(fn, [], { immediate: true })
+    expect(scriptingExecute).toHaveBeenCalledWith({ target: { tabId: 7 }, func: fn, args: [], injectImmediately: true })
   })
 })
 

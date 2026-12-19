@@ -1,5 +1,19 @@
+export interface ExecuteScriptOptions {
+  /**
+   * Run without waiting for the page to finish loading (#1063). Only for scripts that don't
+   * need <body> or the page's content, such as scrolling: the page may still be parsing.
+   */
+  immediate?: boolean
+}
+
+export const RUN_IMMEDIATELY: ExecuteScriptOptions = { immediate: true }
+
 /** Execute a script in the active tab. */
-export async function executeScript<T>(callback: (...args: any[]) => T, args?: any[]): Promise<any> {
+export async function executeScript<T>(
+  callback: (...args: any[]) => T,
+  args?: any[],
+  options: ExecuteScriptOptions = {},
+): Promise<any> {
   const [tab] = await browser.tabs.query({ currentWindow: true, active: true })
   if (!tab?.id) {
     throw new Error('No active tab found')
@@ -8,8 +22,7 @@ export async function executeScript<T>(callback: (...args: any[]) => T, args?: a
     target: { tabId: tab.id },
     func: callback,
     args,
-    // The content script binds keys at document_start, so run actions without waiting for the page to finish loading (#1063).
-    injectImmediately: true,
+    ...(options.immediate ? { injectImmediately: true } : {}),
   })
 }
 
@@ -42,7 +55,7 @@ export async function showPageToast(message: string): Promise<void> {
         el.style.transform = 'translateY(8px)'
         setTimeout(() => el.remove(), 200)
       }, 1800)
-    }, [message])
+    }, [message], RUN_IMMEDIATELY)
   } catch {
     // Page may not allow script injection (chrome:// pages, etc.)
   }
