@@ -1441,6 +1441,8 @@ const actionHandlers: Record<string, ActionHandler> = {
         // Buttons, selects, checkboxes etc. also have `value`; only edit text-entry controls
         const textInputTypes = ['text', 'search', 'url', 'tel', 'email', 'password', 'number']
         if (el instanceof HTMLTextAreaElement || (el instanceof HTMLInputElement && textInputTypes.includes(el.type))) {
+          // The prototype setter below ignores readonly, so refuse fields the user couldn't type into
+          if (el.readOnly || el.disabled) return false
           // execCommand fires a native input event that controlled inputs (React) see, and keeps undo working
           if (typeof document.execCommand === 'function' && document.execCommand('insertText', false, text)) return true
           const start = el.selectionStart ?? el.value.length
