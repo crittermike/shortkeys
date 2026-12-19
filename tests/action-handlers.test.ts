@@ -1427,16 +1427,17 @@ describe('handleAction', () => {
       'openbookmarkbackgroundtab', 'openbookmarkbackgroundtabandclose',
     ])('%s scheme checks', (action) => {
       it.each([
-        'data:text/html,<script>alert(1)</script>',
-        ' \tDaTa:text/html,test',
-        'da\nta:text/html,test',
-        'vbscript:msgbox(1)',
-        'Vb\tScript:msgbox(1)',
-      ])('does not navigate to or execute %j', async (url) => {
+        ['data:text/html,<script>alert(1)</script>', 'data:'],
+        [' \tDaTa:text/html,test', 'data:'],
+        ['da\nta:text/html,test', 'data:'],
+        ['vbscript:msgbox(1)', 'vbscript:'],
+        ['Vb\tScript:msgbox(1)', 'vbscript:'],
+      ])('toasts and does not navigate to or execute %j', async (url, protocol) => {
         mockBookmarksSearch.mockResolvedValue([{ title: 'Blocked', url }])
 
-        await handleAction(action, { key: 'a', action, bookmark: 'Blocked' })
+        expect(await handleAction(action, { key: 'a', action, bookmark: 'Blocked' })).toBe(true)
 
+        expect(mockShowPageToast).toHaveBeenCalledWith(`Shortkeys can't open ${protocol} bookmarks`)
         expect(mockTabsUpdate).not.toHaveBeenCalled()
         expect(mockTabsCreate).not.toHaveBeenCalled()
         expect(executeScript).not.toHaveBeenCalled()
@@ -1462,11 +1463,12 @@ describe('handleAction', () => {
         expect(executeScript).not.toHaveBeenCalled()
       })
 
-      it('toasts without searching when no bookmark title is saved', async () => {
-        expect(await handleAction(action, { key: 'a', action })).toBe(true)
+      it.each([undefined, '', '  \t'])('asks to choose a bookmark without searching when the title is %j', async (bookmark) => {
+        expect(await handleAction(action, { key: 'a', action, bookmark })).toBe(true)
 
         expect(mockBookmarksSearch).not.toHaveBeenCalled()
-        expect(mockShowPageToast).toHaveBeenCalledWith('No bookmark named ""')
+        expect(mockShowPageToast).toHaveBeenCalledWith('Choose a bookmark for this shortcut')
+        expect(mockTabsUpdate).not.toHaveBeenCalled()
         expect(mockTabsCreate).not.toHaveBeenCalled()
       })
     })

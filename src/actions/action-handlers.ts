@@ -183,12 +183,24 @@ function hasUserScriptsApi(): boolean {
   }
 }
 
-/** Find the most recent bookmark with a URL titled exactly `title`, or toast when none matches. */
+/**
+ * Find the most recent bookmark with a URL titled exactly `title`. Toast and return
+ * nothing when no bookmark is chosen, none matches, or it uses a blocked scheme.
+ */
 async function findBookmark(title: string | undefined): Promise<{ url: string } | undefined> {
-  const nodes = title ? await browser.bookmarks.search({ title }) : []
+  if (!title?.trim()) {
+    showPageToast('Choose a bookmark for this shortcut')
+    return undefined
+  }
+  const nodes = await browser.bookmarks.search({ title })
   const node = nodes.reverse().find((n) => n.url && n.title === title)
   if (!node?.url) {
-    showPageToast(`No bookmark named "${title ?? ''}"`)
+    showPageToast(`No bookmark named "${title}"`)
+    return undefined
+  }
+  const { protocol } = new URL(node.url)
+  if (protocol === 'data:' || protocol === 'vbscript:') {
+    showPageToast(`Shortkeys can't open ${protocol} bookmarks`)
     return undefined
   }
   return { url: node.url }
@@ -201,11 +213,8 @@ async function findBookmark(title: string | undefined): Promise<{ url: string } 
 async function findTabBookmarkUrl(title: string | undefined): Promise<string | undefined> {
   const node = await findBookmark(title)
   if (!node) return undefined
-  const { protocol } = new URL(node.url)
-  if (protocol === 'javascript:' || protocol === 'data:' || protocol === 'vbscript:') {
-    if (protocol === 'javascript:') {
-      showPageToast("Bookmarklets can't open in a new tab. Use the Open bookmark action instead")
-    }
+  if (new URL(node.url).protocol === 'javascript:') {
+    showPageToast("Bookmarklets can't open in a new tab. Use the Open bookmark action instead")
     return undefined
   }
   return node.url
@@ -222,12 +231,6 @@ async function searchSelection(buildUrl: (query: string) => string): Promise<boo
   const [tab] = await browser.tabs.query({ currentWindow: true, active: true })
   await browser.tabs.create({ url: buildUrl(encodeURIComponent(selection)), index: tab.index + 1 })
   return true
-}
-
-/** Check if a URL is safe to navigate to (block data: and vbscript: schemes). */
-function isSafeUrl(url: string): boolean {
-  const { protocol } = new URL(url)
-  return protocol !== 'data:' && protocol !== 'vbscript:'
 }
 
 /**
@@ -1357,7 +1360,7 @@ const actionHandlers: Record<string, ActionHandler> = {
             document.dispatchEvent(new CustomEvent('shortkeys_js_run', { detail: id })),
           [request.handlerId ?? shortcutHandlerId(request.id)],
         )
-      } else if (isSafeUrl(openNode.url)) {
+      } else {
         await browser.tabs.update(undefined as any, { url: openNode.url })
       }
     }
