@@ -51,6 +51,24 @@ describe('inserttext injected function', () => {
     expect(button.textContent).toBe('Go')
   })
 
+  it.each([
+    ['input', () => document.createElement('input')],
+    ['textarea', () => document.createElement('textarea')],
+  ])('returns false and leaves a read-only %s unchanged', async (_name, create) => {
+    const field = create()
+    field.value = 'keep'
+    field.readOnly = true
+    document.body.appendChild(field)
+    field.focus()
+    expect(document.activeElement).toBe(field)
+    const onInput = vi.fn()
+    field.addEventListener('input', onInput)
+
+    expect(await insertTextFn('X')).toBe(false)
+    expect(field.value).toBe('keep')
+    expect(onInput).not.toHaveBeenCalled()
+  })
+
   it('returns true after inserting into a text input', async () => {
     const input = document.createElement('input')
     document.body.appendChild(input)
