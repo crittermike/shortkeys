@@ -543,7 +543,7 @@ describe('scroll action injected functions (#300, #1037)', () => {
     document.body.innerHTML = ''
     document.body.focus()
     Object.defineProperty(window, 'innerHeight', { value: INNER_HEIGHT, configurable: true })
-    Object.defineProperty(document.body, 'scrollHeight', { value: 5000, configurable: true })
+    Object.defineProperty(document.documentElement, 'scrollHeight', { value: 5000, configurable: true })
     windowScrollBy = vi.spyOn(window, 'scrollBy').mockImplementation(() => {})
     windowScrollTo = vi.spyOn(window, 'scrollTo').mockImplementation(() => {})
   })
@@ -612,9 +612,21 @@ describe('scroll action injected functions (#300, #1037)', () => {
     expect(windowScrollTo).toHaveBeenCalledWith({ top: 0, behavior: 'auto' })
   })
 
-  it('bottom scrolls the window to the body scrollHeight', async () => {
+  it('bottom scrolls the window to the document scrollHeight', async () => {
     await run('bottom')
     expect(windowScrollTo).toHaveBeenCalledWith({ top: 5000, behavior: 'auto' })
+  })
+
+  it('bottom scrolls the window on documents without a body (#1559)', async () => {
+    const body = document.body
+    body.remove()
+    try {
+      expect(document.body).toBeNull()
+      await run('bottom')
+      expect(windowScrollTo).toHaveBeenCalledWith({ top: 5000, behavior: 'auto' })
+    } finally {
+      document.documentElement.appendChild(body)
+    }
   })
 
   it('bottom scrolls a focused scrollable element to its scrollHeight', async () => {
