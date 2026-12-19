@@ -14,14 +14,23 @@ function init(keys: { value: KeySetting[] }) {
   keysRef = keys
 }
 
-function pushUndo(label: string) {
-  if (!keysRef) return
-  undoStack.value.push(JSON.parse(JSON.stringify(keysRef.value)))
+function pushUndo(label: string): KeySetting[] | null {
+  if (!keysRef) return null
+  const snapshot: KeySetting[] = JSON.parse(JSON.stringify(keysRef.value))
+  undoStack.value.push(snapshot)
   if (undoStack.value.length > MAX_UNDO_DEPTH) {
     undoStack.value.shift()
   }
   redoStack.value = []
   lastActionLabel.value = label
+  return snapshot
+}
+
+/** Removes an entry returned by pushUndo, e.g. when the change it guarded was rolled back. */
+function discardUndo(snapshot: KeySetting[] | null) {
+  if (!snapshot) return
+  const index = undoStack.value.lastIndexOf(snapshot)
+  if (index !== -1) undoStack.value.splice(index, 1)
 }
 
 async function undo() {
@@ -49,6 +58,7 @@ export function useUndoRedo() {
     MAX_UNDO_DEPTH,
     init,
     pushUndo,
+    discardUndo,
     undo,
     redo,
     canUndo,

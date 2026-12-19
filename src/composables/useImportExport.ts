@@ -38,19 +38,29 @@ export function useImportExport() {
       return
     }
 
+    const submitted = importJson.value
+    const { pushUndo, discardUndo } = useUndoRedo()
+    const undoEntry = pushUndo('Shortcuts imported')
+    const imported = assignUniqueIds(valid, keys.value)
+    keys.value = keys.value.concat(imported)
+    ensureIds()
+    const importedIds = new Set(imported.map((k) => k.id))
+    let result: { ok: boolean; warning: string }
     try {
-      const { pushUndo } = useUndoRedo()
-      pushUndo('Shortcuts imported')
-      keys.value = keys.value.concat(assignUniqueIds(valid, keys.value))
-      ensureIds()
-      const { ok, warning } = await persistShortcuts()
-      // persistShortcuts already showed the failure toast; keep the pasted JSON so the user can retry
-      if (!ok) return
-      importJson.value = ''
-      showSnack(withSaveWarning(importSummary(valid.length, entries.length - valid.length), warning))
+      result = await persistShortcuts()
     } catch {
+      result = { ok: false, warning: '' }
       showSnack('Failed to save shortcuts. Please try again.', 'danger')
     }
+    if (!result.ok) {
+      // Roll back only the imported batch so a retry doesn't append it twice; keep the pasted JSON
+      keys.value = keys.value.filter((k) => !importedIds.has(k.id))
+      discardUndo(undoEntry)
+      return
+    }
+    // Don't wipe a newer paste made while the save was pending
+    if (importJson.value === submitted) importJson.value = ''
+    showSnack(withSaveWarning(importSummary(valid.length, entries.length - valid.length), result.warning))
   }
 
   async function copyToClipboard(text: string): Promise<boolean> {

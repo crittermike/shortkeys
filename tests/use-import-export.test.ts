@@ -122,6 +122,57 @@ describe('useImportExport.importKeys', () => {
     expect(ids[0]).toBe('a')
     expect(ids[2]).toBe('b')
   })
+
+  it('rolls back a failed import so a retry adds the batch once', async () => {
+    mocks.keys.value = [{ id: 'a', key: 'ctrl+a', action: 'closetab' }]
+    mocks.persistShortcuts.mockResolvedValueOnce({ ok: false, warning: '' })
+    const { importKeys, importJson } = await load()
+    const json = '{"key":"ctrl+b","action":"newtab"}'
+    importJson.value = json
+    await importKeys()
+    expect(mocks.keys.value.map((k: any) => k.id)).toEqual(['a'])
+    expect(importJson.value).toBe(json)
+    expect(mocks.showSnack).not.toHaveBeenCalledWith(expect.stringContaining('Imported successfully'))
+
+    await importKeys()
+    expect(mocks.keys.value).toHaveLength(2)
+    expect(mocks.keys.value[1]).toMatchObject({ key: 'ctrl+b', action: 'newtab' })
+    expect(mocks.showSnack).toHaveBeenCalledWith('Imported successfully! Added 1 shortcut.')
+    expect(importJson.value).toBe('')
+  })
+
+  it('keeps edits made while a failed import was saving and drops its undo entry', async () => {
+    const { useUndoRedo } = await import('../src/composables/useUndoRedo')
+    const undoRedo = useUndoRedo()
+    undoRedo.init(mocks.keys)
+    undoRedo.undoStack.value = []
+    mocks.keys.value = [{ id: 'a', key: 'ctrl+a', action: 'closetab' }]
+    mocks.persistShortcuts.mockImplementationOnce(async () => {
+      mocks.keys.value[0].label = 'edited'
+      mocks.keys.value.push({ id: 'c', key: 'ctrl+c', action: 'newtab' })
+      return { ok: false, warning: '' }
+    })
+    const { importKeys, importJson } = await load()
+    importJson.value = '{"key":"ctrl+b","action":"newtab"}'
+    await importKeys()
+    expect(mocks.keys.value).toEqual([
+      { id: 'a', key: 'ctrl+a', action: 'closetab', label: 'edited' },
+      { id: 'c', key: 'ctrl+c', action: 'newtab' },
+    ])
+    expect(undoRedo.undoStack.value).toHaveLength(0)
+  })
+
+  it('does not clear JSON pasted while the import was saving', async () => {
+    const { importKeys, importJson } = await load()
+    mocks.persistShortcuts.mockImplementationOnce(async () => {
+      importJson.value = '{"key":"ctrl+d","action":"newtab"}'
+      return { ok: true, warning: '' }
+    })
+    importJson.value = '{"key":"ctrl+b","action":"newtab"}'
+    await importKeys()
+    expect(importJson.value).toBe('{"key":"ctrl+d","action":"newtab"}')
+    expect(mocks.showSnack).toHaveBeenCalledWith('Imported successfully! Added 1 shortcut.')
+  })
 })
 
 describe('useImportExport.copyExport', () => {
