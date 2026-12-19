@@ -152,7 +152,8 @@ export default defineConfig({
       'clipboardRead',
       ...(browser === 'chrome' ? ['readingList'] : []),
       ...(browser === 'firefox' ? ['userScripts'] : []),
-      ...(browser !== 'firefox' ? ['tabGroups'] : []),
+      // Tab group actions request this at runtime; Firefox rejects requests for undeclared permissions
+      'tabGroups',
     ],
     host_permissions: ['*://*/*'],
     ...(browser !== 'firefox' ? { externally_connectable: {
