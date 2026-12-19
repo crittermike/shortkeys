@@ -23,11 +23,41 @@ describe('inserttext injected function', () => {
     expect(executeScript).toHaveBeenCalledTimes(1)
     const [fn, args] = vi.mocked(executeScript).mock.calls[0]
     expect(args).toEqual([text])
-    ;(fn as (t: string) => void)(...(args as [string]))
+    return (fn as (t: string) => boolean)(...(args as [string]))
   }
 
   beforeEach(() => {
     document.body.innerHTML = ''
+  })
+
+  it('returns false and changes nothing when the page body is focused', async () => {
+    const input = document.createElement('input')
+    input.value = 'keep'
+    document.body.appendChild(input)
+    ;(document.activeElement as HTMLElement | null)?.blur()
+
+    expect(await insertTextFn('hello')).toBe(false)
+    expect(input.value).toBe('keep')
+  })
+
+  it('returns false and changes nothing when a button is focused', async () => {
+    const button = document.createElement('button')
+    button.textContent = 'Go'
+    document.body.appendChild(button)
+    button.focus()
+    expect(document.activeElement).toBe(button)
+
+    expect(await insertTextFn('hello')).toBe(false)
+    expect(button.textContent).toBe('Go')
+  })
+
+  it('returns true after inserting into a text input', async () => {
+    const input = document.createElement('input')
+    document.body.appendChild(input)
+    input.focus()
+
+    expect(await insertTextFn('hi')).toBe(true)
+    expect(input.value).toBe('hi')
   })
 
   it('inserts text into an empty input at cursor position', async () => {
