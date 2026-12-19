@@ -2288,6 +2288,23 @@ describe('handleAction', () => {
       await handleAction('inserttext', {} as any)
       expect(executeScript).not.toHaveBeenCalled()
     })
+
+    it('shows a toast when no text field is focused', async () => {
+      const { executeScript, showPageToast } = await import('../src/utils/execute-script')
+      vi.mocked(executeScript).mockResolvedValueOnce([{ result: false }] as any)
+      vi.mocked(showPageToast).mockClear()
+      await handleAction('inserttext', { inserttext: 'hello' } as any)
+      expect(showPageToast).toHaveBeenCalledTimes(1)
+      expect(showPageToast).toHaveBeenCalledWith('Click into a text field to insert text')
+    })
+
+    it('does not show a toast when text was inserted', async () => {
+      const { executeScript, showPageToast } = await import('../src/utils/execute-script')
+      vi.mocked(executeScript).mockResolvedValueOnce([{ result: true }] as any)
+      vi.mocked(showPageToast).mockClear()
+      await handleAction('inserttext', { inserttext: 'hello' } as any)
+      expect(showPageToast).not.toHaveBeenCalled()
+    })
   })
 
   describe('copy actions with toast', () => {

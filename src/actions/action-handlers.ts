@@ -1434,13 +1434,13 @@ const actionHandlers: Record<string, ActionHandler> = {
   // -- Insert text --
   inserttext: async (request) => {
     if (request.inserttext) {
-      await executeScript((text: string) => {
+      const results = await executeScript((text: string) => {
         const el = document.activeElement
         // Buttons, selects, checkboxes etc. also have `value`; only edit text-entry controls
         const textInputTypes = ['text', 'search', 'url', 'tel', 'email', 'password', 'number']
         if (el instanceof HTMLTextAreaElement || (el instanceof HTMLInputElement && textInputTypes.includes(el.type))) {
           // execCommand fires a native input event that controlled inputs (React) see, and keeps undo working
-          if (typeof document.execCommand === 'function' && document.execCommand('insertText', false, text)) return
+          if (typeof document.execCommand === 'function' && document.execCommand('insertText', false, text)) return true
           const start = el.selectionStart ?? el.value.length
           const end = el.selectionEnd ?? el.value.length
           const newValue = el.value.slice(0, start) + text + el.value.slice(end)
@@ -1456,10 +1456,17 @@ const actionHandlers: Record<string, ActionHandler> = {
           // Inputs like type="email" have no selection API; setting it throws
           if (el.selectionStart !== null) el.selectionStart = el.selectionEnd = start + text.length
           el.dispatchEvent(new Event('input', { bubbles: true }))
+          return true
         } else if (document.activeElement instanceof HTMLElement && document.activeElement.isContentEditable) {
           document.execCommand('insertText', false, text)
+          return true
         }
+        return false
       }, [request.inserttext])
+      // Only an explicit false means no text field was focused; no result means the script couldn't run
+      if (results?.[0]?.result === false) {
+        showPageToast('Click into a text field to insert text')
+      }
     }
     return true
   },
