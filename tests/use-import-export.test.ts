@@ -12,6 +12,7 @@ const mocks = vi.hoisted(() => ({
 vi.mock('../src/composables/useShortcuts', () => ({
   useShortcuts: () => ({ keys: mocks.keys, ensureIds: vi.fn(), persistShortcuts: mocks.persistShortcuts }),
 }))
+vi.mock('@/utils/storage', () => ({ saveKeys: vi.fn().mockResolvedValue('sync') }))
 vi.mock('../src/composables/useToast', () => ({
   useToast: () => ({ showSnack: mocks.showSnack }),
 }))
@@ -160,6 +161,63 @@ describe('useImportExport.importKeys', () => {
       { id: 'c', key: 'ctrl+c', action: 'newtab' },
     ])
     expect(undoRedo.undoStack.value).toHaveLength(0)
+  })
+
+  async function freshUndoRedo() {
+    const { useUndoRedo } = await import('../src/composables/useUndoRedo')
+    const undoRedo = useUndoRedo()
+    undoRedo.init(mocks.keys)
+    undoRedo.undoStack.value = []
+    undoRedo.redoStack.value = []
+    return undoRedo
+  }
+
+  it('restores redo history and the evicted oldest undo entry when a failed import had no later history', async () => {
+    const undoRedo = await freshUndoRedo()
+    const full = Array.from({ length: undoRedo.MAX_UNDO_DEPTH }, (_, i) => [{ id: `u${i}`, key: 'x', action: 'newtab' }])
+    undoRedo.undoStack.value = full.map((s) => [...s])
+    undoRedo.redoStack.value = [[{ id: 'r', key: 'y', action: 'newtab' }]]
+    undoRedo.lastActionLabel.value = 'Group toggled'
+    mocks.keys.value = [{ id: 'a', key: 'ctrl+a', action: 'closetab' }]
+    mocks.persistShortcuts.mockResolvedValueOnce({ ok: false, warning: '' })
+    const { importKeys, importJson } = await load()
+    importJson.value = '{"key":"ctrl+b","action":"newtab"}'
+    await importKeys()
+    expect(undoRedo.undoStack.value).toEqual(full)
+    expect(undoRedo.redoStack.value).toEqual([[{ id: 'r', key: 'y', action: 'newtab' }]])
+    expect(undoRedo.lastActionLabel.value).toBe('Group toggled')
+  })
+
+  it('does not bring a failed import back when undoing an edit made while it was saving', async () => {
+    const undoRedo = await freshUndoRedo()
+    mocks.keys.value = [{ id: 'a', key: 'ctrl+a', action: 'closetab', enabled: true }]
+    mocks.persistShortcuts.mockImplementationOnce(async () => {
+      undoRedo.pushUndo('Group toggled')
+      mocks.keys.value = mocks.keys.value.map((k: KeySetting) => ({ ...k, enabled: false }))
+      return { ok: false, warning: '' }
+    })
+    const { importKeys, importJson } = await load()
+    importJson.value = '{"key":"ctrl+b","action":"newtab"}'
+    await importKeys()
+    expect(mocks.keys.value.map((k: KeySetting) => k.id)).toEqual(['a'])
+    await undoRedo.undo()
+    expect(mocks.keys.value).toEqual([{ id: 'a', key: 'ctrl+a', action: 'closetab', enabled: true }])
+    expect(undoRedo.undoStack.value).toHaveLength(0)
+  })
+
+  it('does not bring a failed import back when redoing after an undo made while it was saving', async () => {
+    const undoRedo = await freshUndoRedo()
+    mocks.keys.value = [{ id: 'a', key: 'ctrl+a', action: 'closetab' }]
+    mocks.persistShortcuts.mockImplementationOnce(async () => {
+      await undoRedo.undo()
+      return { ok: false, warning: '' }
+    })
+    const { importKeys, importJson } = await load()
+    importJson.value = '{"key":"ctrl+b","action":"newtab"}'
+    await importKeys()
+    expect(mocks.keys.value.map((k: KeySetting) => k.id)).toEqual(['a'])
+    await undoRedo.redo()
+    expect(mocks.keys.value.map((k: KeySetting) => k.id)).toEqual(['a'])
   })
 
   it('does not clear JSON pasted while the import was saving', async () => {

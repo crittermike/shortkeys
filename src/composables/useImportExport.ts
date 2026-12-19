@@ -39,7 +39,7 @@ export function useImportExport() {
     }
 
     const submitted = importJson.value
-    const { pushUndo, discardUndo } = useUndoRedo()
+    const { pushUndo, rollbackUndo } = useUndoRedo()
     const undoEntry = pushUndo('Shortcuts imported')
     const imported = assignUniqueIds(valid, keys.value)
     keys.value = keys.value.concat(imported)
@@ -55,7 +55,7 @@ export function useImportExport() {
     if (!result.ok) {
       // Roll back only the imported batch so a retry doesn't append it twice; keep the pasted JSON
       keys.value = keys.value.filter((k) => !importedIds.has(k.id))
-      discardUndo(undoEntry)
+      rollbackUndo(undoEntry, importedIds)
       return
     }
     // Don't wipe a newer paste made while the save was pending
