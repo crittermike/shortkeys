@@ -594,6 +594,17 @@ describe('handleAction', () => {
       expect(showPageToast).toHaveBeenCalledExactlyOnceWith(message)
     })
 
+    it.each([
+      ['missing', {}],
+      ['empty', { matchindex: '' }],
+      ['whitespace-only', { matchindex: '   ' }],
+    ])('gototabbyindex shows a toast and queries no tabs for a %s matchindex', async (_label, request) => {
+      await handleAction('gototabbyindex', request as any)
+      expect(mockTabsQuery).not.toHaveBeenCalled()
+      expect(mockTabsUpdate).not.toHaveBeenCalled()
+      expect(showPageToast).toHaveBeenCalledExactlyOnceWith('Set a tab number for this shortcut')
+    })
+
     it('gototabbyindex shows a toast for index 2 in a single-tab window', async () => {
       mockTabsQuery.mockResolvedValueOnce([{ id: 11, index: 0 }])
       await handleAction('gototabbyindex', { matchindex: '2' } as any)
@@ -1728,9 +1739,15 @@ describe('handleAction', () => {
       expect(mockTabsUpdate).toHaveBeenCalledWith(undefined, { url: expected })
     })
 
-    it('openurl does nothing for a blank URL', async () => {
-      await handleAction('openurl', { openurl: '   ' } as any)
+    it.each([
+      ['missing', {}],
+      ['empty', { openurl: '' }],
+      ['whitespace-only', { openurl: '   ' }],
+    ])('openurl shows a toast and opens nothing for a %s URL', async (_label, request) => {
+      await handleAction('openurl', request as any)
       expect(mockTabsUpdate).not.toHaveBeenCalled()
+      expect(mockTabsCreate).not.toHaveBeenCalled()
+      expect(mockShowPageToast).toHaveBeenCalledExactlyOnceWith('Set a URL to open for this shortcut')
     })
 
     it('gototab with no matching tab opens openurl with https://', async () => {
@@ -1775,15 +1792,15 @@ describe('handleAction', () => {
       expect(showPageToast).not.toHaveBeenCalled()
     })
 
-    it('does not query tabs when no matchtitle', async () => {
-      await handleAction('gototabbytitle', {} as any)
+    it.each([
+      ['missing', {}],
+      ['empty', { matchtitle: '' }],
+      ['whitespace-only', { matchtitle: '   ' }],
+    ])('shows a toast and queries no tabs for a %s matchtitle', async (_label, request) => {
+      await handleAction('gototabbytitle', request as any)
       expect(mockTabsQuery).not.toHaveBeenCalled()
-    })
-
-    it('does not query tabs when matchtitle is only whitespace', async () => {
-      await handleAction('gototabbytitle', { matchtitle: '   ' } as any)
-      expect(mockTabsQuery).not.toHaveBeenCalled()
-      expect(showPageToast).not.toHaveBeenCalled()
+      expect(mockTabsUpdate).not.toHaveBeenCalled()
+      expect(showPageToast).toHaveBeenCalledExactlyOnceWith('Set a tab title to match for this shortcut')
     })
   })
 

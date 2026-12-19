@@ -868,6 +868,8 @@ const actionHandlers: Record<string, ActionHandler> = {
     const url = normalizeConfiguredUrl(request.openurl)
     if (url) {
       await browser.tabs.update(undefined as any, { url })
+    } else {
+      await showPageToast('Set a URL to open for this shortcut')
     }
     return true
   },
@@ -994,13 +996,18 @@ const actionHandlers: Record<string, ActionHandler> = {
       } else {
         await showPageToast(`No tab title matches "${matchtitle}"`)
       }
+    } else {
+      await showPageToast('Set a tab title to match for this shortcut')
     }
     return true
   },
 
   gototabbyindex: async (request) => {
-    if (!request.matchindex) return true
-    const raw = String(request.matchindex).trim()
+    const raw = String(request.matchindex ?? '').trim()
+    if (!raw) {
+      await showPageToast('Set a tab number for this shortcut')
+      return true
+    }
     const index = /^\d+$/.test(raw) ? Number(raw) : NaN
     const tabs = await browser.tabs.query({ currentWindow: true })
     if (!(index >= 1 && index <= tabs.length)) {
