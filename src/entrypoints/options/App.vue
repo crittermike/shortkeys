@@ -2112,6 +2112,7 @@ a:hover { text-decoration: underline; }
 }
 
 .json-action-bar {
+  gap: 12px;
   margin-top: 16px;
   padding-top: 16px;
   border-top: 1px dashed var(--border-light);
