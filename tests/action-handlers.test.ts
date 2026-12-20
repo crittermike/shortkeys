@@ -1684,6 +1684,13 @@ describe('handleAction', () => {
       expect(mockTabsCreate).not.toHaveBeenCalled()
     })
 
+    it('does not open a blank tab for an invalid matchurl when openurl is only spaces', async () => {
+      mockTabsQuery.mockRejectedValueOnce(new Error('Invalid url pattern'))
+      await expect(handleAction('gototab', { matchurl: 'mail.google.com', openurl: '   ' } as any)).resolves.toBe(true)
+      expect(mockShowPageToast).toHaveBeenCalledWith('Invalid URL pattern \u2014 use e.g. *://mail.google.com/*')
+      expect(mockTabsCreate).not.toHaveBeenCalled()
+    })
+
     it('rethrows tab query failures that are not about the match pattern', async () => {
       mockTabsQuery.mockRejectedValueOnce(new Error('Extension context invalidated.'))
       await expect(handleAction('gototab', { matchurl: '*://mail.google.com/*', openurl: 'https://mail.google.com' } as any)).rejects.toThrow('Extension context invalidated.')
