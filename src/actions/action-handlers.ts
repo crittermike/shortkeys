@@ -236,13 +236,18 @@ async function searchSelection(buildUrl: (query: string) => string): Promise<boo
 /**
  * Find the last run of digits in a URL's path, query or fragment, never in the
  * scheme or authority (host, port, userinfo), so urlinc/urldec stay on the same site.
+ * Digits inside percent-escapes (%20, %C3) are skipped.
  */
 function matchLastUrlNumber(url: string): { prefix: string; numStr: string; suffix: string } | null {
   const origin = url.match(/^[a-z][a-z0-9+.-]*:(\/\/[^/?#]*)?/i)?.[0] ?? ''
-  const match = url.slice(origin.length).match(/^(.*?(?:\D|^))(\d+)(\D*)$/)
-  if (!match) return null
-  const [, prefix, numStr, suffix] = match
-  return { prefix: origin + prefix, numStr, suffix }
+  const rest = url.slice(origin.length)
+  let last: RegExpMatchArray | null = null
+  for (const m of rest.matchAll(/%[0-9a-f]{2}|\d+/gi)) {
+    if (m[0][0] !== '%') last = m
+  }
+  if (!last || last.index === undefined) return null
+  const end = last.index + last[0].length
+  return { prefix: origin + rest.slice(0, last.index), numStr: last[0], suffix: rest.slice(end) }
 }
 
 /**

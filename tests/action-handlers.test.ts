@@ -3283,6 +3283,26 @@ describe('handleAction', () => {
     })
 
     it.each([
+      ['urlinc', 'https://example.com/page/3?q=hello%20world', 'https://example.com/page/4?q=hello%20world'],
+      ['urldec', 'https://example.com/page/3?q=hello%20world', 'https://example.com/page/2?q=hello%20world'],
+      ['urlinc', 'https://example.com/files/7/a%2Fb', 'https://example.com/files/8/a%2Fb'],
+      ['urldec', 'https://example.com/files/7/a%2Fb', 'https://example.com/files/6/a%2Fb'],
+      ['urlinc', 'https://example.com/q?s=100%25', 'https://example.com/q?s=101%25'],
+      ['urlinc', 'https://example.com/a%205', 'https://example.com/a%206'],
+    ])('%s skips digits inside percent-escapes (%s)', async (action, url, expected) => {
+      mockTabsQuery.mockResolvedValue([{ ...defaultTab, url }])
+      await handleAction(action)
+      expect(mockTabsUpdate).toHaveBeenCalledWith(1, { url: expected })
+    })
+
+    it.each(['urlinc', 'urldec'])('%s shows toast when the only digits are in percent-escapes', async (action) => {
+      mockTabsQuery.mockResolvedValue([{ ...defaultTab, url: 'https://example.com/search?q=caf%C3%A9' }])
+      await handleAction(action)
+      expect(mockTabsUpdate).not.toHaveBeenCalled()
+      expect(mockShowPageToast).toHaveBeenCalledWith('No number found in URL')
+    })
+
+    it.each([
       ['urlinc', 'example.com/page/5', 'example.com/page/6'],
       ['urldec', 'example.com/page/5', 'example.com/page/4'],
     ])('%s changes the last number in a URL without a scheme (%s)', async (action, url, expected) => {
