@@ -987,7 +987,7 @@ const actionHandlers: Record<string, ActionHandler> = {
         // Chrome: "Invalid url pattern '…'"; Firefox reports similar wording. Anything else is a real failure.
         if (!/invalid (url|match) pattern/i.test(String((err as Error)?.message ?? err))) throw err
         await showPageToast('Invalid URL pattern \u2014 use e.g. *://mail.google.com/*')
-        if (request.openurl) await createNewTab()
+        if (normalizeConfiguredUrl(request.openurl)) await createNewTab()
         return true
       }
       if (tabs.length > 0) {
