@@ -1489,6 +1489,8 @@ const actionHandlers: Record<string, ActionHandler> = {
       if (results?.[0]?.result === false) {
         showPageToast('Click into a text field to insert text')
       }
+    } else {
+      await showPageToast('Set the text to insert for this shortcut')
     }
     return true
   },
