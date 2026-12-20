@@ -2659,16 +2659,29 @@ describe('handleAction', () => {
       expect(mockWindowsCreate).toHaveBeenCalledWith({ incognito: true, state: 'maximized' })
     })
 
+    const otherWindowTab = { id: 2, index: 1, incognito: false }
+    const useMoveWindowTabs = (active: Record<string, unknown>, others: Record<string, unknown>[]) => {
+      mockTabsQuery.mockImplementation(async (q: { active?: boolean }) => (q.active ? [active] : [active, ...others]))
+    }
+
     it('move tab to new window moves the existing tab into a maximized window', async () => {
+      useMoveWindowTabs(defaultTab, [otherWindowTab])
       await handleAction('movetabtonewwindow')
       expect(mockWindowsCreate).toHaveBeenCalledWith({ tabId: 1, incognito: false, state: 'maximized' })
       expect(mockTabsRemove).not.toHaveBeenCalled()
     })
 
     it('move tab to new window keeps a private tab in a private window', async () => {
-      mockTabsQuery.mockResolvedValueOnce([{ ...defaultTab, incognito: true }])
+      useMoveWindowTabs({ ...defaultTab, incognito: true }, [{ ...otherWindowTab, incognito: true }])
       await handleAction('movetabtonewwindow')
       expect(mockWindowsCreate).toHaveBeenCalledWith({ tabId: 1, incognito: true, state: 'maximized' })
+    })
+
+    it('move tab to new window shows a toast instead of reopening a window with only one tab', async () => {
+      useMoveWindowTabs(defaultTab, [])
+      await handleAction('movetabtonewwindow')
+      expect(mockWindowsCreate).not.toHaveBeenCalled()
+      expect(mockShowPageToast).toHaveBeenCalledWith('Tab is already in its own window')
     })
 
     it('open incognito opens maximized', async () => {
