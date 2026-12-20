@@ -715,7 +715,11 @@ const actionHandlers: Record<string, ActionHandler> = {
   },
 
   namegroup: async (request) => {
-    if (!request.groupname) return true
+    const groupname = typeof request.groupname === 'string' ? request.groupname.trim() : ''
+    if (!groupname) {
+      await showPageToast('Set a group name for this shortcut')
+      return true
+    }
     const granted = await chrome.permissions.request({ permissions: ['tabGroups'] })
     if (!granted) { showPageToast('Tab group permission is required for this action'); return true }
     if (!chrome.tabGroups?.update) return true
@@ -725,8 +729,8 @@ const actionHandlers: Record<string, ActionHandler> = {
       showPageToast('Tab is not in a group')
       return true
     }
-    await chrome.tabGroups.update(groupId, { title: request.groupname })
-    showPageToast(`✓ Group named "${request.groupname}"`)
+    await chrome.tabGroups.update(groupId, { title: groupname })
+    showPageToast(`✓ Group named "${groupname}"`)
     return true
   },
 

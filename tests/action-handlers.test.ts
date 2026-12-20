@@ -2133,6 +2133,25 @@ describe('handleAction', () => {
       expect(chrome.tabGroups.update).toHaveBeenCalledWith(7, { title: 'My Group' })
     })
 
+    it.each([
+      [{}],
+      [{ groupname: '' }],
+      [{ groupname: '   ' }],
+    ])('namegroup asks for a group name when it is blank (%j)', async (request) => {
+      mockTabsQuery.mockResolvedValue([{ id: 1, index: 0, groupId: 7 }])
+      expect(await handleAction('namegroup', request as any)).toBe(true)
+      expect(mockShowPageToast).toHaveBeenCalledWith('Set a group name for this shortcut')
+      expect(mockPermissionsRequest).not.toHaveBeenCalled()
+      expect(chrome.tabGroups.update).not.toHaveBeenCalled()
+    })
+
+    it('namegroup trims the group name', async () => {
+      mockTabsQuery.mockResolvedValue([{ id: 1, index: 0, groupId: 7 }])
+      await handleAction('namegroup', { groupname: '  Research ' } as any)
+      expect(chrome.tabGroups.update).toHaveBeenCalledWith(7, { title: 'Research' })
+      expect(mockShowPageToast).toHaveBeenCalledWith('✓ Group named "Research"')
+    })
+
     it('namegroup shows toast when tab is not in a group', async () => {
       mockTabsQuery.mockResolvedValue([{ id: 1, index: 0, groupId: -1 }])
       await handleAction('namegroup', { groupname: 'Test' } as any)
