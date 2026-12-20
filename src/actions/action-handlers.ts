@@ -245,12 +245,19 @@ function matchLastUrlNumber(url: string): { prefix: string; numStr: string; suff
   return { prefix: origin + prefix, numStr, suffix }
 }
 
+const OPAQUE_URL_SCHEMES = new Set([
+  'about', 'blob', 'callto', 'data', 'fax', 'geo', 'javascript', 'mailto', 'sms', 'tel', 'urn', 'view-source',
+])
+
 /**
  * Turn clipboard text into a URL to open: keep text that already has a scheme
  * followed by `//` (any case), otherwise prepend https://. Returns null when the
- * result is unparseable or uses an unsafe scheme.
+ * result is unparseable, uses an unsafe scheme, or starts with an opaque scheme
+ * like `mailto:` (prepending https:// would turn it into userinfo on another host).
  */
 export function clipboardTextToUrl(text: string): string | null {
+  const scheme = /^([a-z][a-z0-9+.-]*):/i.exec(text)?.[1].toLowerCase()
+  if (scheme && OPAQUE_URL_SCHEMES.has(scheme)) return null
   const url = /^[a-z][a-z0-9+.-]*:\/\//i.test(text) ? text : `https://${text}`
   try {
     const { protocol } = new URL(url)
@@ -260,10 +267,6 @@ export function clipboardTextToUrl(text: string): string | null {
     return null
   }
 }
-
-const OPAQUE_URL_SCHEMES = new Set([
-  'about', 'blob', 'callto', 'data', 'fax', 'geo', 'javascript', 'mailto', 'sms', 'tel', 'urn', 'view-source',
-])
 
 /**
  * Normalize a configured URL for the tabs API: trim it and prepend https:// when
