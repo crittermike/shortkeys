@@ -2343,11 +2343,22 @@ describe('handleAction', () => {
       expect(executeScript).toHaveBeenCalled()
     })
 
-    it('does nothing without inserttext config', async () => {
-      const { executeScript } = await import('../src/utils/execute-script')
+    it.each([{}, { inserttext: '' }])('shows a toast and injects nothing without inserttext config (%o)', async (request) => {
+      const { executeScript, showPageToast } = await import('../src/utils/execute-script')
       vi.mocked(executeScript).mockClear()
-      await handleAction('inserttext', {} as any)
+      vi.mocked(showPageToast).mockClear()
+      await handleAction('inserttext', request as any)
       expect(executeScript).not.toHaveBeenCalled()
+      expect(showPageToast).toHaveBeenCalledWith('Set the text to insert for this shortcut')
+    })
+
+    it('still inserts whitespace-only text', async () => {
+      const { executeScript, showPageToast } = await import('../src/utils/execute-script')
+      vi.mocked(executeScript).mockClear()
+      vi.mocked(showPageToast).mockClear()
+      await handleAction('inserttext', { inserttext: ' ' } as any)
+      expect(executeScript).toHaveBeenCalledWith(expect.any(Function), [' '])
+      expect(showPageToast).not.toHaveBeenCalled()
     })
 
     it('shows a toast when no text field is focused', async () => {
