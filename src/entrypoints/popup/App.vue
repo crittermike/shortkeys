@@ -3,7 +3,7 @@ import { ref, computed, onMounted, nextTick, watch } from 'vue'
 import { getActionLabel, getActionOptionsForSelect } from '@/utils/actions-registry'
 import type { KeySetting, GroupSettings } from '@/utils/url-matching'
 import { needsActionSettings } from '@/utils/action-parameters'
-import { getPaletteItems, stepPaletteIndex, type PaletteItem } from '@/utils/command-palette'
+import { getPaletteItems, getQuickAddKeyWarnings, stepPaletteIndex, type PaletteItem } from '@/utils/command-palette'
 import { loadKeys, saveKeys, loadGroupSettings } from '@/utils/storage'
 import { useTheme } from '@/composables/useTheme'
 import ShortcutRecorder from '@/components/ShortcutRecorder.vue'
@@ -65,6 +65,8 @@ async function saveNewShortcut() {
     error.value = 'Could not create shortcut. Please try again.'
   }
 }
+
+const newKeyWarnings = computed(() => getQuickAddKeyWarnings(newKey.value, keys.value))
 
 const filtered = computed(() => getPaletteItems(keys.value, currentUrl.value, groupSettings.value, query.value))
 const showResults = computed(() => filtered.value.length > 0 && !creating.value)
@@ -156,6 +158,9 @@ onMounted(async () => {
       <div class="quick-add-field">
         <label class="quick-add-label">Shortcut</label>
         <ShortcutRecorder v-model="newKey" />
+        <p v-for="(warning, wi) in newKeyWarnings" :key="wi" class="quick-add-warning" role="status">
+          <i class="mdi mdi-alert-outline" aria-hidden="true"></i> {{ warning }}
+        </p>
       </div>
       <div class="quick-add-field">
         <label class="quick-add-label">Action</label>
@@ -411,6 +416,15 @@ button.settings-link:focus-visible {
   margin-bottom: 8px;
 }
 
+.quick-add-warning {
+  display: flex;
+  gap: 4px;
+  margin-top: 4px;
+  font-size: 11px;
+  line-height: 1.4;
+  color: #b45309;
+}
+
 .quick-add-label {
   display: block;
   font-size: 10px;
@@ -497,6 +511,7 @@ button.settings-link:focus-visible {
 [data-theme="dark"] .settings-link:hover,
 [data-theme="dark"] button.settings-link:focus-visible { color: var(--blue-hover); }
 [data-theme="dark"] .popup-error { color: #fca5a5; }
+[data-theme="dark"] .quick-add-warning { color: var(--warning-text, #fcd34d); }
 [data-theme="dark"] .quick-add-cancel { background: var(--bg-elevated); border-color: var(--border); color: var(--text-secondary); }
 [data-theme="dark"] .quick-add .field-input,
 [data-theme="dark"] .quick-add .ss-trigger { background: var(--bg-input); border-color: var(--border); color: var(--text); }
