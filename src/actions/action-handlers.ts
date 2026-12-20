@@ -410,6 +410,13 @@ async function openFirefoxPrivilegedPage(url: string, hint: string): Promise<voi
   }
 }
 
+async function nameNewGroup(groupId: number, groupname: unknown): Promise<void> {
+  const title = typeof groupname === 'string' ? groupname.trim() : ''
+  if (title && chrome.tabGroups?.update) {
+    await chrome.tabGroups.update(groupId, { title })
+  }
+}
+
 /**
  * Map of action name → handler function.
  * Each handler receives the full request object and returns true if handled.
@@ -683,9 +690,7 @@ const actionHandlers: Record<string, ActionHandler> = {
     if (firstId === undefined) return true
     const tabIds: [number, ...number[]] = [firstId, ...otherIds]
     const groupId = await chrome.tabs.group({ tabIds })
-    if (request.groupname && chrome.tabGroups?.update) {
-      await chrome.tabGroups.update(groupId, { title: request.groupname })
-    }
+    await nameNewGroup(groupId, request.groupname)
     showPageToast(`✓ ${tabIds.length === 1 ? 'Tab' : tabIds.length + ' tabs'} added to new group`)
     return true
   },
@@ -719,9 +724,7 @@ const actionHandlers: Record<string, ActionHandler> = {
       showPageToast(`✓ ${tabs.length === 1 ? 'Tab' : tabs.length + ' tabs'} ungrouped`)
     } else {
       const groupId = await chrome.tabs.group({ tabIds })
-      if (request.groupname && chrome.tabGroups?.update) {
-        await chrome.tabGroups.update(groupId, { title: request.groupname })
-      }
+      await nameNewGroup(groupId, request.groupname)
       showPageToast(`✓ ${tabs.length === 1 ? 'Tab' : tabs.length + ' tabs'} grouped`)
     }
     return true

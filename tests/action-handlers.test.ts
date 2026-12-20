@@ -1988,6 +1988,32 @@ describe('handleAction', () => {
       expect(chrome.tabGroups.update).toHaveBeenCalledWith(1, { title: 'Research' })
     })
 
+    it('grouptab leaves the group unnamed when groupname is whitespace-only', async () => {
+      mockTabsQuery.mockResolvedValue([{ id: 1, index: 0 }])
+      await handleAction('grouptab', { groupname: '   ' } as any)
+      expect(chrome.tabs.group).toHaveBeenCalledWith({ tabIds: [1] })
+      expect(chrome.tabGroups.update).not.toHaveBeenCalled()
+    })
+
+    it('grouptab trims a padded groupname', async () => {
+      mockTabsQuery.mockResolvedValue([{ id: 1, index: 0 }])
+      await handleAction('grouptab', { groupname: ' Work ' } as any)
+      expect(chrome.tabGroups.update).toHaveBeenCalledWith(1, { title: 'Work' })
+    })
+
+    it('togglegrouptab leaves the group unnamed when groupname is whitespace-only', async () => {
+      mockTabsQuery.mockResolvedValue([{ id: 1, index: 0, groupId: -1 }])
+      await handleAction('togglegrouptab', { groupname: '   ' } as any)
+      expect(chrome.tabs.group).toHaveBeenCalledWith({ tabIds: [1] })
+      expect(chrome.tabGroups.update).not.toHaveBeenCalled()
+    })
+
+    it('togglegrouptab trims a padded groupname', async () => {
+      mockTabsQuery.mockResolvedValue([{ id: 1, index: 0, groupId: -1 }])
+      await handleAction('togglegrouptab', { groupname: ' Work ' } as any)
+      expect(chrome.tabGroups.update).toHaveBeenCalledWith(1, { title: 'Work' })
+    })
+
     it('grouptab does nothing when no highlighted tabs', async () => {
       mockTabsQuery.mockResolvedValue([])
       await handleAction('grouptab')
@@ -2061,6 +2087,19 @@ describe('handleAction', () => {
       mockTabsQuery.mockResolvedValue([{ id: 1, index: 0, groupId: -1 }])
       await handleAction('togglegrouptab', { groupname: 'Work' } as any)
       expect(chrome.tabs.group).toHaveBeenCalledWith({ tabIds: [1] })
+      expect(chrome.tabGroups.update).toHaveBeenCalledWith(1, { title: 'Work' })
+    })
+
+    it('togglegrouptab leaves the group unnamed when groupname is whitespace-only', async () => {
+      mockTabsQuery.mockResolvedValue([{ id: 1, index: 0, groupId: -1 }])
+      await handleAction('togglegrouptab', { groupname: '   ' } as any)
+      expect(chrome.tabs.group).toHaveBeenCalledWith({ tabIds: [1] })
+      expect(chrome.tabGroups.update).not.toHaveBeenCalled()
+    })
+
+    it('togglegrouptab trims a padded groupname', async () => {
+      mockTabsQuery.mockResolvedValue([{ id: 1, index: 0, groupId: -1 }])
+      await handleAction('togglegrouptab', { groupname: ' Work ' } as any)
       expect(chrome.tabGroups.update).toHaveBeenCalledWith(1, { title: 'Work' })
     })
 
