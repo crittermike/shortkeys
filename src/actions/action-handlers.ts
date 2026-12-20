@@ -1284,7 +1284,7 @@ const actionHandlers: Record<string, ActionHandler> = {
     await executeScript((s: string) => {
       const el = document.activeElement
       const t = el && el !== document.body && el.clientHeight > 0 && el.scrollHeight > el.clientHeight ? el : window
-      t.scrollBy({ left: 0, top: -window.innerHeight, behavior: s as ScrollBehavior })
+      t.scrollBy({ left: 0, top: -(t === window ? window.innerHeight : (t as Element).clientHeight), behavior: s as ScrollBehavior })
     }, [s], RUN_IMMEDIATELY)
     return true
   },
@@ -1311,7 +1311,7 @@ const actionHandlers: Record<string, ActionHandler> = {
     await executeScript((s: string) => {
       const el = document.activeElement
       const t = el && el !== document.body && el.clientHeight > 0 && el.scrollHeight > el.clientHeight ? el : window
-      t.scrollBy({ left: 0, top: window.innerHeight, behavior: s as ScrollBehavior })
+      t.scrollBy({ left: 0, top: (t === window ? window.innerHeight : (t as Element).clientHeight), behavior: s as ScrollBehavior })
     }, [s], RUN_IMMEDIATELY)
     return true
   },
