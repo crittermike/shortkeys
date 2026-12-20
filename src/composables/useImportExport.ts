@@ -74,6 +74,17 @@ export function useImportExport() {
     showSnack(withSaveWarning(importSummary(valid.length, entries.length - valid.length), result.warning))
   }
 
+  async function loadImportFile(file: File | undefined) {
+    if (!file) return
+    try {
+      importJson.value = await file.text()
+    } catch {
+      showSnack(`Could not read ${file.name}. Open it in an editor and paste its contents instead.`, 'danger')
+      return
+    }
+    showSnack(`Loaded ${file.name}. Check it, then select Import JSON.`)
+  }
+
   async function copyToClipboard(text: string): Promise<boolean> {
     try {
       await navigator.clipboard.writeText(text)
@@ -191,5 +202,5 @@ export function useImportExport() {
     showSnack('GitHub issue opened — fill in the details and submit!')
   }
 
-  return { importJson, shareLink, importing, importKeys, copyExport, downloadExport, generateShareLink, shareGroup, publishToCommunity }
+  return { importJson, shareLink, importing, importKeys, loadImportFile, copyExport, downloadExport, generateShareLink, shareGroup, publishToCommunity }
 }

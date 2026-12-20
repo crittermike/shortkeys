@@ -214,6 +214,35 @@ describe('useImportExport.importKeys', () => {
   })
 })
 
+describe('useImportExport.loadImportFile', () => {
+  it('puts the file contents in the import box without importing them', async () => {
+    const { loadImportFile, importJson } = await load()
+    const json = '[{"key":"ctrl+b","action":"newtab"}]'
+    await loadImportFile(new File([json], 'shortkeys-backup.json', { type: 'application/json' }))
+    expect(importJson.value).toBe(json)
+    expect(mocks.persistShortcuts).not.toHaveBeenCalled()
+    expect(mocks.showSnack).toHaveBeenCalledWith('Loaded shortkeys-backup.json. Check it, then select Import JSON.')
+  })
+
+  it('keeps the current text and shows a danger snack when the file cannot be read', async () => {
+    const { loadImportFile, importJson } = await load()
+    importJson.value = 'pasted'
+    const file = new File(['x'], 'broken.json')
+    vi.spyOn(file, 'text').mockRejectedValue(new Error('NotReadableError'))
+    await loadImportFile(file)
+    expect(importJson.value).toBe('pasted')
+    expect(mocks.showSnack).toHaveBeenCalledWith(expect.stringContaining('broken.json'), 'danger')
+  })
+
+  it('does nothing when no file was chosen', async () => {
+    const { loadImportFile, importJson } = await load()
+    importJson.value = 'pasted'
+    await loadImportFile(undefined)
+    expect(importJson.value).toBe('pasted')
+    expect(mocks.showSnack).not.toHaveBeenCalled()
+  })
+})
+
 describe('useImportExport.copyExport', () => {
   it('copies the shortcuts as formatted JSON', async () => {
     mocks.keys.value = [{ id: 'a', key: 'ctrl+b', action: 'newtab' }]
