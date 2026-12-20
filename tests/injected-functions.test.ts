@@ -601,13 +601,15 @@ describe('scroll action injected functions (#300, #1037)', () => {
   const horizontal = { scrollWidth: 2000, clientWidth: 300 }
   const INNER_HEIGHT = 700
 
-  const scrollByCases: [string, { left: number; top: number }, typeof vertical | typeof horizontal][] = [
+  type Delta = { left: number; top: number }
+  // Optional 4th entry: the delta on a focused element, when it differs from the window delta.
+  const scrollByCases: [string, Delta, typeof vertical | typeof horizontal, Delta?][] = [
     ['scrollup', { left: 0, top: -50 }, vertical],
     ['scrollupmore', { left: 0, top: -500 }, vertical],
-    ['pageup', { left: 0, top: -INNER_HEIGHT }, vertical],
+    ['pageup', { left: 0, top: -INNER_HEIGHT }, vertical, { left: 0, top: -vertical.clientHeight }],
     ['scrolldown', { left: 0, top: 50 }, vertical],
     ['scrolldownmore', { left: 0, top: 500 }, vertical],
-    ['pagedown', { left: 0, top: INNER_HEIGHT }, vertical],
+    ['pagedown', { left: 0, top: INNER_HEIGHT }, vertical, { left: 0, top: vertical.clientHeight }],
     ['scrollleft', { left: -50, top: 0 }, horizontal],
     ['scrollleftmore', { left: -500, top: 0 }, horizontal],
     ['scrollright', { left: 50, top: 0 }, horizontal],
@@ -631,7 +633,7 @@ describe('scroll action injected functions (#300, #1037)', () => {
     windowScrollTo.mockRestore()
   })
 
-  describe.each(scrollByCases)('%s', (action, delta, size) => {
+  describe.each(scrollByCases)('%s', (action, delta, size, elementDelta = delta) => {
     it('scrolls the window by the expected distance when nothing is focused', async () => {
       await run(action)
       expect(windowScrollBy).toHaveBeenCalledWith({ ...delta, behavior: 'auto' })
@@ -647,7 +649,7 @@ describe('scroll action injected functions (#300, #1037)', () => {
     it('scrolls a focused scrollable element instead of the window', async () => {
       const div = focusedBox(size)
       await run(action)
-      expect(div.scrollBy).toHaveBeenCalledWith({ ...delta, behavior: 'auto' })
+      expect(div.scrollBy).toHaveBeenCalledWith({ ...elementDelta, behavior: 'auto' })
       expect(windowScrollBy).not.toHaveBeenCalled()
     })
 
