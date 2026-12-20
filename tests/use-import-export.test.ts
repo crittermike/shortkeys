@@ -261,6 +261,45 @@ describe('useImportExport.copyExport', () => {
   })
 })
 
+describe('useImportExport.downloadExport', () => {
+  it('downloads the shortcuts as a dated JSON file and revokes the blob URL', async () => {
+    vi.useFakeTimers()
+    try {
+      vi.setSystemTime(new Date(2026, 0, 5, 12))
+      mocks.keys.value = [{ id: 'a', key: 'ctrl+b', action: 'newtab' }]
+      const link: any = { click: vi.fn() }
+      vi.stubGlobal('document', { createElement: vi.fn(() => link) })
+      const createObjectURL = vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:backup')
+      const revokeObjectURL = vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => {})
+
+      const { downloadExport } = await load()
+      downloadExport()
+
+      const blob = createObjectURL.mock.calls[0][0] as Blob
+      expect(await blob.text()).toBe(JSON.stringify(mocks.keys.value, null, 2))
+      expect(blob.type).toBe('application/json')
+      expect(link.href).toBe('blob:backup')
+      expect(link.download).toBe('shortkeys-backup-2026-01-05.json')
+      expect(link.click).toHaveBeenCalledOnce()
+      expect(mocks.showSnack).toHaveBeenCalledWith('Backup downloaded.')
+      expect(revokeObjectURL).not.toHaveBeenCalled()
+      vi.runAllTimers()
+      expect(revokeObjectURL).toHaveBeenCalledWith('blob:backup')
+    } finally {
+      vi.useRealTimers()
+      vi.restoreAllMocks()
+    }
+  })
+
+  it('shows a danger snack and no success message when the download fails', async () => {
+    vi.stubGlobal('document', { createElement: vi.fn(() => { throw new Error('blocked') }) })
+    const { downloadExport } = await load()
+    downloadExport()
+    expect(mocks.showSnack).toHaveBeenCalledWith(expect.any(String), 'danger')
+    expect(mocks.showSnack).not.toHaveBeenCalledWith('Backup downloaded.')
+  })
+})
+
 describe('useImportExport.generateShareLink', () => {
   it('encodes all shortcuts, round-trips non-ASCII text and fills missing labels', async () => {
     mocks.keys.value = [

@@ -14,6 +14,11 @@ function importSummary(added: number, skipped: number): string {
   return `${message} Skipped ${skipped} ${skipped === 1 ? 'entry' : 'entries'} without a key or action.`
 }
 
+export function backupFileName(date: Date): string {
+  const pad = (n: number) => String(n).padStart(2, '0')
+  return `shortkeys-backup-${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}.json`
+}
+
 // Shared across Import tab instances, like the shortcuts themselves
 const importing = ref(false)
 
@@ -97,6 +102,25 @@ export function useImportExport() {
     }
   }
 
+  function downloadExport() {
+    let url = ''
+    try {
+      const blob = new Blob([JSON.stringify(keys.value, null, 2)], { type: 'application/json' })
+      url = URL.createObjectURL(blob)
+      const link = document.createElement('a')
+      link.href = url
+      link.download = backupFileName(new Date())
+      link.click()
+    } catch {
+      showSnack('Could not download the backup. Use Copy JSON instead.', 'danger')
+      return
+    } finally {
+      // Revoke after the click has started the download
+      if (url) setTimeout(() => URL.revokeObjectURL(url), 0)
+    }
+    showSnack('Backup downloaded.')
+  }
+
   async function generateShareLink() {
     try {
       const shareData = keys.value.map(k => ({
@@ -178,5 +202,5 @@ export function useImportExport() {
     showSnack('GitHub issue opened — fill in the details and submit!')
   }
 
-  return { importJson, shareLink, importing, importKeys, loadImportFile, copyExport, generateShareLink, shareGroup, publishToCommunity }
+  return { importJson, shareLink, importing, importKeys, loadImportFile, copyExport, downloadExport, generateShareLink, shareGroup, publishToCommunity }
 }

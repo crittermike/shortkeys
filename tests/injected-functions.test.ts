@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
-import { executeScript } from '../src/utils/execute-script'
+import { executeScript, showPageToast } from '../src/utils/execute-script'
 import { handleAction } from '../src/actions/action-handlers'
 import type { KeySetting } from '../src/utils/url-matching'
 
@@ -415,6 +415,35 @@ describe('focusinput injected function', () => {
     expect(await focusInputFn()).toBe(false)
     expect(document.activeElement).toBe(document.body)
   })
+
+  it('skips inputs inside a disabled fieldset', async () => {
+    const fieldset = add('<fieldset disabled><input type="text"><textarea></textarea></fieldset>')
+    for (const el of fieldset.querySelectorAll<HTMLElement>('input, textarea')) {
+      el.getBoundingClientRect = () => ({ width: 20, height: 20 } as DOMRect)
+    }
+    const target = add('<input type="text">')
+    expect(await focusInputFn()).toBe(true)
+    expect(document.activeElement).toBe(target)
+  })
+
+  it('moves on when an element refuses focus', async () => {
+    const unfocusable = add('<input type="text">')
+    unfocusable.focus = () => {}
+    const target = add('<input type="text">')
+    expect(await focusInputFn()).toBe(true)
+    expect(document.activeElement).toBe(target)
+  })
+
+  it('shows a toast when the only candidate refuses focus', async () => {
+    const { showPageToast } = await import('../src/utils/execute-script')
+    const unfocusable = add('<input type="text">')
+    unfocusable.focus = () => {}
+    vi.mocked(showPageToast).mockClear()
+    vi.mocked(executeScript).mockImplementationOnce(async (fn) => [{ result: (fn as () => boolean)() }] as never)
+    expect(await handleAction('focusinput')).toBe(true)
+    expect(document.activeElement).toBe(document.body)
+    expect(showPageToast).toHaveBeenCalledWith('No text input found on page')
+  })
 })
 
 describe('video control injected functions', () => {
@@ -572,13 +601,15 @@ describe('scroll action injected functions (#300, #1037)', () => {
   const horizontal = { scrollWidth: 2000, clientWidth: 300 }
   const INNER_HEIGHT = 700
 
-  const scrollByCases: [string, { left: number; top: number }, typeof vertical | typeof horizontal][] = [
+  type Delta = { left: number; top: number }
+  // Optional 4th entry: the delta on a focused element, when it differs from the window delta.
+  const scrollByCases: [string, Delta, typeof vertical | typeof horizontal, Delta?][] = [
     ['scrollup', { left: 0, top: -50 }, vertical],
     ['scrollupmore', { left: 0, top: -500 }, vertical],
-    ['pageup', { left: 0, top: -INNER_HEIGHT }, vertical],
+    ['pageup', { left: 0, top: -INNER_HEIGHT }, vertical, { left: 0, top: -vertical.clientHeight }],
     ['scrolldown', { left: 0, top: 50 }, vertical],
     ['scrolldownmore', { left: 0, top: 500 }, vertical],
-    ['pagedown', { left: 0, top: INNER_HEIGHT }, vertical],
+    ['pagedown', { left: 0, top: INNER_HEIGHT }, vertical, { left: 0, top: vertical.clientHeight }],
     ['scrollleft', { left: -50, top: 0 }, horizontal],
     ['scrollleftmore', { left: -500, top: 0 }, horizontal],
     ['scrollright', { left: 50, top: 0 }, horizontal],
@@ -602,7 +633,7 @@ describe('scroll action injected functions (#300, #1037)', () => {
     windowScrollTo.mockRestore()
   })
 
-  describe.each(scrollByCases)('%s', (action, delta, size) => {
+  describe.each(scrollByCases)('%s', (action, delta, size, elementDelta = delta) => {
     it('scrolls the window by the expected distance when nothing is focused', async () => {
       await run(action)
       expect(windowScrollBy).toHaveBeenCalledWith({ ...delta, behavior: 'auto' })
@@ -618,7 +649,7 @@ describe('scroll action injected functions (#300, #1037)', () => {
     it('scrolls a focused scrollable element instead of the window', async () => {
       const div = focusedBox(size)
       await run(action)
-      expect(div.scrollBy).toHaveBeenCalledWith({ ...delta, behavior: 'auto' })
+      expect(div.scrollBy).toHaveBeenCalledWith({ ...elementDelta, behavior: 'auto' })
       expect(windowScrollBy).not.toHaveBeenCalled()
     })
 
@@ -743,14 +774,14 @@ describe('pagination injected functions', () => {
     {
       action: 'nextpage' as const, rel: 'next',
       texts: ['Next', 'next page', 'Next ›', 'Next »', 'Next →', '»', '>>', 'Older posts', 'Older entries', 'Older'],
-      other: 'Previous',
+      other: 'Previous', toast: 'No next page link found',
     },
     {
       action: 'prevpage' as const, rel: 'prev',
       texts: ['Prev', 'Previous', 'Previous page', 'Prev ‹', 'Prev «', '«', '←', '<<', 'Newer posts', 'Newer entries'],
-      other: 'Next',
+      other: 'Next', toast: 'No previous page link found',
     },
-  ])('$action', ({ action, rel, texts, other }) => {
+  ])('$action', ({ action, rel, texts, other, toast }) => {
     it(`navigates to <link rel="${rel}"> href`, async () => {
       const link = document.createElement('link')
       link.rel = rel
@@ -821,6 +852,36 @@ describe('pagination injected functions', () => {
       const hidden = clickSpy(add(`<a href="#">${texts[0]}</a>`, { width: 0, height: 0 }))
       expect(await run(action)).toBe(false)
       expect(hidden).not.toHaveBeenCalled()
+    })
+
+    it('skips a disabled <button> and returns false when it is the only match', async () => {
+      const disabled = clickSpy(add(`<button disabled>${texts[0]}</button>`))
+      expect(await run(action)).toBe(false)
+      expect(disabled).not.toHaveBeenCalled()
+    })
+
+    it('skips an aria-disabled="true" link and returns false when it is the only match', async () => {
+      const disabled = clickSpy(add(`<a href="#" aria-disabled="true">${texts[0]}</a>`))
+      expect(await run(action)).toBe(false)
+      expect(disabled).not.toHaveBeenCalled()
+    })
+
+    it('skips disabled matches and clicks the next enabled one', async () => {
+      const disabledButton = clickSpy(add(`<button disabled>${texts[0]}</button>`))
+      const ariaDisabled = clickSpy(add(`<a href="#" aria-disabled="true">${texts[0]}</a>`))
+      const enabled = clickSpy(add(`<a href="#" aria-disabled="false">${texts[0]}</a>`))
+      expect(await run(action)).toBe(true)
+      expect(disabledButton).not.toHaveBeenCalled()
+      expect(ariaDisabled).not.toHaveBeenCalled()
+      expect(enabled).toHaveBeenCalledTimes(1)
+    })
+
+    it('shows the not-found toast when the only match is disabled', async () => {
+      add(`<button disabled>${texts[0]}</button>`)
+      vi.mocked(showPageToast).mockClear()
+      vi.mocked(executeScript).mockImplementationOnce(async (fn: any) => [{ result: fn() }] as any)
+      expect(await handleAction(action)).toBe(true)
+      expect(showPageToast).toHaveBeenCalledWith(toast)
     })
 
     it('returns false for non-matching or partial text', async () => {

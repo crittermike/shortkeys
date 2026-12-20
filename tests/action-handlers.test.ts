@@ -1427,16 +1427,17 @@ describe('handleAction', () => {
       'openbookmarkbackgroundtab', 'openbookmarkbackgroundtabandclose',
     ])('%s scheme checks', (action) => {
       it.each([
-        'data:text/html,<script>alert(1)</script>',
-        ' \tDaTa:text/html,test',
-        'da\nta:text/html,test',
-        'vbscript:msgbox(1)',
-        'Vb\tScript:msgbox(1)',
-      ])('does not navigate to or execute %j', async (url) => {
+        ['data:text/html,<script>alert(1)</script>', 'data:'],
+        [' \tDaTa:text/html,test', 'data:'],
+        ['da\nta:text/html,test', 'data:'],
+        ['vbscript:msgbox(1)', 'vbscript:'],
+        ['Vb\tScript:msgbox(1)', 'vbscript:'],
+      ])('toasts and does not navigate to or execute %j', async (url, protocol) => {
         mockBookmarksSearch.mockResolvedValue([{ title: 'Blocked', url }])
 
-        await handleAction(action, { key: 'a', action, bookmark: 'Blocked' })
+        expect(await handleAction(action, { key: 'a', action, bookmark: 'Blocked' })).toBe(true)
 
+        expect(mockShowPageToast).toHaveBeenCalledWith(`Shortkeys can't open ${protocol} bookmarks`)
         expect(mockTabsUpdate).not.toHaveBeenCalled()
         expect(mockTabsCreate).not.toHaveBeenCalled()
         expect(executeScript).not.toHaveBeenCalled()
@@ -1462,11 +1463,12 @@ describe('handleAction', () => {
         expect(executeScript).not.toHaveBeenCalled()
       })
 
-      it('toasts without searching when no bookmark title is saved', async () => {
-        expect(await handleAction(action, { key: 'a', action })).toBe(true)
+      it.each([undefined, '', '  \t'])('asks to choose a bookmark without searching when the title is %j', async (bookmark) => {
+        expect(await handleAction(action, { key: 'a', action, bookmark })).toBe(true)
 
         expect(mockBookmarksSearch).not.toHaveBeenCalled()
-        expect(mockShowPageToast).toHaveBeenCalledWith('No bookmark named ""')
+        expect(mockShowPageToast).toHaveBeenCalledWith('Choose a bookmark for this shortcut')
+        expect(mockTabsUpdate).not.toHaveBeenCalled()
         expect(mockTabsCreate).not.toHaveBeenCalled()
       })
     })
@@ -1682,6 +1684,13 @@ describe('handleAction', () => {
       expect(mockTabsCreate).not.toHaveBeenCalled()
     })
 
+    it('does not open a blank tab for an invalid matchurl when openurl is only spaces', async () => {
+      mockTabsQuery.mockRejectedValueOnce(new Error('Invalid url pattern'))
+      await expect(handleAction('gototab', { matchurl: 'mail.google.com', openurl: '   ' } as any)).resolves.toBe(true)
+      expect(mockShowPageToast).toHaveBeenCalledWith('Invalid URL pattern \u2014 use e.g. *://mail.google.com/*')
+      expect(mockTabsCreate).not.toHaveBeenCalled()
+    })
+
     it('rethrows tab query failures that are not about the match pattern', async () => {
       mockTabsQuery.mockRejectedValueOnce(new Error('Extension context invalidated.'))
       await expect(handleAction('gototab', { matchurl: '*://mail.google.com/*', openurl: 'https://mail.google.com' } as any)).rejects.toThrow('Extension context invalidated.')
@@ -1855,9 +1864,21 @@ describe('handleAction', () => {
       expect(mockManagementLaunchApp).toHaveBeenCalledWith('app123')
     })
 
-    it('does nothing without app ID', async () => {
-      await handleAction('openapp', {} as any)
+    it.each([undefined, '', '   '])('asks for an app ID when it is %j', async (openappid) => {
+      await expect(handleAction('openapp', { openappid } as any)).resolves.toBe(true)
       expect(mockManagementLaunchApp).not.toHaveBeenCalled()
+      expect(mockShowPageToast).toHaveBeenCalledWith('Set a Chrome app ID for this shortcut')
+    })
+
+    it('trims the app ID before launching', async () => {
+      await handleAction('openapp', { openappid: '  app123 ' } as any)
+      expect(mockManagementLaunchApp).toHaveBeenCalledWith('app123')
+    })
+
+    it('shows a friendly message when launchApp rejects', async () => {
+      mockManagementLaunchApp.mockRejectedValueOnce(new Error('Failed to find extension with id nope'))
+      await expect(handleAction('openapp', { openappid: 'nope' } as any)).resolves.toBe(true)
+      expect(mockShowPageToast).toHaveBeenCalledWith('No installed Chrome app with ID "nope"')
     })
 
     it('shows a Chrome-only message when launchApp is unavailable', async () => {
@@ -1974,6 +1995,19 @@ describe('handleAction', () => {
       expect(chrome.tabGroups.update).toHaveBeenCalledWith(1, { title: 'Research' })
     })
 
+    it('grouptab leaves the group unnamed when groupname is whitespace-only', async () => {
+      mockTabsQuery.mockResolvedValue([{ id: 1, index: 0 }])
+      await handleAction('grouptab', { groupname: '   ' } as any)
+      expect(chrome.tabs.group).toHaveBeenCalledWith({ tabIds: [1] })
+      expect(chrome.tabGroups.update).not.toHaveBeenCalled()
+    })
+
+    it('grouptab trims a padded groupname', async () => {
+      mockTabsQuery.mockResolvedValue([{ id: 1, index: 0 }])
+      await handleAction('grouptab', { groupname: ' Work ' } as any)
+      expect(chrome.tabGroups.update).toHaveBeenCalledWith(1, { title: 'Work' })
+    })
+
     it('grouptab does nothing when no highlighted tabs', async () => {
       mockTabsQuery.mockResolvedValue([])
       await handleAction('grouptab')
@@ -2050,6 +2084,19 @@ describe('handleAction', () => {
       expect(chrome.tabGroups.update).toHaveBeenCalledWith(1, { title: 'Work' })
     })
 
+    it('togglegrouptab leaves the group unnamed when groupname is whitespace-only', async () => {
+      mockTabsQuery.mockResolvedValue([{ id: 1, index: 0, groupId: -1 }])
+      await handleAction('togglegrouptab', { groupname: '   ' } as any)
+      expect(chrome.tabs.group).toHaveBeenCalledWith({ tabIds: [1] })
+      expect(chrome.tabGroups.update).not.toHaveBeenCalled()
+    })
+
+    it('togglegrouptab trims a padded groupname', async () => {
+      mockTabsQuery.mockResolvedValue([{ id: 1, index: 0, groupId: -1 }])
+      await handleAction('togglegrouptab', { groupname: ' Work ' } as any)
+      expect(chrome.tabGroups.update).toHaveBeenCalledWith(1, { title: 'Work' })
+    })
+
     it('ungrouptab shows toast when tabGroups permission is denied', async () => {
       mockPermissionsRequest.mockResolvedValue(false)
       mockTabsQuery.mockResolvedValue([{ id: 3, index: 0, groupId: 5 }])
@@ -2117,6 +2164,25 @@ describe('handleAction', () => {
       mockTabsQuery.mockResolvedValue([{ id: 1, index: 0, groupId: 7 }])
       await handleAction('namegroup', { groupname: 'My Group' } as any)
       expect(chrome.tabGroups.update).toHaveBeenCalledWith(7, { title: 'My Group' })
+    })
+
+    it.each([
+      [{}],
+      [{ groupname: '' }],
+      [{ groupname: '   ' }],
+    ])('namegroup asks for a group name when it is blank (%j)', async (request) => {
+      mockTabsQuery.mockResolvedValue([{ id: 1, index: 0, groupId: 7 }])
+      expect(await handleAction('namegroup', request as any)).toBe(true)
+      expect(mockShowPageToast).toHaveBeenCalledWith('Set a group name for this shortcut')
+      expect(mockPermissionsRequest).not.toHaveBeenCalled()
+      expect(chrome.tabGroups.update).not.toHaveBeenCalled()
+    })
+
+    it('namegroup trims the group name', async () => {
+      mockTabsQuery.mockResolvedValue([{ id: 1, index: 0, groupId: 7 }])
+      await handleAction('namegroup', { groupname: '  Research ' } as any)
+      expect(chrome.tabGroups.update).toHaveBeenCalledWith(7, { title: 'Research' })
+      expect(mockShowPageToast).toHaveBeenCalledWith('✓ Group named "Research"')
     })
 
     it('namegroup shows toast when tab is not in a group', async () => {
@@ -2310,11 +2376,22 @@ describe('handleAction', () => {
       expect(executeScript).toHaveBeenCalled()
     })
 
-    it('does nothing without inserttext config', async () => {
-      const { executeScript } = await import('../src/utils/execute-script')
+    it.each([{}, { inserttext: '' }])('shows a toast and injects nothing without inserttext config (%o)', async (request) => {
+      const { executeScript, showPageToast } = await import('../src/utils/execute-script')
       vi.mocked(executeScript).mockClear()
-      await handleAction('inserttext', {} as any)
+      vi.mocked(showPageToast).mockClear()
+      await handleAction('inserttext', request as any)
       expect(executeScript).not.toHaveBeenCalled()
+      expect(showPageToast).toHaveBeenCalledWith('Set the text to insert for this shortcut')
+    })
+
+    it('still inserts whitespace-only text', async () => {
+      const { executeScript, showPageToast } = await import('../src/utils/execute-script')
+      vi.mocked(executeScript).mockClear()
+      vi.mocked(showPageToast).mockClear()
+      await handleAction('inserttext', { inserttext: ' ' } as any)
+      expect(executeScript).toHaveBeenCalledWith(expect.any(Function), [' '])
+      expect(showPageToast).not.toHaveBeenCalled()
     })
 
     it('shows a toast when no text field is focused', async () => {
@@ -2564,6 +2641,16 @@ describe('handleAction', () => {
           },
         )
 
+        it.each(['mailto:bob@example.com', 'MAILTO:bob@example.com', 'tel:+15551234', 'sms:+15551234', 'about:blank'])(
+          'refuses to open opaque-scheme text %s (#1608)',
+          async (text) => {
+            vi.mocked(executeScript).mockResolvedValueOnce([{ result: text }] as any)
+            await handleAction(action)
+            expect(opener).not.toHaveBeenCalled()
+            expect(mockShowPageToast).toHaveBeenCalledWith('Clipboard text is not a URL that can be opened')
+          },
+        )
+
         it.each([
           ['whitespace', [{ result: '   ' }]],
           ['an empty string', [{ result: '' }]],
@@ -2605,16 +2692,29 @@ describe('handleAction', () => {
       expect(mockWindowsCreate).toHaveBeenCalledWith({ incognito: true, state: 'maximized' })
     })
 
+    const otherWindowTab = { id: 2, index: 1, incognito: false }
+    const useMoveWindowTabs = (active: Record<string, unknown>, others: Record<string, unknown>[]) => {
+      mockTabsQuery.mockImplementation(async (q: { active?: boolean }) => (q.active ? [active] : [active, ...others]))
+    }
+
     it('move tab to new window moves the existing tab into a maximized window', async () => {
+      useMoveWindowTabs(defaultTab, [otherWindowTab])
       await handleAction('movetabtonewwindow')
       expect(mockWindowsCreate).toHaveBeenCalledWith({ tabId: 1, incognito: false, state: 'maximized' })
       expect(mockTabsRemove).not.toHaveBeenCalled()
     })
 
     it('move tab to new window keeps a private tab in a private window', async () => {
-      mockTabsQuery.mockResolvedValueOnce([{ ...defaultTab, incognito: true }])
+      useMoveWindowTabs({ ...defaultTab, incognito: true }, [{ ...otherWindowTab, incognito: true }])
       await handleAction('movetabtonewwindow')
       expect(mockWindowsCreate).toHaveBeenCalledWith({ tabId: 1, incognito: true, state: 'maximized' })
+    })
+
+    it('move tab to new window shows a toast instead of reopening a window with only one tab', async () => {
+      useMoveWindowTabs(defaultTab, [])
+      await handleAction('movetabtonewwindow')
+      expect(mockWindowsCreate).not.toHaveBeenCalled()
+      expect(mockShowPageToast).toHaveBeenCalledWith('Tab is already in its own window')
     })
 
     it('open incognito opens maximized', async () => {
@@ -3236,6 +3336,26 @@ describe('handleAction', () => {
       mockTabsQuery.mockResolvedValue([{ ...defaultTab, url }])
       await handleAction(action)
       expect(mockTabsUpdate).toHaveBeenCalledWith(1, { url: expected })
+    })
+
+    it.each([
+      ['urlinc', 'https://example.com/page/3?q=hello%20world', 'https://example.com/page/4?q=hello%20world'],
+      ['urldec', 'https://example.com/page/3?q=hello%20world', 'https://example.com/page/2?q=hello%20world'],
+      ['urlinc', 'https://example.com/files/7/a%2Fb', 'https://example.com/files/8/a%2Fb'],
+      ['urldec', 'https://example.com/files/7/a%2Fb', 'https://example.com/files/6/a%2Fb'],
+      ['urlinc', 'https://example.com/q?s=100%25', 'https://example.com/q?s=101%25'],
+      ['urlinc', 'https://example.com/a%205', 'https://example.com/a%206'],
+    ])('%s skips digits inside percent-escapes (%s)', async (action, url, expected) => {
+      mockTabsQuery.mockResolvedValue([{ ...defaultTab, url }])
+      await handleAction(action)
+      expect(mockTabsUpdate).toHaveBeenCalledWith(1, { url: expected })
+    })
+
+    it.each(['urlinc', 'urldec'])('%s shows toast when the only digits are in percent-escapes', async (action) => {
+      mockTabsQuery.mockResolvedValue([{ ...defaultTab, url: 'https://example.com/search?q=caf%C3%A9' }])
+      await handleAction(action)
+      expect(mockTabsUpdate).not.toHaveBeenCalled()
+      expect(mockShowPageToast).toHaveBeenCalledWith('No number found in URL')
     })
 
     it.each([

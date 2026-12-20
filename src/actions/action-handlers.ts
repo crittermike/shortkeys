@@ -183,12 +183,24 @@ function hasUserScriptsApi(): boolean {
   }
 }
 
-/** Find the most recent bookmark with a URL titled exactly `title`, or toast when none matches. */
+/**
+ * Find the most recent bookmark with a URL titled exactly `title`. Toast and return
+ * nothing when no bookmark is chosen, none matches, or it uses a blocked scheme.
+ */
 async function findBookmark(title: string | undefined): Promise<{ url: string } | undefined> {
-  const nodes = title ? await browser.bookmarks.search({ title }) : []
+  if (!title?.trim()) {
+    showPageToast('Choose a bookmark for this shortcut')
+    return undefined
+  }
+  const nodes = await browser.bookmarks.search({ title })
   const node = nodes.reverse().find((n) => n.url && n.title === title)
   if (!node?.url) {
-    showPageToast(`No bookmark named "${title ?? ''}"`)
+    showPageToast(`No bookmark named "${title}"`)
+    return undefined
+  }
+  const { protocol } = new URL(node.url)
+  if (protocol === 'data:' || protocol === 'vbscript:') {
+    showPageToast(`Shortkeys can't open ${protocol} bookmarks`)
     return undefined
   }
   return { url: node.url }
@@ -201,11 +213,8 @@ async function findBookmark(title: string | undefined): Promise<{ url: string } 
 async function findTabBookmarkUrl(title: string | undefined): Promise<string | undefined> {
   const node = await findBookmark(title)
   if (!node) return undefined
-  const { protocol } = new URL(node.url)
-  if (protocol === 'javascript:' || protocol === 'data:' || protocol === 'vbscript:') {
-    if (protocol === 'javascript:') {
-      showPageToast("Bookmarklets can't open in a new tab. Use the Open bookmark action instead")
-    }
+  if (new URL(node.url).protocol === 'javascript:') {
+    showPageToast("Bookmarklets can't open in a new tab. Use the Open bookmark action instead")
     return undefined
   }
   return node.url
@@ -224,30 +233,36 @@ async function searchSelection(buildUrl: (query: string) => string): Promise<boo
   return true
 }
 
-/** Check if a URL is safe to navigate to (block data: and vbscript: schemes). */
-function isSafeUrl(url: string): boolean {
-  const { protocol } = new URL(url)
-  return protocol !== 'data:' && protocol !== 'vbscript:'
-}
-
 /**
  * Find the last run of digits in a URL's path, query or fragment, never in the
  * scheme or authority (host, port, userinfo), so urlinc/urldec stay on the same site.
+ * Digits inside percent-escapes (%20, %C3) are skipped.
  */
 function matchLastUrlNumber(url: string): { prefix: string; numStr: string; suffix: string } | null {
   const origin = url.match(/^[a-z][a-z0-9+.-]*:(\/\/[^/?#]*)?/i)?.[0] ?? ''
-  const match = url.slice(origin.length).match(/^(.*?(?:\D|^))(\d+)(\D*)$/)
-  if (!match) return null
-  const [, prefix, numStr, suffix] = match
-  return { prefix: origin + prefix, numStr, suffix }
+  const rest = url.slice(origin.length)
+  let last: RegExpMatchArray | null = null
+  for (const m of rest.matchAll(/%[0-9a-f]{2}|\d+/gi)) {
+    if (m[0][0] !== '%') last = m
+  }
+  if (!last || last.index === undefined) return null
+  const end = last.index + last[0].length
+  return { prefix: origin + rest.slice(0, last.index), numStr: last[0], suffix: rest.slice(end) }
 }
+
+const OPAQUE_URL_SCHEMES = new Set([
+  'about', 'blob', 'callto', 'data', 'fax', 'geo', 'javascript', 'mailto', 'sms', 'tel', 'urn', 'view-source',
+])
 
 /**
  * Turn clipboard text into a URL to open: keep text that already has a scheme
  * followed by `//` (any case), otherwise prepend https://. Returns null when the
- * result is unparseable or uses an unsafe scheme.
+ * result is unparseable, uses an unsafe scheme, or starts with an opaque scheme
+ * like `mailto:` (prepending https:// would turn it into userinfo on another host).
  */
 export function clipboardTextToUrl(text: string): string | null {
+  const scheme = /^([a-z][a-z0-9+.-]*):/i.exec(text)?.[1].toLowerCase()
+  if (scheme && OPAQUE_URL_SCHEMES.has(scheme)) return null
   const url = /^[a-z][a-z0-9+.-]*:\/\//i.test(text) ? text : `https://${text}`
   try {
     const { protocol } = new URL(url)
@@ -257,10 +272,6 @@ export function clipboardTextToUrl(text: string): string | null {
     return null
   }
 }
-
-const OPAQUE_URL_SCHEMES = new Set([
-  'about', 'blob', 'callto', 'data', 'fax', 'geo', 'javascript', 'mailto', 'sms', 'tel', 'urn', 'view-source',
-])
 
 /**
  * Normalize a configured URL for the tabs API: trim it and prepend https:// when
@@ -396,6 +407,13 @@ async function openFirefoxPrivilegedPage(url: string, hint: string): Promise<voi
     await browser.tabs.create({ url, active: true })
   } catch {
     showPageToast(`Firefox doesn't let extensions open ${url}. ${hint}`)
+  }
+}
+
+async function nameNewGroup(groupId: number, groupname: unknown): Promise<void> {
+  const title = typeof groupname === 'string' ? groupname.trim() : ''
+  if (title && chrome.tabGroups?.update) {
+    await chrome.tabGroups.update(groupId, { title })
   }
 }
 
@@ -536,6 +554,11 @@ const actionHandlers: Record<string, ActionHandler> = {
 
   movetabtonewwindow: async () => {
     const [tab] = await browser.tabs.query({ currentWindow: true, active: true })
+    const windowTabs = await browser.tabs.query({ currentWindow: true })
+    if (windowTabs.length === 1) {
+      showPageToast('Tab is already in its own window')
+      return true
+    }
     // Chrome picks the new window's profile from `incognito`, not from tabId.
     await browser.windows.create({ tabId: tab.id, incognito: tab.incognito, state: 'maximized' })
     return true
@@ -667,9 +690,7 @@ const actionHandlers: Record<string, ActionHandler> = {
     if (firstId === undefined) return true
     const tabIds: [number, ...number[]] = [firstId, ...otherIds]
     const groupId = await chrome.tabs.group({ tabIds })
-    if (request.groupname && chrome.tabGroups?.update) {
-      await chrome.tabGroups.update(groupId, { title: request.groupname })
-    }
+    await nameNewGroup(groupId, request.groupname)
     showPageToast(`✓ ${tabIds.length === 1 ? 'Tab' : tabIds.length + ' tabs'} added to new group`)
     return true
   },
@@ -703,16 +724,18 @@ const actionHandlers: Record<string, ActionHandler> = {
       showPageToast(`✓ ${tabs.length === 1 ? 'Tab' : tabs.length + ' tabs'} ungrouped`)
     } else {
       const groupId = await chrome.tabs.group({ tabIds })
-      if (request.groupname && chrome.tabGroups?.update) {
-        await chrome.tabGroups.update(groupId, { title: request.groupname })
-      }
+      await nameNewGroup(groupId, request.groupname)
       showPageToast(`✓ ${tabs.length === 1 ? 'Tab' : tabs.length + ' tabs'} grouped`)
     }
     return true
   },
 
   namegroup: async (request) => {
-    if (!request.groupname) return true
+    const groupname = typeof request.groupname === 'string' ? request.groupname.trim() : ''
+    if (!groupname) {
+      await showPageToast('Set a group name for this shortcut')
+      return true
+    }
     const granted = await chrome.permissions.request({ permissions: ['tabGroups'] })
     if (!granted) { showPageToast('Tab group permission is required for this action'); return true }
     if (!chrome.tabGroups?.update) return true
@@ -722,8 +745,8 @@ const actionHandlers: Record<string, ActionHandler> = {
       showPageToast('Tab is not in a group')
       return true
     }
-    await chrome.tabGroups.update(groupId, { title: request.groupname })
-    showPageToast(`✓ Group named "${request.groupname}"`)
+    await chrome.tabGroups.update(groupId, { title: groupname })
+    showPageToast(`✓ Group named "${groupname}"`)
     return true
   },
 
@@ -967,7 +990,7 @@ const actionHandlers: Record<string, ActionHandler> = {
         // Chrome: "Invalid url pattern '…'"; Firefox reports similar wording. Anything else is a real failure.
         if (!/invalid (url|match) pattern/i.test(String((err as Error)?.message ?? err))) throw err
         await showPageToast('Invalid URL pattern \u2014 use e.g. *://mail.google.com/*')
-        if (request.openurl) await createNewTab()
+        if (normalizeConfiguredUrl(request.openurl)) await createNewTab()
         return true
       }
       if (tabs.length > 0) {
@@ -1184,6 +1207,7 @@ const actionHandlers: Record<string, ActionHandler> = {
         const ariaLabel = el.getAttribute('aria-label') || ''
         const title = el.getAttribute('title') || ''
         if (patterns.test(text) || patterns.test(ariaLabel) || patterns.test(title)) {
+          if (el.matches(':disabled') || el.getAttribute('aria-disabled') === 'true') continue
           const rect = el.getBoundingClientRect()
           if (rect.width > 0 && rect.height > 0) { el.click(); return true }
         }
@@ -1207,6 +1231,7 @@ const actionHandlers: Record<string, ActionHandler> = {
         const ariaLabel = el.getAttribute('aria-label') || ''
         const title = el.getAttribute('title') || ''
         if (patterns.test(text) || patterns.test(ariaLabel) || patterns.test(title)) {
+          if (el.matches(':disabled') || el.getAttribute('aria-disabled') === 'true') continue
           const rect = el.getBoundingClientRect()
           if (rect.width > 0 && rect.height > 0) { el.click(); return true }
         }
@@ -1264,7 +1289,7 @@ const actionHandlers: Record<string, ActionHandler> = {
     await executeScript((s: string) => {
       const el = document.activeElement
       const t = el && el !== document.body && el.clientHeight > 0 && el.scrollHeight > el.clientHeight ? el : window
-      t.scrollBy({ left: 0, top: -window.innerHeight, behavior: s as ScrollBehavior })
+      t.scrollBy({ left: 0, top: -(t === window ? window.innerHeight : (t as Element).clientHeight), behavior: s as ScrollBehavior })
     }, [s], RUN_IMMEDIATELY)
     return true
   },
@@ -1291,7 +1316,7 @@ const actionHandlers: Record<string, ActionHandler> = {
     await executeScript((s: string) => {
       const el = document.activeElement
       const t = el && el !== document.body && el.clientHeight > 0 && el.scrollHeight > el.clientHeight ? el : window
-      t.scrollBy({ left: 0, top: window.innerHeight, behavior: s as ScrollBehavior })
+      t.scrollBy({ left: 0, top: (t === window ? window.innerHeight : (t as Element).clientHeight), behavior: s as ScrollBehavior })
     }, [s], RUN_IMMEDIATELY)
     return true
   },
@@ -1357,7 +1382,7 @@ const actionHandlers: Record<string, ActionHandler> = {
             document.dispatchEvent(new CustomEvent('shortkeys_js_run', { detail: id })),
           [request.handlerId ?? shortcutHandlerId(request.id)],
         )
-      } else if (isSafeUrl(openNode.url)) {
+      } else {
         await browser.tabs.update(undefined as any, { url: openNode.url })
       }
     }
@@ -1406,12 +1431,20 @@ const actionHandlers: Record<string, ActionHandler> = {
 
   // -- Apps --
   openapp: async (request) => {
-    if (!request.openappid) return true
     if (IS_FIREFOX || typeof browser.management?.launchApp !== 'function') {
       showPageToast('Open Chrome app is available in Chrome only')
       return true
     }
-    await browser.management.launchApp(request.openappid)
+    const appId = request.openappid?.trim()
+    if (!appId) {
+      showPageToast('Set a Chrome app ID for this shortcut')
+      return true
+    }
+    try {
+      await browser.management.launchApp(appId)
+    } catch {
+      showPageToast(`No installed Chrome app with ID "${appId}"`)
+    }
     return true
   },
 
@@ -1478,6 +1511,8 @@ const actionHandlers: Record<string, ActionHandler> = {
       if (results?.[0]?.result === false) {
         showPageToast('Click into a text field to insert text')
       }
+    } else {
+      await showPageToast('Set the text to insert for this shortcut')
     }
     return true
   },
@@ -1486,14 +1521,16 @@ const actionHandlers: Record<string, ActionHandler> = {
   focusinput: async () => {
     const results = await executeScript(() => {
       const skippedTypes = ['hidden', 'checkbox', 'radio', 'submit', 'button', 'image', 'file', 'reset', 'range', 'color']
-      const inputSelector = 'input' + skippedTypes.map((t) => `:not([type=${t}])`).join('') + ':not([disabled]):not([readonly])'
-      const selector = `${inputSelector}, textarea:not([disabled]):not([readonly]), [contenteditable="true"], [contenteditable=""], [contenteditable="plaintext-only"]`
+      const inputSelector = 'input' + skippedTypes.map((t) => `:not([type=${t}])`).join('') + ':not(:disabled):not([readonly])'
+      const selector = `${inputSelector}, textarea:not(:disabled):not([readonly]), [contenteditable="true"], [contenteditable=""], [contenteditable="plaintext-only"]`
       const elements = document.querySelectorAll<HTMLElement>(selector)
       for (const el of elements) {
         const rect = el.getBoundingClientRect()
         if (rect.width > 0 && rect.height > 0) {
           el.focus()
-          return true
+          // Hidden, inert or otherwise unfocusable elements silently ignore focus()
+          const active = document.activeElement
+          if (active && (active === el || el.contains(active))) return true
         }
       }
       return false
