@@ -1204,6 +1204,7 @@ const actionHandlers: Record<string, ActionHandler> = {
         const ariaLabel = el.getAttribute('aria-label') || ''
         const title = el.getAttribute('title') || ''
         if (patterns.test(text) || patterns.test(ariaLabel) || patterns.test(title)) {
+          if (el.matches(':disabled') || el.getAttribute('aria-disabled') === 'true') continue
           const rect = el.getBoundingClientRect()
           if (rect.width > 0 && rect.height > 0) { el.click(); return true }
         }
@@ -1227,6 +1228,7 @@ const actionHandlers: Record<string, ActionHandler> = {
         const ariaLabel = el.getAttribute('aria-label') || ''
         const title = el.getAttribute('title') || ''
         if (patterns.test(text) || patterns.test(ariaLabel) || patterns.test(title)) {
+          if (el.matches(':disabled') || el.getAttribute('aria-disabled') === 'true') continue
           const rect = el.getBoundingClientRect()
           if (rect.width > 0 && rect.height > 0) { el.click(); return true }
         }

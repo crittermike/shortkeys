@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
-import { executeScript } from '../src/utils/execute-script'
+import { executeScript, showPageToast } from '../src/utils/execute-script'
 import { handleAction } from '../src/actions/action-handlers'
 import type { KeySetting } from '../src/utils/url-matching'
 
@@ -774,14 +774,14 @@ describe('pagination injected functions', () => {
     {
       action: 'nextpage' as const, rel: 'next',
       texts: ['Next', 'next page', 'Next ›', 'Next »', 'Next →', '»', '>>', 'Older posts', 'Older entries', 'Older'],
-      other: 'Previous',
+      other: 'Previous', toast: 'No next page link found',
     },
     {
       action: 'prevpage' as const, rel: 'prev',
       texts: ['Prev', 'Previous', 'Previous page', 'Prev ‹', 'Prev «', '«', '←', '<<', 'Newer posts', 'Newer entries'],
-      other: 'Next',
+      other: 'Next', toast: 'No previous page link found',
     },
-  ])('$action', ({ action, rel, texts, other }) => {
+  ])('$action', ({ action, rel, texts, other, toast }) => {
     it(`navigates to <link rel="${rel}"> href`, async () => {
       const link = document.createElement('link')
       link.rel = rel
@@ -852,6 +852,36 @@ describe('pagination injected functions', () => {
       const hidden = clickSpy(add(`<a href="#">${texts[0]}</a>`, { width: 0, height: 0 }))
       expect(await run(action)).toBe(false)
       expect(hidden).not.toHaveBeenCalled()
+    })
+
+    it('skips a disabled <button> and returns false when it is the only match', async () => {
+      const disabled = clickSpy(add(`<button disabled>${texts[0]}</button>`))
+      expect(await run(action)).toBe(false)
+      expect(disabled).not.toHaveBeenCalled()
+    })
+
+    it('skips an aria-disabled="true" link and returns false when it is the only match', async () => {
+      const disabled = clickSpy(add(`<a href="#" aria-disabled="true">${texts[0]}</a>`))
+      expect(await run(action)).toBe(false)
+      expect(disabled).not.toHaveBeenCalled()
+    })
+
+    it('skips disabled matches and clicks the next enabled one', async () => {
+      const disabledButton = clickSpy(add(`<button disabled>${texts[0]}</button>`))
+      const ariaDisabled = clickSpy(add(`<a href="#" aria-disabled="true">${texts[0]}</a>`))
+      const enabled = clickSpy(add(`<a href="#" aria-disabled="false">${texts[0]}</a>`))
+      expect(await run(action)).toBe(true)
+      expect(disabledButton).not.toHaveBeenCalled()
+      expect(ariaDisabled).not.toHaveBeenCalled()
+      expect(enabled).toHaveBeenCalledTimes(1)
+    })
+
+    it('shows the not-found toast when the only match is disabled', async () => {
+      add(`<button disabled>${texts[0]}</button>`)
+      vi.mocked(showPageToast).mockClear()
+      vi.mocked(executeScript).mockImplementationOnce(async (fn: any) => [{ result: fn() }] as any)
+      expect(await handleAction(action)).toBe(true)
+      expect(showPageToast).toHaveBeenCalledWith(toast)
     })
 
     it('returns false for non-matching or partial text', async () => {
