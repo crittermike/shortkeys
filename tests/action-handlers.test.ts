@@ -2608,6 +2608,16 @@ describe('handleAction', () => {
           },
         )
 
+        it.each(['mailto:bob@example.com', 'MAILTO:bob@example.com', 'tel:+15551234', 'sms:+15551234', 'about:blank'])(
+          'refuses to open opaque-scheme text %s (#1608)',
+          async (text) => {
+            vi.mocked(executeScript).mockResolvedValueOnce([{ result: text }] as any)
+            await handleAction(action)
+            expect(opener).not.toHaveBeenCalled()
+            expect(mockShowPageToast).toHaveBeenCalledWith('Clipboard text is not a URL that can be opened')
+          },
+        )
+
         it.each([
           ['whitespace', [{ result: '   ' }]],
           ['an empty string', [{ result: '' }]],
