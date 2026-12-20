@@ -415,6 +415,35 @@ describe('focusinput injected function', () => {
     expect(await focusInputFn()).toBe(false)
     expect(document.activeElement).toBe(document.body)
   })
+
+  it('skips inputs inside a disabled fieldset', async () => {
+    const fieldset = add('<fieldset disabled><input type="text"><textarea></textarea></fieldset>')
+    for (const el of fieldset.querySelectorAll<HTMLElement>('input, textarea')) {
+      el.getBoundingClientRect = () => ({ width: 20, height: 20 } as DOMRect)
+    }
+    const target = add('<input type="text">')
+    expect(await focusInputFn()).toBe(true)
+    expect(document.activeElement).toBe(target)
+  })
+
+  it('moves on when an element refuses focus', async () => {
+    const unfocusable = add('<input type="text">')
+    unfocusable.focus = () => {}
+    const target = add('<input type="text">')
+    expect(await focusInputFn()).toBe(true)
+    expect(document.activeElement).toBe(target)
+  })
+
+  it('shows a toast when the only candidate refuses focus', async () => {
+    const { showPageToast } = await import('../src/utils/execute-script')
+    const unfocusable = add('<input type="text">')
+    unfocusable.focus = () => {}
+    vi.mocked(showPageToast).mockClear()
+    vi.mocked(executeScript).mockImplementationOnce(async (fn) => [{ result: (fn as () => boolean)() }] as never)
+    expect(await handleAction('focusinput')).toBe(true)
+    expect(document.activeElement).toBe(document.body)
+    expect(showPageToast).toHaveBeenCalledWith('No text input found on page')
+  })
 })
 
 describe('video control injected functions', () => {

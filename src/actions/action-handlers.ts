@@ -1497,14 +1497,16 @@ const actionHandlers: Record<string, ActionHandler> = {
   focusinput: async () => {
     const results = await executeScript(() => {
       const skippedTypes = ['hidden', 'checkbox', 'radio', 'submit', 'button', 'image', 'file', 'reset', 'range', 'color']
-      const inputSelector = 'input' + skippedTypes.map((t) => `:not([type=${t}])`).join('') + ':not([disabled]):not([readonly])'
-      const selector = `${inputSelector}, textarea:not([disabled]):not([readonly]), [contenteditable="true"], [contenteditable=""], [contenteditable="plaintext-only"]`
+      const inputSelector = 'input' + skippedTypes.map((t) => `:not([type=${t}])`).join('') + ':not(:disabled):not([readonly])'
+      const selector = `${inputSelector}, textarea:not(:disabled):not([readonly]), [contenteditable="true"], [contenteditable=""], [contenteditable="plaintext-only"]`
       const elements = document.querySelectorAll<HTMLElement>(selector)
       for (const el of elements) {
         const rect = el.getBoundingClientRect()
         if (rect.width > 0 && rect.height > 0) {
           el.focus()
-          return true
+          // Hidden, inert or otherwise unfocusable elements silently ignore focus()
+          const active = document.activeElement
+          if (active && (active === el || el.contains(active))) return true
         }
       }
       return false
