@@ -9,6 +9,7 @@ import { IS_FIREFOX } from '@/utils/firefox-consent'
 const openTabs = ref<{ id: number; title: string; url: string; favIconUrl?: string }[]>([])
 const selectedTabId = ref<number | null>(null)
 const bookmarks = ref<{ title: string; url: string }[]>([])
+const bookmarkFolders = ref<{ id: string; path: string }[]>([])
 const userscriptUrl = ref('')
 const userscriptLoading = ref(false)
 const userscriptMessage = ref('')
@@ -68,21 +69,36 @@ export function useJsTools() {
   }
 
   async function loadBookmarks() {
-    chrome.bookmarks.getTree((tree) => {
-      const process = (nodes: chrome.bookmarks.BookmarkTreeNode[]) => {
+    try {
+      const tree = await chrome.bookmarks.getTree()
+      const loadedBookmarks: typeof bookmarks.value = []
+      const loadedFolders: typeof bookmarkFolders.value = []
+      const process = (nodes: chrome.bookmarks.BookmarkTreeNode[], path: string[], readOnly: boolean) => {
         for (const node of nodes) {
-          if (node.url) bookmarks.value.push({ title: node.title, url: node.url })
-          if (node.children) process(node.children)
+          if (node.url) {
+            loadedBookmarks.push({ title: node.title, url: node.url })
+          } else {
+            const folderPath = node.title ? [...path, node.title] : path
+            const folderReadOnly = readOnly || !!node.unmodifiable
+            if (node.parentId && !folderReadOnly) loadedFolders.push({ id: node.id, path: folderPath.join(' / ') })
+            if (node.children) process(node.children, folderPath, folderReadOnly)
+          }
         }
       }
-      process(tree)
-    })
+      process(tree, [], false)
+      bookmarks.value = loadedBookmarks
+      bookmarkFolders.value = loadedFolders
+    } catch (error) {
+      console.error('Failed to load bookmarks:', error)
+      showSnack('Could not load bookmarks and folders.', 'danger')
+    }
   }
 
   return {
     openTabs,
     selectedTabId,
     bookmarks,
+    bookmarkFolders,
     userscriptUrl,
     userscriptLoading,
     userscriptMessage,

@@ -40,6 +40,7 @@ export function normalizeUrlPattern(pattern: string): string {
 export interface ActionParameters {
   code?: string
   bookmark?: string
+  bookmarkFolderId?: string
   openurl?: string
   matchurl?: string
   matchtitle?: string
