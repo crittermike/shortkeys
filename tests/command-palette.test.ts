@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { getPaletteItems, isPaletteAction, stepPaletteIndex } from '../src/utils/command-palette'
+import { getPaletteItems, getQuickAddKeyWarnings, isPaletteAction, stepPaletteIndex } from '../src/utils/command-palette'
 import type { KeySetting } from '../src/utils/url-matching'
 
 describe('command palette', () => {
@@ -86,5 +86,30 @@ describe('command palette', () => {
     expect(stepPaletteIndex(2, 1, 5)).toBe(3)
     expect(stepPaletteIndex(0, 1, 0)).toBe(0)
     expect(stepPaletteIndex(2, -1, 5)).toBe(1)
+  })
+})
+
+describe('getQuickAddKeyWarnings', () => {
+  const keys: KeySetting[] = [
+    { id: 'a', key: 'ctrl+shift+k', action: 'closetab', label: 'Close it' },
+    { id: 'b', key: 'alt+j', action: 'newtab' },
+  ]
+
+  it('names the saved shortcuts that already use the key, in any modifier order', () => {
+    expect(getQuickAddKeyWarnings('shift+ctrl+k', keys, false)).toEqual(['Already used by "Close it".'])
+    expect(getQuickAddKeyWarnings('alt+j', keys, false)).toEqual(['Already used by "New tab".'])
+  })
+
+  it('warns about browser defaults for the current platform', () => {
+    const [warning] = getQuickAddKeyWarnings('ctrl+t', [], false)
+    expect(warning).toMatch(/^Browser shortcut conflict:/)
+    expect(getQuickAddKeyWarnings('ctrl+t', [], true)).toEqual([])
+  })
+
+  it('flags site-limited shortcuts, since quick-add shortcuts run on every site, and skips empty or unused keys', () => {
+    const siteOnly: KeySetting[] = [{ id: 'c', key: 'alt+q', action: 'newtab', blacklist: 'whitelist', sites: '*example.com*' }]
+    expect(getQuickAddKeyWarnings('alt+q', siteOnly, false)).toEqual(['Already used by "New tab".'])
+    expect(getQuickAddKeyWarnings('', keys, false)).toEqual([])
+    expect(getQuickAddKeyWarnings('alt+x', keys, false)).toEqual([])
   })
 })

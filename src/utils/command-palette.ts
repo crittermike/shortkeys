@@ -1,6 +1,7 @@
 import { getAvailableActionCategories, getActionLabel } from './actions-registry'
 import { needsActionSettings } from './action-parameters'
 import { isShortcutAvailable, type GroupSettings, type KeySetting } from './url-matching'
+import { detectConflicts } from './shortcut-conflicts'
 
 export interface PaletteItem {
   id: string
@@ -56,4 +57,15 @@ export function stepPaletteIndex(current: number, delta: number, length: number)
   if (length <= 0) return 0
   const next = current + delta
   return ((next % length) + length) % length
+}
+
+/** Warnings for a key recorded in the popup's quick-add form, checked against the saved shortcuts. */
+export function getQuickAddKeyWarnings(key: string, keys: KeySetting[], mac?: boolean): string[] {
+  if (!key) return []
+  const conflicts = detectConflicts([...keys, { key, action: '' }], mac).get(keys.length) || []
+  return conflicts.map((conflict) => {
+    if (conflict.type === 'browser') return conflict.message
+    const names = (conflict.duplicateIndices || []).map((i) => `"${keys[i].label || getActionLabel(keys[i].action) || keys[i].action}"`)
+    return `Already used by ${names.join(', ')}.`
+  })
 }
