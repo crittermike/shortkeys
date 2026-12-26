@@ -28,7 +28,7 @@
   },
   "devDependencies": {
     "@mdi/font": "^7.4.47",
-    "@playwright/test": "^1.66.0",
+    "@playwright/test": "^1.66.1",
     "@types/chrome": "^0.3.10",
     "@types/mousetrap": "^1.6.15",
     "@types/node": "^22.20.8",
