@@ -35,7 +35,7 @@
     "@types/selenium-webdriver": "^4.35.7",
     "@vitest/coverage-v8": "^5.1.2",
     "@wxt-dev/module-vue": "^1.0.3",
-    "astro": "^7.5.2",
+    "astro": "^7.5.3",
     "jsdom": "^31.3.0",
     "selenium-webdriver": "^4.55.0",
     "typescript": "^5.9.3",
