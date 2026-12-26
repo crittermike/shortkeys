@@ -1,9 +1,31 @@
 <script setup lang="ts">
 import { ref } from 'vue'
-import { useImportExport } from '@/composables/useImportExport'
+import { isFileDrag, useImportExport } from '@/composables/useImportExport'
 
 const { importJson, importing, importKeys, loadImportFile } = useImportExport()
 const fileInput = ref<HTMLInputElement | null>(null)
+const draggingFile = ref(false)
+
+// Without this, dropping a file on the page makes the browser navigate away to it
+function onFileDragOver(event: DragEvent) {
+  if (!isFileDrag(event.dataTransfer)) return
+  event.preventDefault()
+  event.dataTransfer!.dropEffect = 'copy'
+  draggingFile.value = true
+}
+
+function onFileDragLeave(event: DragEvent) {
+  const card = event.currentTarget as HTMLElement
+  if (!card.contains(event.relatedTarget as Node | null)) draggingFile.value = false
+}
+
+async function onFileDrop(event: DragEvent) {
+  if (!isFileDrag(event.dataTransfer)) return
+  event.preventDefault()
+  draggingFile.value = false
+  if (importing.value) return
+  await loadImportFile(event.dataTransfer!.files[0])
+}
 
 async function onFileChosen(event: Event) {
   const input = event.target as HTMLInputElement
@@ -19,10 +41,17 @@ async function onFileChosen(event: Event) {
     <div class="import-section json-section">
       <div class="section-header">
         <h3 class="section-title">Import JSON</h3>
-        <p class="tab-desc">Paste a JSON array of shortcut objects, or load a backup file exported from Shortkeys.</p>
+        <p class="tab-desc">Paste a JSON array of shortcut objects, or load or drop a backup file exported from Shortkeys.</p>
       </div>
       
-      <div class="json-import-card">
+      <div
+        class="json-import-card"
+        :class="{ 'is-drop-target': draggingFile }"
+        @dragenter="onFileDragOver"
+        @dragover="onFileDragOver"
+        @dragleave="onFileDragLeave"
+        @drop="onFileDrop"
+      >
         <textarea class="field-textarea mono json-textarea" v-model="importJson" rows="8" placeholder='[
   {
     "key": "ctrl+shift+y",
