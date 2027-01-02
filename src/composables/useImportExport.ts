@@ -19,6 +19,11 @@ export function backupFileName(date: Date): string {
   return `shortkeys-backup-${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}.json`
 }
 
+// True when the drag carries files (not selected text), so text drops into the box keep working
+export function isFileDrag(dataTransfer: DataTransfer | null | undefined): boolean {
+  return !!dataTransfer && Array.from(dataTransfer.types || []).includes('Files')
+}
+
 // Shared across Import tab instances, like the shortcuts themselves
 const importing = ref(false)
 

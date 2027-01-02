@@ -248,6 +248,33 @@ test.describe('Options Page', () => {
     await expect(page.locator('.shortcut-label-title').first()).toHaveValue('Round Trip Test')
   })
 
+  test('dropping a backup file on the Import tab loads it without leaving the page', async ({ context, extensionId }) => {
+    const page = await openOptionsPage(context, extensionId)
+    await page.locator('.tab-btn', { hasText: 'Import' }).click()
+    const card = page.locator('.json-import-card')
+    await expect(card).toBeVisible({ timeout: 5000 })
+    const url = page.url()
+    const json = '[{"key":"ctrl+shift+d","action":"newtab","label":"Dropped"}]'
+
+    const dataTransfer = await page.evaluateHandle((text) => {
+      const dt = new DataTransfer()
+      dt.items.add(new File([text], 'dropped-backup.json', { type: 'application/json' }))
+      return dt
+    }, json)
+    await card.dispatchEvent('dragenter', { dataTransfer })
+    await expect(card).toHaveClass(/is-drop-target/)
+    const dropAllowed = await card.evaluate((el, dt) => {
+      const event = new DragEvent('drop', { dataTransfer: dt, bubbles: true, cancelable: true })
+      el.dispatchEvent(event)
+      return event.defaultPrevented
+    }, dataTransfer)
+
+    expect(dropAllowed).toBe(true)
+    await expect(page.locator('.json-textarea')).toHaveValue(json)
+    await expect(card).not.toHaveClass(/is-drop-target/)
+    expect(page.url()).toBe(url)
+  })
+
   test('dark mode toggle works', async ({ context, extensionId }) => {
     const page = await openOptionsPage(context, extensionId)
     // Click the theme toggle button

@@ -2105,6 +2105,12 @@ a:hover { text-decoration: underline; }
   box-shadow: 0 2px 8px var(--shadow);
 }
 
+.json-import-card.is-drop-target {
+  border-color: var(--blue, #4361ee);
+  outline: 2px dashed var(--blue, #4361ee);
+  outline-offset: -6px;
+}
+
 .json-textarea {
   min-height: 160px;
   font-size: 13px;

@@ -243,6 +243,15 @@ describe('useImportExport.loadImportFile', () => {
   })
 })
 
+describe('isFileDrag', () => {
+  it('is true only when the drag carries files', async () => {
+    const { isFileDrag } = await import('../src/composables/useImportExport')
+    expect(isFileDrag({ types: ['Files'] } as unknown as DataTransfer)).toBe(true)
+    expect(isFileDrag({ types: ['text/plain'] } as unknown as DataTransfer)).toBe(false)
+    expect(isFileDrag(null)).toBe(false)
+  })
+})
+
 describe('useImportExport.copyExport', () => {
   it('copies the shortcuts as formatted JSON', async () => {
     mocks.keys.value = [{ id: 'a', key: 'ctrl+b', action: 'newtab' }]
