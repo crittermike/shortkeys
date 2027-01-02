@@ -4,12 +4,15 @@ import { SCROLL_ACTIONS } from '@/utils/actions-registry'
 import { BOOKMARK_ACTIONS } from '@/utils/action-parameters'
 import SearchSelect from './SearchSelect.vue'
 import { switchAttrs } from '@/utils/options-aria'
+import { useJsTools } from '@/composables/useJsTools'
 
 defineProps<{
   action: string
   parameters: ActionParameters
   bookmarks: { title: string; url: string }[]
 }>()
+
+const { bookmarkFolders, loadBookmarks } = useJsTools()
 
 </script>
 
@@ -28,6 +31,18 @@ defineProps<{
       :options="{ Bookmarks: bookmarks.map(bm => ({ value: bm.title, label: bm.title || bm.url, sublabel: bm.url })) }"
       placeholder="Search bookmarks…"
     />
+  </div>
+  <div v-if="action === 'togglebookmark'" class="detail-field">
+    <label>
+      Bookmark folder
+      <select class="field-input" :value="parameters.bookmarkFolderId || ''" @change="parameters.bookmarkFolderId = ($event.target as HTMLSelectElement).value" @focus="loadBookmarks">
+        <option value="">Browser default</option>
+        <option v-if="parameters.bookmarkFolderId && !bookmarkFolders.some(folder => folder.id === parameters.bookmarkFolderId)" :value="parameters.bookmarkFolderId">
+          Selected folder unavailable
+        </option>
+        <option v-for="folder in bookmarkFolders" :key="folder.id" :value="folder.id">{{ folder.path }}</option>
+      </select>
+    </label>
   </div>
   <div v-if="action === 'gototabbytitle'" class="detail-field">
     <label>Title to match <span class="hint">(wildcards)</span></label>

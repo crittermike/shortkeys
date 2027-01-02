@@ -16,6 +16,7 @@ describe('macro parameter conversion', () => {
     ['gototabbyindex', { matchindex: '3' }],
     ['buttonnexttab', { button: '#submit' }],
     ['openbookmark', { bookmark: 'Docs' }],
+    ['togglebookmark', { bookmarkFolderId: 'folder-1' }],
     ['openapp', { openappid: 'abc' }],
     ['trigger', { trigger: 'ctrl+b' }],
     ['inserttext', { inserttext: 'hello' }],
@@ -43,6 +44,7 @@ describe('macro parameter conversion', () => {
     expect(needsActionSettings('openurl')).toBe(true)
     expect(needsActionSettings('macro')).toBe(true)
     expect(needsActionSettings('namegroup')).toBe(true)
+    expect(needsActionSettings('togglebookmark')).toBe(true)
     expect(needsActionSettings('scrolldown')).toBe(false)
     expect(needsActionSettings('movetabtonewwindow')).toBe(false)
   })
